@@ -242,7 +242,9 @@ for both runtime composition paths, operator configuration, later controlled
 production verification and what synthetic/image validation cannot establish.
 ## Imports in Data & backup
 
-**Data & backup** (`/data`) has independent uploaders for Tabula Rasa transactions,
+**Data & backup** (`/data`) aligns exports, Google Drive connection, imports,
+Accountant handoff and closure controls to the same available width at desktop
+and narrow widths. It has independent uploaders for Tabula Rasa transactions,
 QuickBooks transactions and QuickBooks mileage. Preparation, preview and import
 require the selected business's import grant (Owner, Admin or Accountant), in
 addition to read/write access. Editor access alone does not expose uploaders.
@@ -252,7 +254,9 @@ Staging a file does not write.
 Choose one file with the native picker or drop it into the labeled upload zone.
 A multi-file drop is refused before preparation.
 Source tables show at most 20 Tabula Rasa CSV rows or 50 QuickBooks rows.
-Changing files/options invalidates their earlier preparation. An explicit import
+Changing files/options invalidates their earlier preparation. Preview notices
+explain why a batch has no eligible rows and flag duplicates or unreviewed
+mileage trips that need attention. An explicit import
 action commits only the selected file to the selected business. Files are UTF-8
 CSV or the supported workbook formats below, at most 25 MB and 1,000 source rows
 per batch. Larger sources must be split. ZIP/XLSX expansion and worksheet size

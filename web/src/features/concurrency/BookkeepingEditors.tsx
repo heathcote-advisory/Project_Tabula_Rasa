@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import { useFieldArray, type UseFormReturn } from 'react-hook-form';
 import { api, type Schemas } from '../../api/client';
 import { useEntity } from '../../app/context';
-import { ErrorNotice, LoadingState } from '../../components/States';
+import { ErrorNotice, LoadingState, Notice } from '../../components/States';
 import { ProtectedEditor } from './ProtectedEditor';
 import { RecordList } from './RecordList';
 import { latest } from './mutations';
@@ -31,7 +31,7 @@ export function TransactionFields({ form, creating = false }: { form: UseFormRet
   const accounts = activeChoices(choices.accounts, creating ? [] : [original?.account_id]);
   const source = form.watch('account_id');
   if (choices.pending) return <LoadingState label="Loading choices…" />;
-  if (choices.error) return <ErrorNotice error={choices.error} />;
+  if (choices.error) return <ErrorNotice operation="read" error={choices.error} />;
   return <><FormSection title="Entry details"><SelectField form={form} name="kind" label="Type" options={options(['Income', 'Expense', 'Transfer'])}
     onChange={() => {
       const nextKind = form.getValues('kind');
@@ -40,7 +40,7 @@ export function TransactionFields({ form, creating = false }: { form: UseFormRet
       }
     }} />
     {creating && (accounts.length === 0 || (kind !== 'Transfer' && !choices.categories.some(row => row.kind === kind))) &&
-      <p className="formSpan" role="alert">Set up an active account and a matching category before saving. Transfers require two active accounts.</p>}
+      <Notice severity="error" title="Transaction setup required" className="formSpan" urgent={false}><p>Set up an active account and a matching category before saving. Transfers require two active accounts.</p></Notice>}
     <TextField form={form} name="txn_date" label="Date" type="date" />
     <TextField form={form} name="amount" label="Amount" inputMode="decimal" /></FormSection>
     <FormSection title="Accounts and category"><SelectField form={form} name="account_id" label={kind === 'Income' ? 'To account' : 'From account'} options={[blank, ...accounts]}
@@ -83,7 +83,7 @@ export function JournalFields({ form, creating = false }: { form: UseFormReturn<
   const lines = useFieldArray({ control: form.control, name: 'postings', keyName: 'formKey' });
   const totals = journalTotals(form.watch('postings'));
   if (choices.pending) return <LoadingState label="Loading choices…" />;
-  if (choices.error) return <ErrorNotice error={choices.error} />;
+  if (choices.error) return <ErrorNotice operation="read" error={choices.error} />;
   return <><FormSection title="Journal details"><TextField form={form} name="txn_date" label="Date" type="date" />
     <div className="formSpan"><TextField form={form} name="description" label="Description / memo" multiline /></div></FormSection>
     {lines.fields.map((line, index) => {
@@ -103,7 +103,9 @@ export function JournalFields({ form, creating = false }: { form: UseFormReturn<
     <div className="actions"><ActionButton onClick={() => lines.append({ id: crypto.randomUUID(), target_type: 'account', target_id: '', side: 'Debit', amount: '0.00', payee_id: '', description: '' })}>Add posting</ActionButton></div>
     <div role="status"><dl className="journalTotals"><div><dt>Total Debits:</dt>{' '}<dd>{totals.debit}</dd></div>
       <div><dt>Total Credits:</dt>{' '}<dd>{totals.credit}</dd></div><div><dt>Difference:</dt>{' '}<dd>{totals.difference}</dd></div></dl></div>
-    <p className="muted">Debits and credits must balance. Saving validates the complete journal.</p>
+    {totals.entriesValid && !totals.balanced
+      ? <Notice severity="warning" title="Journal is out of balance"><p>Adjust the posting amounts so total debits equal total credits.</p></Notice>
+      : <p className="muted">Debits and credits must balance. Saving validates the complete journal.</p>}
   </>;
 }
 

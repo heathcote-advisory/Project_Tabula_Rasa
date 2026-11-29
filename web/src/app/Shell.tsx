@@ -1,3 +1,4 @@
+import { Notice } from '../components/States';
 import { PolicyAcknowledgement } from '../features/identity/PolicyPages';
 import { useContext, useEffect, useRef, useState } from 'react';
 import { Link, Outlet, useLocation } from 'react-router-dom';
@@ -63,7 +64,7 @@ export function Shell() {
         : matchesRoute(location.pathname, '/mileage') ? <WorkflowNav label="Mileage workflows" routes={mileageRoutes} canWrite={session.capabilities.includes('bookkeeping:write')} />
           : isReferenceRoute(location.pathname) ? <WorkflowNav label="Reference data" routes={referenceRoutes} canWrite={session.capabilities.includes('bookkeeping:write')} /> : null}
         <p className="muted">All monetary amounts are in {session.entity.currency_code}. Currency labels do not convert numeric amounts.</p>
-        {session.closure_expires_at && <p role="status" className="notice warning">Business closure is in progress. Bookkeeping is read-only until ordinary access ends on {new Date(session.closure_expires_at).toLocaleString()}. Owners can export or cancel closure from <Link to="/data">Data &amp; backup</Link>.</p>}
+        {session.closure_expires_at && <Notice severity="warning" title="Business closure in progress"><p>Business closure is in progress. Bookkeeping is read-only until ordinary access ends on {new Date(session.closure_expires_at).toLocaleString()}. Owners can export or cancel closure from <Link to="/data">Data &amp; backup</Link>.</p></Notice>}
         <Outlet />
         {!session.trusted_development && <PolicyAcknowledgement session={session} />}</main>
     </div>

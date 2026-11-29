@@ -28,7 +28,7 @@ export function LedgerTable({ rows, filters, edit, loadingRecord, bulk }: {
         onClick={() => void transfer.download(signal => api.downloadSelectedLedgerCsv(session, selection, filters, signal), `tabula-rasa-selected-${new Date().toISOString().slice(0, 10)}.csv`)}>Export selected</ActionButton>
         <ActionButton disabled={selection.length === 0 || transfer.busy} onClick={() => setSelected([])}>Clear selection</ActionButton></div>
       {transfer.busy && <LoadingState label="Preparing selected CSV…" />}
-      {transfer.error !== undefined && <><ErrorNotice operation="read" error={transfer.error} /><p>Refresh the ledger and review the selection before trying again.</p></>}
+      {transfer.error !== undefined && <ErrorNotice operation="read" error={transfer.error} guidance={<p>Refresh the ledger and review the selection before trying again.</p>} />}
     </section>}
     <TableRegion label="Ledger"><table className="ledgerTable"><caption>Business ledger</caption>
       <thead><tr>{['Select', 'Date', 'Type', 'Account', 'To account', 'Category', 'Payee', 'Amount', ...(journalColumns ? ['Debit', 'Credit'] : []), 'Tags', 'Description', 'Receipt', 'Reference', 'Actions'].map(name => <th scope="col" className={['Amount', 'Debit', 'Credit', 'Receipt'].includes(name) ? 'amount' : name === 'Actions' ? 'tableActions' : undefined} key={name}>{name}</th>)}</tr></thead>

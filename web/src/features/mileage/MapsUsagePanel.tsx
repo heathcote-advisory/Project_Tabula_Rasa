@@ -1,3 +1,4 @@
+import { Notice } from '../../components/States';
 import { useEffect, useState } from 'react';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { api } from '../../api/client';
@@ -34,15 +35,17 @@ export function MapsUsagePanel() {
         This is not a real-time remaining-request counter or billing/spend meter.</p>
       <p>Reports are cached for up to 120 seconds. Select Refresh for current data.</p>
       {(configuration.isFetching || usage.isPending) && <p role="status">Loading usage…</p>}
-      {(configuration.isError || usage.isError) && <p role="alert">Usage could not be loaded. Check your connection and business access, then retry.</p>}
-      {!usage.isPending && data?.message && <p role="status">{data.message}</p>}
+      {(configuration.isError || usage.isError) && <Notice severity="error" title="Maps usage unavailable"><p>Usage could not be loaded. Check your connection and business access, then retry.</p></Notice>}
+      {!configuration.isError && !usage.isError && !usage.isPending && data?.message &&
+        (data.status === 'error' ? <Notice severity="error" title="Maps usage unavailable"><p>{data.message}</p></Notice>
+          : <p role="status">{data.message}</p>)}
       {!usage.isPending && !usage.isError && data?.status === 'ready' && <>
         {data.services?.map(group => <section key={group.title} aria-label={group.title}>
           <h2>{group.title}</h2>
           {group.rows.length ? <ul>{group.rows.map((row, index) => <li key={index}>{row}</li>)}</ul>
             : <p>No Google-reported quota metrics.</p>}
         </section>)}
-        {expired && <p role="status">This report is more than 120 seconds old and may be stale. Select Refresh for current data.</p>}
+        {expired && <Notice severity="warning" title="Maps usage may be stale"><p>This report is more than 120 seconds old and may be stale. Select Refresh for current data.</p></Notice>}
       </>}
       {data?.status !== 'unconfigured' && <button type="button" disabled={configuration.isFetching || usage.isPending}
         onClick={() => configuration.isError ? void configuration.refetch() : load(!!usage.data || usage.isError)}>

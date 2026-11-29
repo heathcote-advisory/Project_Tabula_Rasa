@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { api, ApiError, type Schemas } from '../../api/client';
 import { useEntity } from '../../app/context';
 import { useLoadedForm } from '../../components/useLoadedForm';
-import { ErrorNotice, SuccessNotice } from '../../components/States';
+import { ErrorNotice, Notice, SuccessNotice } from '../../components/States';
 import { UnsavedChanges } from '../../components/UnsavedChanges';
 import { ReloadPrompt } from './ProtectedEditor';
 import { useProtectedMutation } from './mutations';
@@ -20,7 +20,9 @@ export function ManagedMergeForm({ resource }: { resource: 'payees' | 'tags' }) 
     catch (failure) { setError(failure); }
     finally { setLoading(false); }
   }
-  if (!session.capabilities.includes('bookkeeping:write')) return <p className="notice neutral">Read-only access. Merging records requires bookkeeping write access.</p>;
+  if (!session.capabilities.includes('bookkeeping:write')) return <Notice severity="error" title="Merging unavailable" urgent={false}>
+    <p>Merging records requires bookkeeping write access.</p>
+  </Notice>;
   return rows ? <MergeEditor resource={resource} rows={rows} onClose={() => setRows(undefined)} />
     : <section className="surface"><SectionHeader title="Choose records to merge" description="Keep one active record and move the selected source references into it." />
       <div className="actions"><ActionButton tone="primary" pending={loading} onClick={() => void open()}>Merge {resource}</ActionButton></div>
@@ -60,7 +62,9 @@ function MergeEditor({ resource, rows, onClose }: { resource: 'payees' | 'tags';
   return <section className="surface editor" aria-label={'Merge ' + resource}><SectionHeader title={'Merge ' + resource} /><UnsavedChanges dirty={form.formState.isDirty} />
     {success ? <><SuccessNotice>Records merged.</SuccessNotice><div className="actions"><ActionButton onClick={onClose}>Back to records</ActionButton></div></>
       : <form onSubmit={form.handleSubmit(async values => { setError(undefined); try { await mutation.mutateAsync(values); } catch (failure) { setError(failure); } })}>
-        {error !== undefined && <ErrorNotice error={error} onReview={() => setReview(true)} />}
+        {error !== undefined && <ErrorNotice error={error} onReview={() => setReview(true)}
+          guidance={error instanceof ApiError && error.code === 'validation' &&
+            <p>Choose one active record to keep and at least one different source record to merge.</p>} />}
         {review && <ReloadPrompt pending={pending} onKeep={() => setReview(false)} onReload={() => void reloadLatest()} />}
         <fieldset disabled={pending || review}><FormSection title="Keep one record">
           <SelectField form={form} name="target" label="Keep this record" options={[{ id: '', name: 'Choose target' }, ...metadata.rows.filter(row => row.active)]}

@@ -55,7 +55,7 @@ export function LedgerBulkActions({ selected, loaded, onCopy, onApplied, onActio
   return <section className="surface editor" aria-label="Selected transaction actions"><SectionHeader title="Selected transaction actions" />
     <p role="status">{selected.length} selected logical record(s)</p>
     {protectedSelection && <p>Journal selections support export only. Mixed-use and depreciation entries are managed through their source workflows. Select only ordinary transactions to copy, change or delete.</p>}
-    {result && <SuccessNotice>{result}</SuccessNotice>}{failure !== undefined && <><ErrorNotice error={failure} /><p>Leave Bulk mode and select records again to review fresh values before another attempt.</p></>}
+    {result && <SuccessNotice>{result}</SuccessNotice>}{failure !== undefined && <ErrorNotice error={failure} guidance={<p>Leave Bulk mode and select records again to review fresh values before another attempt.</p>} />}
     <fieldset disabled={failure !== undefined || mutation.isPending || protectedSelection || selected.length === 0 || choices.pending || Boolean(choices.error)}>
       <ActionButton disabled={selected.length !== 1} onClick={() => void apply('copy')}>Copy transaction</ActionButton>
       <h3>Apply changes</h3><p>Only checked fields change. Tags replace the complete set.</p>

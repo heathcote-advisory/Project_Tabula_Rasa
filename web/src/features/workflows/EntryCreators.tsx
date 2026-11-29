@@ -1,3 +1,4 @@
+import { Notice } from '../../components/States';
 import { useNavigate } from 'react-router-dom';
 import { api, type Schemas } from '../../api/client';
 import { useEntity } from '../../app/context';
@@ -13,7 +14,7 @@ export function EntryCreator({ resource }: { resource: 'transactions' | 'journal
   const choices = useReferenceChoices(session);
   const navigate = useNavigate();
   const close = () => navigate('/' + resource);
-  if (!session.capabilities.includes('bookkeeping:write')) return <p role="alert">This business is read-only.</p>;
+  if (!session.capabilities.includes('bookkeeping:write')) return <Notice severity="error" title="Entry creation unavailable" urgent={false}><p>This business is read-only.</p></Notice>;
   if (resource === 'transactions') return <><PageHeader title="Add transaction" /><CreateEditor<Schemas['TransactionChanges']> title="Save transaction" onClose={close}
     initial={() => ({ txn_date: localDate(), kind: 'Expense', amount: '', account_id: '', to_account_id: '', category_id: '',
       payee_id: '', tag_ids: [], description: '', reference: '', new_payee_name: '', new_tag_name: '' })}

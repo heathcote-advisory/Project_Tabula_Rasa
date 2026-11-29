@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { api } from '../../api/client';
 import { useEntity } from '../../app/context';
 import { ActionButton, SectionHeader } from '../../components/VisualPrimitives';
-import { ErrorNotice, Field, LoadingState } from '../../components/States';
+import { ErrorNotice, Field, LoadingState, Notice } from '../../components/States';
 import { useCsvDownload } from './useCsvDownload';
 
 export function CustomerExport() {
@@ -26,8 +26,9 @@ export function CustomerExport() {
     {session.capabilities.includes('bookkeeping:export')
       ? <ActionButton disabled={transfer.busy} onClick={() => void transfer.download(
         signal => api.downloadCustomerExport(session, scope, signal), 'tabula-rasa-handoff.zip')}>Download handoff ZIP</ActionButton>
-      : <p>Full export requires Owner, Admin or Accountant access. Read-only and Editor access retain the financial CSV downloads above.</p>}
+      : <Notice severity="error" title="Full export unavailable" urgent={false}><p>Full export requires Owner, Admin or Accountant access. Read-only and Editor access retain the financial CSV downloads above.</p></Notice>}
     {transfer.busy && <LoadingState label="Preparing and checking archive…" />}
-    {transfer.error !== undefined && <><ErrorNotice operation="read" error={transfer.error} /><p>Archive unavailable. Check receipt access and integrity, package limits and session access before retrying. No partial archive was delivered.</p></>}
+    {transfer.error !== undefined && <ErrorNotice operation="read" error={transfer.error}
+      guidance={<p>Archive unavailable. Check receipt access and integrity, package limits and session access before retrying. No partial archive was delivered.</p>} />}
   </section>;
 }
