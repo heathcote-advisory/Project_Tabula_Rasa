@@ -40,7 +40,7 @@ function ExpenseToRecurringQuery({ recordId }: { recordId: string }) {
         row.kind !== 'Expense' || row.source_type || row.recurring_schedule_id ? <Notice severity="error" title="Conversion unavailable" urgent={false}><p>This record cannot be converted. Choose an ordinary Expense without a recurring schedule.</p></Notice> : <>
           <p>The saved edit becomes this schedule's initial occurrence. Future occurrences use the template without receipts.</p>
           <ProtectedEditor<Draft> session={session} loaded={loaded(row)} title="Make expense recurring" onClose={() => navigate('/transactions')}
-            uncertainGuidance={<p>The schedule may already exist. Inspect <Link to="/recurring">Recurring expenses</Link> before retrying this preserved conversion draft or starting another conversion.</p>}
+            uncertainGuidance={<p>Your draft is preserved. The schedule may already exist. Inspect <Link to="/recurring">Recurring expenses</Link> before retrying or starting another conversion.</p>}
             confirmSave={() => true} saveConfirmation={{ title: 'Make expense recurring', confirmLabel: 'Confirm recurring conversion',
               description: 'Save this expense and create its recurring schedule?' }}
             fields={form => <><TextField form={form} name="txn_date" label="Date" type="date" />

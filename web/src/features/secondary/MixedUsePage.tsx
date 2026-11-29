@@ -104,7 +104,7 @@ function MixedUseCopyEditor({ snapshot, originalId, onClose }: { snapshot: Schem
     {created ? <><SuccessNotice>Mixed-use expense copied.</SuccessNotice><button onClick={onClose}>Back to records</button></> :
       <CreateEditor<Draft> prefilledDraft title="Save mixed-use copy" initial={() => loaded({ ...frozen, id: frozen.source_id, baseline: '',
         allocated_amount: '', ledger_status: 'linked', recurring_schedule_id: '', recurring_scheduled_date: '', recurring_occurrence_type: '' }).values}
-        uncertainGuidance={<p>The copy may already exist. Inspect the <Link to="/mixed-use">Mixed-use Expense Log</Link> before trying again or starting another copy.</p>}
+        uncertainGuidance={<p>Your draft is preserved. The copy may already exist. Inspect the <Link to="/mixed-use">Mixed-use Expense Log</Link> before trying again or starting another copy.</p>}
         fields={form => <MixedFields form={form} creating />} onClose={onClose}
         create={async values => {
           await api.createMixedUse(session, { ...values, source_id: frozen.source_id, linked_transaction_id: frozen.linked_transaction_id,

@@ -51,7 +51,8 @@ def test_transaction_import_staging_diagnostics_duplicates_transfer_and_two_enti
         expect(page.get_by_role('button', name='Import validated rows', exact=True)).to_be_enabled()
         assert len(alpha.transactions.list()) == 2 and not beta.transactions.list()
         page.get_by_role('button', name='Import validated rows', exact=True).click()
-        expect(section.get_by_role('status')).to_contain_text('Imported 2 transactions.')
+        expect(section.get_by_role('status').filter(has_text='Imported 2 transactions.')).to_be_visible()
+        expect(section.get_by_role('status').filter(has_text='Duplicate rows found')).to_have_count(0)
         assert len(alpha.transactions.list()) == 4
         select_file(page, 'QuickBooks export', source)
         expect(section.get_by_text('Already imported or repeated rows will be skipped: 2, 3, 4.')).to_be_visible()
