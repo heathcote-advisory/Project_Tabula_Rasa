@@ -94,9 +94,12 @@ test('Data & backup sections align and clear a resolved Drive setup warning', as
   const session = { ...previewSession, trusted_development: false, entity: { ...previewSession.entity, role: 'owner' },
     capabilities: [...previewSession.capabilities, 'connections:manage'] };
   let connected = false;
-  await page.route('**/api/v1/**', route => {
+  let releaseStatus!: () => void;
+  const firstStatus = new Promise<void>(resolve => { releaseStatus = resolve; });
+  await page.route('**/api/v1/**', async route => {
     const url = new URL(route.request().url());
     const path = url.pathname;
+    if (path.endsWith('/connections/google-drive')) await firstStatus;
     return route.fulfill({ json: path.endsWith('/session') ? session : path === '/api/v1/businesses' ? { items: [session.entity] }
       : path.endsWith('/connections/google-drive') ? {
         provider: 'google_drive', status: connected ? 'connected' : 'reconnect_required', revision: 1,
@@ -108,6 +111,12 @@ test('Data & backup sections align and clear a resolved Drive setup warning', as
   for (const width of [1440, 820, 390, 320]) {
     await page.setViewportSize({ width, height: 900 });
     await page.goto('/data?drive=failed');
+    if (width === 1440) {
+      const drive = page.getByRole('region', { name: 'External connections' });
+      await expect(drive.getByRole('status')).toContainText('Loading');
+      await expect(drive.getByRole('alert')).toHaveCount(0);
+      releaseStatus();
+    }
     const [first, ...others] = await Promise.all(sections.map(name => page.getByRole('region', { name, exact: true }).boundingBox()));
     expect(first).not.toBeNull();
     for (const section of others) {

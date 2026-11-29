@@ -28,8 +28,8 @@ export function ConnectionsPanel() {
     retry: false, onSuccess: result => { window.location.assign(result.authorization_url); } });
   const selfService = query.data?.self_service_available;
   const connected = query.data?.status === 'connected';
-  const setupFailed = !connected && !query.data?.folder_setup && !authorization.isPending && !authorization.error &&
-    (query.data?.authorization_status === 'failed' || (query.data?.authorization_status !== 'connecting'
+  const setupFailed = query.isSuccess && !connected && !query.data.folder_setup && !authorization.isPending && !authorization.error &&
+    (query.data.authorization_status === 'failed' || (query.data.authorization_status !== 'connecting'
       && new URLSearchParams(window.location.search).get('drive') === 'failed'));
   const label = connected ? 'Disconnect Google Drive' :
     ['pending', 'not_configured'].includes(query.data?.status ?? '') ? 'Connect Google Drive' : 'Reconnect Google Drive';

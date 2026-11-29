@@ -57,6 +57,12 @@ test('merged exports mixed-use receipts and configured Maps share the accepted p
     await expect(page.getByRole('link', { name: /Download synthetic-receipt/ })).toBeVisible();
     await capture('integrated-mixed-receipts');
     await page.goto('/mileage/new');
+    const reminder = page.getByRole('status').filter({ hasText: 'Review recorded locations and mileage' });
+    await expect(page.getByRole('textbox', { name: 'Starting location lookup', exact: true })).toBeVisible();
+    await page.getByLabel('Starting location', { exact: true }).fill('Manually recorded office');
+    await page.getByLabel('Destination', { exact: true }).fill('Manually recorded client');
+    await page.getByLabel('Business miles', { exact: true }).fill('9.2');
+    await expect(reminder).toHaveCount(0);
     for (const [label, text] of [['Starting location lookup', 'Synthetic office'], ['Destination lookup', 'Synthetic client']]) {
       await page.getByRole('textbox', { name: label, exact: true }).fill(text);
       await page.getByRole('button', { name: 'Choose ' + label, exact: true }).click();
@@ -67,7 +73,6 @@ test('merged exports mixed-use receipts and configured Maps share the accepted p
     await calculate.click();
     await expect(page.getByLabel('Business miles', { exact: true })).toHaveValue('12.4');
     const review = page.getByRole('checkbox', { name: 'I reviewed the recorded locations and mileage' });
-    const reminder = page.getByRole('status').filter({ hasText: 'Review recorded locations and mileage' });
     const banner = page.locator('.actionableNotice').filter({ has: reminder });
     const miles = page.getByLabel('Business miles', { exact: true });
     const roundTrip = page.getByRole('checkbox', { name: 'Round trip' });
@@ -100,6 +105,13 @@ test('merged exports mixed-use receipts and configured Maps share the accepted p
     await expect(page.getByRole('alert').filter({ hasText: 'quota has been reached' })).toBeVisible();
     await expect(page.getByLabel('Business miles', { exact: true })).toHaveValue('12.4');
     await capture('integrated-maps-failure');
+    await page.getByRole('textbox', { name: 'Starting location lookup', exact: true }).clear();
+    await page.getByRole('textbox', { name: 'Destination lookup', exact: true }).clear();
+    await expect(page.getByLabel('Starting location', { exact: true })).toHaveValue('Synthetic office');
+    await expect(review).toBeVisible();
+    await expect(reminder).toContainText('Confirm your review before saving.');
+    await expect(banner).not.toContainText('Selected start');
+    await expect(banner).not.toContainText('Selected destination');
     routeFailure = false;
     // Use the supported guard before leaving an edited synthetic draft.
     await page.getByRole('link', { name: 'View mileage log', exact: true }).click();

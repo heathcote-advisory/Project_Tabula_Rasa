@@ -78,9 +78,10 @@ export function MapsMileageFields({ form, children, allowRoundTrip }: { form: Us
   }
   const error = form.getFieldState('maps_reviewed', form.formState).error?.message;
   const routeCurrent = !!route?.outbound_miles && (!roundTrip || !!route.return_miles);
-  const recordedMismatch = recordedEdited && (
-    start !== (origin?.text ?? form.formState.defaultValues?.start_location) ||
-    end !== (destination?.text ?? form.formState.defaultValues?.destination)
+  const previousStart = origin?.text ?? form.formState.defaultValues?.start_location;
+  const previousEnd = destination?.text ?? form.formState.defaultValues?.destination;
+  const recordedMismatch = recordedEdited && Boolean(
+    (previousStart && start !== previousStart) || (previousEnd && end !== previousEnd),
   );
   const routeFailed = Boolean(route?.error_code || failure);
   const reviewNeeded = (googleContent || (maps?.browser_api_key && recordedMismatch)) && !reviewed;
