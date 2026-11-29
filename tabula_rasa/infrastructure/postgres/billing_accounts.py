@@ -1,6 +1,9 @@
-"""Private payer accounts, link approvals, and free-plan projections."""
+"""Private payer accounts, billing link requests, and free-plan projections."""
 
+from dataclasses import dataclass
+from datetime import datetime
 from uuid import uuid4
+
 from sqlalchemy import text
 
 from tabula_rasa.application.billing_policy import BillingMember, FreeBusinessLimits, LinkedBusiness, free_plan_limits
@@ -12,6 +15,34 @@ def lock_payer_account(connection, account_id, payer_id):
     if not connection.scalar(text("""SELECT id FROM billing_accounts
         WHERE id=:account AND payer_user_id=:payer FOR UPDATE"""), {"account": account_id, "payer": payer_id}):
         raise IdentityError("forbidden")
+
+
+def _business_link_access(connection, actor_id, organization_id, *, lock=False):
+    params = {"user": actor_id, "org": organization_id}
+    if lock and not connection.scalar(text("SELECT id FROM organizations WHERE id=:org FOR UPDATE"), params):
+        raise IdentityError("forbidden")
+    access = connection.execute(text(ENTITY_ACCESS_SQL + " AND e.organization_id=:org"), params).mappings().one_or_none()
+    if access is None or access["role"] not in {"owner", "admin"}:
+        raise IdentityError("forbidden")
+    return access
+
+
+def _require_unlink_access(connection, params, *, lock=False):
+    if lock:
+        lock_active_users(connection, params["actor"])
+    query = """SELECT a.payer_user_id FROM billing_accounts a
+        JOIN identity_users u ON u.id=:actor AND u.state='active'
+        WHERE a.id=:account"""
+    payer = connection.scalar(text(query + (" FOR UPDATE OF a" if lock else "")), params)
+    if payer is None:
+        raise IdentityError("forbidden")
+    if payer != params["actor"]:
+        _business_link_access(connection, params["actor"], params["org"], lock=lock)
+
+
+@dataclass(frozen=True)
+class PendingBillingUnlink:
+    requested_at: datetime
 
 
 class PostgresBillingAccounts:
@@ -61,10 +92,8 @@ class PostgresBillingAccounts:
             account = request["billing_account_id"]
             lock_active_users(connection, approver_id, payer)
             lock_payer_account(connection, account, payer)
-            if not connection.scalar(text("SELECT id FROM organizations WHERE id=:org FOR UPDATE"), params):
-                raise IdentityError("forbidden")
-            access = connection.execute(text(ENTITY_ACCESS_SQL + " AND e.organization_id=:org"), params).mappings().first()
-            if access is None or access["role"] not in {"owner", "admin"} or access["closure_expires_at"] is not None:
+            access = _business_link_access(connection, approver_id, organization_id, lock=True)
+            if access["closure_expires_at"] is not None:
                 raise IdentityError("forbidden")
             params["account"] = account
             linked = connection.scalar(text("""INSERT INTO billing_account_links (organization_id, billing_account_id)
@@ -76,6 +105,33 @@ class PostgresBillingAccounts:
                     raise IdentityError("conflict")
             connection.execute(text("""UPDATE billing_link_requests SET approved_by=:user, approved_at=clock_timestamp()
                 WHERE id=:id AND approved_at IS NULL"""), params)
+
+    def request_unlink(self, actor_id: str, account_id: str, organization_id: str) -> PendingBillingUnlink:
+        """Record the first authorized request without changing current coverage."""
+        params = {"account": account_id, "org": organization_id, "actor": actor_id}
+        with identity_operation(self.database) as connection:
+            _require_unlink_access(connection, params, lock=True)
+            requested_at = connection.scalar(text("""UPDATE billing_account_links
+                SET unlink_requested_by=:actor, unlink_requested_at=clock_timestamp()
+                WHERE organization_id=:org AND billing_account_id=:account AND unlink_requested_at IS NULL
+                RETURNING unlink_requested_at"""), params)
+            if requested_at is None:
+                requested_at = connection.scalar(text("""SELECT unlink_requested_at FROM billing_account_links
+                    WHERE organization_id=:org AND billing_account_id=:account"""), params)
+                if requested_at is None:
+                    raise IdentityError("forbidden")
+            return PendingBillingUnlink(requested_at)
+
+    def pending_unlink(self, actor_id: str, account_id: str, organization_id: str) -> PendingBillingUnlink | None:
+        """Read the request status without exposing the other party's identity."""
+        params = {"account": account_id, "org": organization_id, "actor": actor_id}
+        with identity_operation(self.database, read_only=True) as connection:
+            _require_unlink_access(connection, params)
+            row = connection.execute(text("""SELECT unlink_requested_at FROM billing_account_links
+                WHERE organization_id=:org AND billing_account_id=:account"""), params).one_or_none()
+            if row is None:
+                raise IdentityError("forbidden")
+            return PendingBillingUnlink(row.unlink_requested_at) if row.unlink_requested_at is not None else None
 
     def free_limits_for_organization(self, organization_id: str) -> FreeBusinessLimits | None:
         with self.database.transaction(read_only=True) as connection:

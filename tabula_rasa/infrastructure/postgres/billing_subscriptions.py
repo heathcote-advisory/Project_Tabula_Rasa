@@ -6,7 +6,7 @@ from uuid import uuid4
 from sqlalchemy import text
 
 from tabula_rasa.application.billing_policy import SubscriptionTerms
-from tabula_rasa.application.billing_reconciliation import VerifiedSubscriptionEvent
+from tabula_rasa.application.billing_reconciliation import ReconciliationTarget, VerifiedSubscriptionEvent
 from tabula_rasa.application.identity import IdentityError
 from .billing_accounts import lock_payer_account
 from .control_plane import identity_operation, lock_active_users
@@ -94,15 +94,21 @@ class PostgresBillingSubscriptions:
             row = _current(connection, account_id) if account_id is not None else None
             return _subscription(row) if row is not None else None
 
-    def reconciliation_target(self, event: VerifiedSubscriptionEvent) -> tuple[str, int] | None:
+    def reconciliation_target(self, event: VerifiedSubscriptionEvent) -> ReconciliationTarget | None:
         """Resolve the internal account and version before the provider read."""
         with identity_operation(self.database, read_only=True) as connection:
-            row = connection.execute(text("""SELECT s.billing_account_id, s.version
+            row = connection.execute(text("""SELECT s.billing_account_id, s.version, receipt.billing_account_id AS received_for
                 FROM billing_provider_subscriptions p
                 JOIN billing_subscriptions s ON (s.billing_account_id, s.id) = (p.billing_account_id, p.subscription_id)
+                LEFT JOIN billing_event_receipts receipt ON receipt.provider=p.provider
+                    AND receipt.provider_scope=p.provider_scope AND receipt.provider_event_id=:provider_event_id
                 WHERE p.provider=:provider AND p.provider_scope=:provider_scope
-                      AND p.provider_subscription_id=:provider_subscription_id"""), asdict(event)).one_or_none()
-            return (row.billing_account_id, row.version) if row is not None else None
+                      AND p.provider_subscription_id=:provider_subscription_id"""), asdict(event)).mappings().one_or_none()
+            if row is None:
+                return None
+            if row["received_for"] is not None and row["received_for"] != row["billing_account_id"]:
+                raise IdentityError("conflict")
+            return ReconciliationTarget(row["billing_account_id"], row["version"], row["received_for"] is not None)
 
     def apply_verified_event(self, account_id, event: VerifiedSubscriptionEvent, *, expected_version,
                              plan_key, plan_version, terms: SubscriptionTerms) -> bool:

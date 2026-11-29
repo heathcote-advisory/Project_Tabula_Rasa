@@ -908,3 +908,11 @@ applies a verified observation and consumes its event identity atomically.
 Billing link requests retain the initiating payer and approving business
 owner or admin. The new table uses default-deny row-level security. The
 migration requires no additional runtime grants.
+
+Forward revision `0030_billing_unlink_requests` adds the initiating principal
+and timestamp of a pending unlink to the existing account link row. The payer
+or a current business owner or admin may create the request. Repeated
+authorized requests preserve the initial actor and timestamp. The link
+continues to determine coverage and business ordering until the approved
+effective-unlink workflow applies the request. Migration adds no runtime
+grants, and existing links start with both request fields empty.

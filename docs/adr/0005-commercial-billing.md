@@ -35,7 +35,11 @@ three. Pending invitations and disabled users do not occupy seats. Break equal
 timestamps with stable organization or user IDs. A billing owner has no manual
 selection of the free business or seats. These selections cap access. The
 existing [authorization policy](../identity/AUTHORIZATION.md) still determines
-which actions each seated member can take, including bookkeeping export.
+which actions each seated member can take, including bookkeeping export. A
+seated member of a read-only business keeps the intersection of their current
+bookkeeping read and export permissions. A member outside the three seats
+has no bookkeeping access to that business under the free plan. Billing
+evaluation preserves the existing beta rules for enrolled beta businesses.
 
 ## Subscription lifecycle
 
@@ -66,10 +70,11 @@ Pending payment, checkout returns, and unverified provider events are advisory.
 Reconcile authoritative provider state before expanding or reducing access.
 If current provider terms are unavailable, reconciliation leaves the last
 verified terms intact. The policy distinguishes a known trial or cancellation
-deadline and confirmed grace expiry from an unconfirmed paid renewal. The
-proposed outage policy preserves read and export access while reconciling the
-unconfirmed renewal. Edit access after a known paid term expires still needs
-approval. Billing cancellation
+deadline and confirmed grace expiry from an unconfirmed paid renewal. After
+the last verified paid term expires during an outage, preserve authorized
+read and export access and pause editing until renewal is verified. A
+confirmed term-end cancellation or grace expiry applies the free limits.
+Billing cancellation
 and account closure are separate workflows. Billing changes preserve business
 records and receipts. The [customer lifecycle policy](../operations/CUSTOMER_LIFECYCLE.md)
 continues to govern closure, export, and retention.
@@ -87,8 +92,12 @@ continue to determine business access. The payer requests the link, and an
 active owner or admin of that business approves it. When one person holds both
 authorities, that person can perform both steps. The approval records the
 approver and time against the exact request. It carries no charge consent.
-Payer authority is checked separately at the account boundary. Unlinking and
-payer transfer still need a maintainer decision.
+Payer authority is checked separately at the account boundary. The payer
+or a current owner or admin of the business may independently request an
+unlink. The repository records the first pending request against the exact
+current account and business. Those same authorities can read its status.
+The status contains the request time and omits the other party's identity.
+Effective timing, settlement and payer transfer remain separate decisions.
 
 Revision `0029_account_subscriptions` moves the dormant billing records from
 `0027_billing_storage` to payer accounts and retains immutable plan versions,
@@ -98,7 +107,8 @@ keeps an internal ID through the free, trial, paid, grace and ending states.
 Provider adapters verify deliveries and fetch current terms for the mapped
 subscription. Reconciliation captures the local version first, then writes
 the receipt, subscription update and history in one PostgreSQL transaction.
-Duplicate deliveries have no second effect, a receipt bound to a different
+An already committed receipt ends a replay before contacting a provider.
+Concurrent deliveries remain deduplicated at the transaction boundary. A receipt bound to a different
 account is rejected, and a stale observation requires a fresh provider read.
 The first recorded failure for the same renewal remains the grace anchor,
 with corrections allowed to move it earlier when verified. Existing durable
@@ -111,8 +121,13 @@ activation timestamp when someone rejoins. Existing memberships receive the
 same migration timestamp. Within each role-priority group, stable user IDs
 break a tie between members with that timestamp. The provider-independent policy
 uses the selected business's roster and its account's link order. Runtime
-authorization continues to use the existing policy. The repository and
-reconciliation workflow are internal. Public link delivery, payer checkout,
+authorization continues to use the existing policy. The read projection
+combines current business membership, subscription and roster in one
+PostgreSQL snapshot. The repository and reconciliation workflow are internal.
+For an active trial or paid term, the projection returns the current role
+capability ceiling. Paid feature and capacity enforcement needs the approved
+plan definitions before activation.
+Public link delivery, payer checkout,
 and deployed enforcement depend on the approved rollout.
 
 ## Provider shortlist and setup

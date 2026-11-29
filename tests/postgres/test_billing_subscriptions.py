@@ -10,7 +10,7 @@ from sqlalchemy import text
 
 from tabula_rasa.application.billing_policy import SubscriptionTerms
 from tabula_rasa.application.billing_reconciliation import (
-    ReconciledSubscription, VerifiedSubscriptionEvent, reconcile_subscription_event,
+    ReconciledSubscription, ReconciliationTarget, VerifiedSubscriptionEvent, reconcile_subscription_event,
 )
 from tabula_rasa.application.identity import IdentityError
 from tabula_rasa.infrastructure.postgres.billing_accounts import PostgresBillingAccounts
@@ -118,7 +118,7 @@ def test_verified_reconciliation_is_account_scoped_atomic_and_idempotent(databas
     # This instant occurs during the repeated hour in New York. A provider
     # may represent the same renewal in local time on a later observation.
     end = datetime(2026, 11, 1, 6, 30, tzinfo=UTC)
-    assert repo.reconciliation_target(first) == ("account-a", 1)
+    assert repo.reconciliation_target(first) == ReconciliationTarget("account-a", 1)
     assert repo.reconciliation_target(replace(first, provider_scope="live")) is None
     assert reconcile_subscription_event(repo, replace(first, provider_scope="live"), lambda _: pytest.fail(
         "An unmapped event must not request provider state.",
@@ -129,8 +129,16 @@ def test_verified_reconciliation_is_account_scoped_atomic_and_idempotent(databas
         repo.apply_verified_event("account-b", first, **kwargs)
     assert repo.apply_verified_event("account-a", first, **kwargs)
     assert not repo.apply_verified_event("account-a", first, **kwargs)
+    assert repo.reconciliation_target(first) == ReconciliationTarget("account-a", 2, already_applied=True)
+    assert reconcile_subscription_event(repo, first, lambda _: pytest.fail(
+        "An already committed event must not read from the provider.",
+    )) == "duplicate"
     with pytest.raises(IdentityError, match="conflict"):
         repo.apply_verified_event("account-b", replace(first, provider_subscription_id="external-b"), **kwargs)
+    with pytest.raises(IdentityError, match="conflict"):
+        reconcile_subscription_event(repo, replace(first, provider_subscription_id="external-b"), lambda _: pytest.fail(
+            "A cross-account receipt must be rejected before reading the provider.",
+        ))
 
     failure = replace(first, provider_event_id="failed")
     grace = SubscriptionTerms("grace", end, end)
