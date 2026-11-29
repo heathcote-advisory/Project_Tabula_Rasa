@@ -7,7 +7,7 @@ import { useWatch, type UseFormReturn } from 'react-hook-form';
 import { api, type Schemas } from '../../api/client';
 import { resourceKey } from '../../api/query';
 import { useEntity } from '../../app/context';
-import { ErrorNotice, LoadingState, SuccessNotice } from '../../components/States';
+import { ErrorNotice, LoadingState, SuccessNotice, Notice, NoticeIcon } from '../../components/States';
 import { localDate } from '../../components/localDate';
 import { TextField } from '../concurrency/Fields';
 import { ProtectedEditor } from '../concurrency/ProtectedEditor';
@@ -61,7 +61,7 @@ export function MixedUsePage() {
       canEdit={() => false} editor={() => null} detailsTarget={row => row.ledger_status === 'linked' ? '/mixed-use/' + encodeURIComponent(row.id) : undefined}
       columns={[{ title: 'Total', compare: (a, b) => compareDecimal(a.total_expense, b.total_expense), className: 'amount', render: row => row.total_expense }, { title: 'Business %', compare: (a, b) => compareDecimal(a.business_use_percentage, b.business_use_percentage), className: 'numeric', render: row => row.business_use_percentage },
         { title: 'Allocated', compare: (a, b) => compareDecimal(a.allocated_amount, b.allocated_amount), className: 'amount', render: row => row.allocated_amount }, { title: 'Rationale', compare: (a, b) => compareText(a.allocation_rationale, b.allocation_rationale), className: 'tableText', render: row => row.allocation_rationale },
-        { title: 'Relationship', compare: (a, b) => compareText(a.ledger_status, b.ledger_status), className: 'tableText', render: row => row.ledger_status === 'linked' ? 'Linked · ' + row.linked_transaction_id : 'Inspection required; editing unavailable' },
+        { title: 'Relationship', compare: (a, b) => compareText(a.ledger_status, b.ledger_status), className: 'tableText', render: row => row.ledger_status === 'linked' ? 'Linked · ' + row.linked_transaction_id : <span className="tableWarning"><NoticeIcon severity="warning" /><span>Inspection required; editing unavailable</span></span> },
         { title: 'Schedule', compare: (a, b) => compareText(a.recurring_schedule_id, b.recurring_schedule_id), className: 'tableText', render: row => row.recurring_schedule_id || 'None' }]} />
   </>;
 }
@@ -72,7 +72,7 @@ export function NewMixedUse() {
     {session.capabilities.includes('bookkeeping:write') ?
       <CreateEditor initial={initial} title="Save mixed-use expense" fields={form => <MixedFields form={form} creating />}
         create={(values, id) => api.createMixedUse(session, { ...values, source_id: id, linked_transaction_id: id + ':projection', copied_from_source_id: '' })}
-        onClose={() => navigate('/mixed-use')} /> : <p>Read-only access.</p>}</>;
+        onClose={() => navigate('/mixed-use')} /> : <Notice severity="error" title="Mixed-use creation unavailable" urgent={false}><p>Read-only access.</p></Notice>}</>;
 }
 
 export function CopyMixedUse() {
@@ -88,7 +88,7 @@ function MixedUseCopyQuery({ recordId }: { recordId: string }) {
     queryFn: ({ signal }) => api.mixedUseCopyDraft(session, recordId, signal), enabled: writable,
     staleTime: 0, refetchOnMount: 'always', refetchOnWindowFocus: false, retry: false });
   if (!snapshot && query.isFetchedAfterMount && query.isSuccess) setSnapshot(structuredClone(query.data));
-  if (!writable) return <><PageHeader title="Copy mixed-use expense" /><p>Read-only access.</p></>;
+  if (!writable) return <><PageHeader title="Copy mixed-use expense" /><Notice severity="error" title="Copy unavailable" urgent={false}><p>Read-only access.</p></Notice></>;
   if (snapshot) return <MixedUseCopyEditor snapshot={snapshot} originalId={recordId} onClose={() => navigate('/mixed-use')} />;
   if (!query.isFetchedAfterMount || query.isFetching) return <><PageHeader title="Copy mixed-use expense" /><LoadingState /></>;
   if (!query.data || query.isError) return <><PageHeader title="Copy mixed-use expense" /><ErrorNotice error={query.error} onReview={() => void query.refetch()} /></>;

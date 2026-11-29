@@ -1,4 +1,5 @@
 import { useRef, useState } from 'react';
+import { FieldError } from './States';
 
 /** File selection only. Callers own validation, preparation and explicit writes. */
 export function FilePicker({ id, label, accept, multiple = false, disabled = false, resetAfterSelection = false, onFiles }: {
@@ -25,9 +26,9 @@ export function FilePicker({ id, label, accept, multiple = false, disabled = fal
     }}>
       <p id={id + '-help'} className="fieldHint">{multiple ? 'Drop files here or choose files.' : 'Drop a file here or choose a file.'}</p>
       <input ref={input} id={id} type="file" accept={accept} multiple={multiple} disabled={disabled}
-        aria-describedby={id + '-help' + (error ? ' ' + id + '-error' : '')}
+        aria-invalid={Boolean(error)} aria-describedby={id + '-help' + (error ? ' ' + id + '-error' : '')}
         onChange={event => select(event.target.files)} />
     </div>
-    {error && <p id={id + '-error'} role="alert">{error}</p>}
+    {error && <FieldError id={id + '-error'}>{error}</FieldError>}
   </div>;
 }

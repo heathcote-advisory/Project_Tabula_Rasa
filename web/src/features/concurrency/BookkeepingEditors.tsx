@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import { useFieldArray, type UseFormReturn } from 'react-hook-form';
 import { api, type Schemas } from '../../api/client';
 import { useEntity } from '../../app/context';
-import { ErrorNotice, LoadingState } from '../../components/States';
+import { ErrorNotice, LoadingState, Notice } from '../../components/States';
 import { ProtectedEditor } from './ProtectedEditor';
 import { RecordList } from './RecordList';
 import { latest } from './mutations';
@@ -40,7 +40,7 @@ export function TransactionFields({ form, creating = false }: { form: UseFormRet
       }
     }} />
     {creating && (accounts.length === 0 || (kind !== 'Transfer' && !choices.categories.some(row => row.kind === kind))) &&
-      <p className="formSpan" role="alert">Set up an active account and a matching category before saving. Transfers require two active accounts.</p>}
+      <Notice severity="error" title="Transaction setup required" className="formSpan" urgent={false}><p>Set up an active account and a matching category before saving. Transfers require two active accounts.</p></Notice>}
     <TextField form={form} name="txn_date" label="Date" type="date" />
     <TextField form={form} name="amount" label="Amount" inputMode="decimal" /></FormSection>
     <FormSection title="Accounts and category"><SelectField form={form} name="account_id" label={kind === 'Income' ? 'To account' : 'From account'} options={[blank, ...accounts]}

@@ -5,7 +5,7 @@ import type { UseFormReturn } from 'react-hook-form';
 import { api, type Schemas } from '../../api/client';
 import { resourceKey } from '../../api/query';
 import { useEntity } from '../../app/context';
-import { ErrorNotice, Field, LoadingState } from '../../components/States';
+import { ErrorNotice, Field, LoadingState, Notice } from '../../components/States';
 import { FormSection, PageHeader, SectionHeader, TableRegion } from '../../components/VisualPrimitives';
 import { localDate } from '../../components/localDate';
 import { SelectField, TextField } from '../concurrency/Fields';
@@ -90,7 +90,7 @@ export function NewAsset() {
         const fields: Omit<Draft, 'status' | 'retired_date'> & Partial<Pick<Draft, 'status' | 'retired_date'>> = { ...values };
         delete fields.status; delete fields.retired_date;
         return api.createAsset(session, { ...fields, asset_id: id });
-      }} onClose={() => navigate('/assets')} /> : <p>Read-only access.</p>}</>;
+      }} onClose={() => navigate('/assets')} /> : <Notice severity="error" title="Asset creation unavailable" urgent={false}><p>Read-only access.</p></Notice>}</>;
 }
 
 function AssetEditor({ detail }: { detail: Schemas['AssetDetail'] }) {

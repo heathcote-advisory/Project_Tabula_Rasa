@@ -30,8 +30,13 @@ applications treat it as literal text; the stored trip remains unchanged.
 
 Related create/edit fields share Trip details, Route and mileage, Tags, and
 Purpose and notes groups. Optional Maps lookups use the shared field grid; route
-guidance, calculation and failure messages span a complete row before editable
-mileage, and the grid stacks on narrow screens. Purpose and notes are multiline
+guidance and calculation controls span a complete row, and the grid stacks
+on narrow screens. On Add trip, Round Trip follows the recorded locations and
+sits beside Business miles. Existing trips are edited individually. Route
+failures and the Maps review warning are shown near the mileage inputs. The
+review warning shows the available selected and recorded locations and the
+calculated and entered distances. Confirming the review clears the warning,
+and changing the draft can require a new review. Purpose and notes are multiline
 controls.
 Save mileage trip is the primary action and Back to records retains the draft
 navigation guard. The log wraps long locations, purpose, notes and tags, aligns

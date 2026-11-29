@@ -4,7 +4,7 @@ import { api, type Schemas } from '../../api/client';
 import { resourceKey } from '../../api/query';
 import { useEntity } from '../../app/context';
 import { ActionButton, SectionHeader } from '../../components/VisualPrimitives';
-import { ErrorNotice, LoadingState, SuccessNotice } from '../../components/States';
+import { ErrorNotice, LoadingState, SuccessNotice, Notice } from '../../components/States';
 import { DriveFolderSetup } from './DriveFolderSetup';
 import { ConfirmationDialog } from '../../components/ConfirmationDialog';
 
@@ -28,6 +28,9 @@ export function ConnectionsPanel() {
     retry: false, onSuccess: result => { window.location.assign(result.authorization_url); } });
   const selfService = query.data?.self_service_available;
   const connected = query.data?.status === 'connected';
+  const setupFailed = !connected && !query.data?.folder_setup && !authorization.isPending && !authorization.error &&
+    (query.data?.authorization_status === 'failed' || (query.data?.authorization_status !== 'connecting'
+      && new URLSearchParams(window.location.search).get('drive') === 'failed'));
   const label = connected ? 'Disconnect Google Drive' :
     ['pending', 'not_configured'].includes(query.data?.status ?? '') ? 'Connect Google Drive' : 'Reconnect Google Drive';
   return <section aria-label="External connections">
@@ -35,14 +38,15 @@ export function ConnectionsPanel() {
     <p>Receipt storage for {session.entity.name}. Your Google connection is separate from signing in.</p>
     {query.isPending && <LoadingState />}
     {query.error && <ErrorNotice error={query.error} operation="read" onReview={() => void query.refetch()} />}
-    {query.data && <p role="status">{labels[query.data.status]}</p>}
+    {query.data && !setupFailed && (['disconnected', 'reconnect_required'].includes(query.data.status)
+      ? <Notice severity="warning" title={labels[query.data.status]}><p>Reconnect Google Drive to restore access to existing receipts.</p></Notice>
+      : <p role="status">{labels[query.data.status]}</p>)}
     {query.data?.authorized_account && <p>Google account: {query.data.authorized_account}</p>}
     <p>{selfService ? 'Connect your Google account to set up dedicated storage for this business. Reconnect using the same Google account and folders.' :
       'An operator provisions the approved Google grant and receipt folder for this deployment.'}
       {' '}Connect and disconnect require signing in within the last five minutes. If access has expired, sign out and sign in again.</p>
     {query.data?.authorization_status === 'connecting' && <p role="status">Google consent is in progress. Complete consent, or start again if it was interrupted.</p>}
-    {(query.data?.authorization_status === 'failed' || new URLSearchParams(window.location.search).get('drive') === 'failed') &&
-      <p role="alert">Google Drive setup was not completed. Retry and approve file access. Check Google storage quota and folder permissions. Reconnect the original account for existing receipts; contact support if access cannot be restored.</p>}
+    {setupFailed && <Notice severity="error" title="Google Drive setup failed"><p>Google Drive setup was not completed. Retry and approve file access. Check Google storage quota and folder permissions. Reconnect the original account for existing receipts; contact support if access cannot be restored.</p></Notice>}
     {authorization.error && <ErrorNotice error={authorization.error} onReview={() => void query.refetch()} />}
     {mutation.error && <ErrorNotice error={mutation.error} onReview={() => void query.refetch()} />}
     {mutation.isSuccess && <SuccessNotice>{mutation.data.status === 'connected' ?

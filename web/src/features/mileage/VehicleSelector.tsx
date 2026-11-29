@@ -45,8 +45,8 @@ export function VehicleSelector({ form }: { form: UseFormReturn<MileageDraft> })
     <details className="disclosure"><summary>Add a new vehicle</summary>
       <Field id="inline-vehicle-name" label="New vehicle name"><input id="inline-vehicle-name" value={name} disabled={stopped || create.isPending} onChange={event => setName(event.target.value)} /></Field>
       <ActionButton disabled={stopped || !name.trim()} pending={create.isPending} onClick={() => void create.mutateAsync(name).catch(() => undefined)}>Add vehicle</ActionButton>
-      {create.error && <ErrorNotice error={create.error} />}
-      {stopped && <p>Creation could not be confirmed. Inspect Vehicle management before adding again.</p>}
+      {create.error && <ErrorNotice error={create.error} uncertain={stopped}
+        guidance={stopped && <p>Creation could not be confirmed. Inspect Vehicle management before adding again.</p>} />}
     </details>
     <div className="actions"><Link className="button action-secondary" to="/mileage/vehicles">Manage vehicles</Link></div>
   </div>;

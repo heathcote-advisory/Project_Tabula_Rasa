@@ -23,8 +23,16 @@ describe('FilePicker', () => {
     await userEvent.upload(input, file);
     fireEvent.drop(input.parentElement!, { dataTransfer: { files: [file, new File(['second'], 'second.csv')] } });
     expect(screen.getByRole('alert')).toHaveTextContent('Choose one file at a time.');
+    expect(input).toBeInvalid();
+    expect(input).toHaveAccessibleDescription(/Choose one file at a time/);
     expect(onFiles).toHaveBeenCalledTimes(1);
     expect((input as HTMLInputElement).files?.[0]).toBe(file);
+
+    await userEvent.upload(input, new File(['replacement'], 'replacement.csv', { type: 'text/csv' }));
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(input).toBeValid();
+    expect(input).toHaveAccessibleDescription('Drop a file here or choose a file.');
+    expect(onFiles).toHaveBeenCalledTimes(2);
   });
   it('ignores drop events while its workflow fieldset is disabled', () => {
     const onFiles = vi.fn();

@@ -242,7 +242,9 @@ for both runtime composition paths, operator configuration, later controlled
 production verification and what synthetic/image validation cannot establish.
 ## Imports in Data & backup
 
-**Data & backup** (`/data`) has independent uploaders for Tabula Rasa transactions,
+**Data & backup** (`/data`) aligns exports, Google Drive connection, imports,
+Accountant handoff and closure controls to the same available width at desktop
+and narrow widths. It has independent uploaders for Tabula Rasa transactions,
 QuickBooks transactions and QuickBooks mileage. Preparation, preview and import
 require the selected business's import grant (Owner, Admin or Accountant), in
 addition to read/write access. Editor access alone does not expose uploaders.

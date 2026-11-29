@@ -6,7 +6,7 @@ import { api, ApiError, type Schemas } from '../../api/client';
 import { resourceKey } from '../../api/query';
 import { useEntity } from '../../app/context';
 import { ConfirmationDialog } from '../../components/ConfirmationDialog';
-import { ErrorNotice, SuccessNotice } from '../../components/States';
+import { ErrorNotice, SuccessNotice, Notice } from '../../components/States';
 import { ActionButton, TableRegion } from '../../components/VisualPrimitives';
 
 export function MileageImport({ onDirtyChange }: { onDirtyChange: (dirty: boolean) => void }) {
@@ -41,18 +41,19 @@ export function MileageImport({ onDirtyChange }: { onDirtyChange: (dirty: boolea
       <Link to="/mileage" className="button">View mileage log</Link>
     </div>
     {preview.isError && <ErrorNotice error={preview.error} operation="read" />}
-    {commit.isError && <ErrorNotice error={commit.error} />}
-    {uncertain && <p role="alert" className="notice warning">The import status is not confirmed.
-      Inspect the mileage log, then review this file again before another import. Do not assume no trips were saved.</p>}
+    {commit.isError && <ErrorNotice error={commit.error} uncertain={uncertain}
+      guidance={uncertain && <p>The import status is not confirmed. <Link to="/mileage">Inspect the mileage log</Link>, then review this file again before another import. Do not assume no trips were saved.</p>} />}
     {imported !== undefined && <SuccessNotice>Imported {imported} mileage trips.</SuccessNotice>}
     {prepared && <>
       <p role="status">Mileage ready: {prepared.summary.ready}. Duplicates: {prepared.summary.duplicates}.
         Personal skipped: {prepared.summary.personal_skipped}. Unreviewed skipped: {prepared.summary.unreviewed_skipped}.
         Validation errors: {prepared.errors.length}.</p>
-      {prepared.errors.length > 0 && <div role="alert" className="notice error"><p>Fix these mileage import errors before continuing:</p>
-        <ul>{prepared.errors.map((message, index) => <li key={index}>{message}</li>)}</ul></div>}
+      {prepared.errors.length > 0 && <Notice severity="error" title="Fix these mileage import errors before continuing:">
+        <ul>{prepared.errors.map((message, index) => <li key={index}>{message}</li>)}</ul></Notice>}
+      {prepared.duplicate_rows.length > 0 && <Notice severity="warning" title="Duplicate rows found">
+        <p>Duplicate rows skipped: {prepared.duplicate_rows.join(', ')}.</p></Notice>}
       {([
-        ['Duplicate rows', prepared.duplicate_rows], ['Personal rows', prepared.personal_rows],
+        ['Personal rows', prepared.personal_rows],
         ['Unreviewed rows', prepared.unreviewed_rows],
       ] as const).map(([label, rows]) => rows.length > 0 && <p key={label}>{label} skipped: {rows.join(', ')}.</p>)}
       {columns.length > 0 && <TableRegion label="QuickBooks mileage source preview"><table>

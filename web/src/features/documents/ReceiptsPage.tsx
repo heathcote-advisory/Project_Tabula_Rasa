@@ -5,7 +5,7 @@ import { useQuery } from '@tanstack/react-query';
 import { api, ApiError, type Schemas } from '../../api/client';
 import { resourceKey } from '../../api/query';
 import { useEntity } from '../../app/context';
-import { EmptyState, ErrorNotice, LoadingState, SuccessNotice } from '../../components/States';
+import { EmptyState, ErrorNotice, LoadingState, SuccessNotice, Notice } from '../../components/States';
 import { UnsavedChanges } from '../../components/UnsavedChanges';
 import { useProtectedMutation } from '../concurrency/mutations';
 import { downloadBlob } from '../../components/downloadBlob';
@@ -192,13 +192,16 @@ function ReceiptWorkflow({ recordId, initialSource }: { recordId: string; initia
     <UnsavedChanges dirty={unresolved.length > 0 || busy} />
     {!writable && <p className="notice neutral">Read-only access: inspect and download receipts for this {mixed ? 'source' : 'transaction'}.</p>}
     {mixed && writable && <><button type="button" disabled={busy || reloading} onClick={() => setReview(true)}>Review latest source</button>
-      {reviewRequired && <p role="alert">The source changed or is unavailable. Review the latest saved source before changing receipt references. Pending files are retained.</p>}
+      {reviewRequired && failure === undefined && <Notice severity="warning" title="Receipt source needs review" urgent>
+        <p>The source changed or is unavailable. Review the latest saved source before changing receipt references. Pending files are retained.</p>
+      </Notice>}
       {review && <ConfirmationDialog title="Review source" keepLabel="Keep loaded source" confirmLabel="Reload source"
         pending={reloading} onKeep={() => setReview(false)} onConfirm={() => void reloadSource()}>
         Reload the latest saved source and review it before changing receipts. Pending files and confirmed uploads are retained.
       </ConfirmationDialog>}</>}
-    {failure !== undefined && <ErrorNotice error={failure} />}
-    {message && (unresolved.length || message.startsWith('Recovery cancelled.') ? <p role="alert" className="notice warning">{message}</p> : <SuccessNotice>{message}</SuccessNotice>)}
+    {failure !== undefined && <ErrorNotice error={failure} guidance={reviewRequired &&
+      <p>The source changed or is unavailable. Review the latest saved source before changing receipt references. Pending files are retained.</p>} />}
+    {message && (unresolved.length || message.startsWith('Recovery cancelled.') ? <Notice severity="warning" title="Receipt recovery status"><p>{message}</p></Notice> : <SuccessNotice>{message}</SuccessNotice>)}
     {busy && <><LoadingState label={phase || 'Updating receipts…'} />
       {(phase.startsWith('Uploading') || phase.startsWith('Linking')) && <progress aria-label="Receipt upload progress" />}</>}
     <section className="surface editor"><SectionHeader title="Linked receipts" description="Removing a receipt reference retains its stored file in Unreferenced receipts." />
@@ -221,7 +224,7 @@ function ReceiptWorkflow({ recordId, initialSource }: { recordId: string; initia
     </section>}
     <section className="surface editor"><SectionHeader title="Unreferenced receipts" description="Confirmed uploads remain available here when linking fails or a reference is removed. Inspect this list before selecting an unconfirmed file again." />
       {inventory.isPending ? <LoadingState /> : inventory.isError ? <ErrorNotice error={inventory.error} operation="read" onReview={() => void inventory.refetch()} /> : <>
-      {!!inventory.data.needing_integrity && <p role="alert" className="notice warning">{inventory.data.needing_integrity} files need integrity metadata before they can be linked.</p>}
+      {!!inventory.data.needing_integrity && <Notice severity="warning" title="Some receipts cannot yet be linked"><p>{inventory.data.needing_integrity} files need integrity metadata before they can be linked.</p></Notice>}
       {!inventory.data.items.length ? <EmptyState title="No unreferenced receipts" /> : <ul className="recordList">{inventory.data.items.map(doc => <li key={doc.id}><div>{documentView(doc)}</div>
         {writable && <ActionButton aria-label={'Link ' + doc.filename} disabled={blocked || operation.isPending || unresolved.length > 0} onClick={() => void operation.mutateAsync(() => mutate(() => link(doc.id), 'Receipt linked.'))}>Link receipt</ActionButton>}</li>)}</ul>}
     </>}</section>

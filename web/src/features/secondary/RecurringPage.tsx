@@ -5,7 +5,7 @@ import type { Path, UseFormReturn } from 'react-hook-form';
 import { api, type Schemas } from '../../api/client';
 import { useEntity } from '../../app/context';
 import { ConfirmationDialog } from '../../components/ConfirmationDialog';
-import { ErrorNotice, Field, LoadingState, SuccessNotice } from '../../components/States';
+import { ErrorNotice, Field, LoadingState, SuccessNotice, Notice, NoticeIcon } from '../../components/States';
 import { localDate } from '../../components/localDate';
 import { SelectField, TextField } from '../concurrency/Fields';
 import { ProtectedEditor } from '../concurrency/ProtectedEditor';
@@ -67,7 +67,12 @@ function GenerateOccurrences() {
     <div className="formGrid"><Field id="recurring-through" label="Generate through"><input id="recurring-through" type="date" value={through} disabled={mutation.isPending}
       onChange={event => setThrough(event.target.value)} /></Field></div>
     <div className="actions"><ActionButton pending={mutation.isPending} disabled={!through} onClick={event => { event.currentTarget.focus(); setConfirm(true); }}>Generate due occurrences</ActionButton></div>
-    {result && <SuccessNotice>{result.execution_mode === 'worker' ? `Queued ${result.queued_count ?? 0} schedule(s). Generation runs in the background; refresh later to inspect occurrences and attention.` : `Generated ${result.generated_count} occurrence(s). ${result.attention_count} schedule(s) require attention.`}</SuccessNotice>}
+    {result && (result.execution_mode === 'worker'
+      ? <LoadingState label={`Queued ${result.queued_count ?? 0} schedule(s). Generation runs in the background; refresh later to inspect occurrences and attention.`} />
+      : <SuccessNotice>Generated {result.generated_count} occurrence(s).{!result.attention_count && ' No schedules require attention.'}</SuccessNotice>)}
+    {result && result.execution_mode !== 'worker' && result.attention_count > 0 && <Notice severity="warning" title="Schedules need attention">
+      <p>{result.attention_count} schedule(s) require attention. Open their details to review the issue.</p>
+    </Notice>}
     {failure !== undefined && <ErrorNotice error={failure} />}
     {confirm && <ConfirmationDialog title="Generate due occurrences" keepLabel="Keep records" confirmLabel="Confirm generation" pending={mutation.isPending}
       onKeep={() => setConfirm(false)} onConfirm={() => void generate()}>Generate due expenses through {through} using the current schedule templates?</ConfirmationDialog>}
@@ -82,7 +87,7 @@ export function RecurringPage() {
       detailsTarget={row => '/recurring/' + encodeURIComponent(row.id)} columns={[
         { title: 'Cadence', render: row => row.recurrence_interval + ' ' + row.recurrence_unit }, { title: 'Next due', render: row => row.next_due_date || 'None' },
         { title: 'Latest occurrence', render: row => row.latest_current_occurrence_date || 'None' }, { title: 'Status', render: row => <span className="recordBadge">{row.status}</span> },
-        { title: 'Attention', className: 'tableText', render: row => row.attention_message || 'None' }, { title: 'ID', className: 'ledgerIdentity', render: row => row.id }]} />
+        { title: 'Attention', className: 'tableText', render: row => row.attention_message ? <span className="tableWarning"><NoticeIcon severity="warning" /><span>{row.attention_message}</span></span> : 'None' }, { title: 'ID', className: 'ledgerIdentity', render: row => row.id }]} />
     {session.capabilities.includes('bookkeeping:write') && <GenerateOccurrences />}
   </>;
 }
@@ -92,7 +97,7 @@ export function NewRecurring() {
   return <><PageHeader title="Add recurring expense" description="Save creates the schedule and its initial occurrence together." />
     {session.capabilities.includes('bookkeeping:write') ? <CreateEditor title="Save recurring expense" initial={initial}
       fields={form => <RecurringFields form={form} creating />} create={(values, id) => api.createRecurring(session, { ...values, schedule_id: id })}
-      onClose={() => navigate('/recurring')} /> : <p>Read-only access.</p>}</>;
+      onClose={() => navigate('/recurring')} /> : <Notice severity="error" title="Schedule creation unavailable" urgent={false}><p>Read-only access.</p></Notice>}</>;
 }
 
 export function RecurringDetail() {
@@ -115,7 +120,7 @@ function RecurringDetailQuery({ recordId }: { recordId: string }) {
         <div><dt>Start date</dt><dd>{data.schedule.start_date}</dd></div>
         <div><dt>Expense source</dt><dd>{data.schedule.source_kind === 'mixed_use' ? 'Mixed-use expense' : 'Ordinary expense'}</dd></div>
       </dl>
-      {data.schedule.attention_message && <p role="alert" className="notice warning">{data.schedule.attention_message}</p>}
+      {data.schedule.attention_message && <Notice severity="warning" title="Schedule needs attention"><p>{data.schedule.attention_message}</p></Notice>}
     </section>
     <section className="reportSection">
       <SectionHeader title="Generated occurrences" description="Existing expenses retain their dates, amounts and initial/generated roles when the template changes." />

@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { api, type Schemas, type Session } from '../../api/client';
 import { useEntity } from '../../app/context';
-import { ErrorNotice, LoadingState, SuccessNotice } from '../../components/States';
+import { ErrorNotice, LoadingState, SuccessNotice, Notice } from '../../components/States';
 import { TextField } from '../concurrency/Fields';
 import { ProtectedEditor } from '../concurrency/ProtectedEditor';
 import { latest } from '../concurrency/mutations';
@@ -36,8 +36,8 @@ function ExpenseToRecurringQuery({ recordId }: { recordId: string }) {
   return <><h1>Make expense recurring</h1>
     {completed ? <><SuccessNotice>Expense made recurring.</SuccessNotice><p>The saved expense is the initial occurrence. Receipts stay with this occurrence.</p>
       <Link to={'/recurring/' + encodeURIComponent(completed.schedule.id)}>View recurring schedule</Link></> :
-      !session.capabilities.includes('bookkeeping:write') ? <p>Read-only access.</p> :
-        row.kind !== 'Expense' || row.source_type || row.recurring_schedule_id ? <p>This record cannot be converted. Choose an ordinary Expense without a recurring schedule.</p> : <>
+      !session.capabilities.includes('bookkeeping:write') ? <Notice severity="error" title="Conversion unavailable" urgent={false}><p>Read-only access.</p></Notice> :
+        row.kind !== 'Expense' || row.source_type || row.recurring_schedule_id ? <Notice severity="error" title="Conversion unavailable" urgent={false}><p>This record cannot be converted. Choose an ordinary Expense without a recurring schedule.</p></Notice> : <>
           <p>The saved edit becomes this schedule's initial occurrence. Future occurrences use the template without receipts.</p>
           <ProtectedEditor<Draft> session={session} loaded={loaded(row)} title="Make expense recurring" onClose={() => navigate('/transactions')}
             uncertainGuidance={<p>The schedule may already exist. Inspect <Link to="/recurring">Recurring expenses</Link> before retrying this preserved conversion draft or starting another conversion.</p>}
