@@ -7,7 +7,7 @@ import { useWatch, type UseFormReturn } from 'react-hook-form';
 import { api, type Schemas } from '../../api/client';
 import { resourceKey } from '../../api/query';
 import { useEntity } from '../../app/context';
-import { ErrorNotice, LoadingState, SuccessNotice } from '../../components/States';
+import { ErrorNotice, LoadingState, SuccessNotice, Notice, TableWarning } from '../../components/States';
 import { localDate } from '../../components/localDate';
 import { TextField } from '../concurrency/Fields';
 import { ProtectedEditor } from '../concurrency/ProtectedEditor';
@@ -44,9 +44,11 @@ function MixedFields({ form, creating = false }: { form: UseFormReturn<Draft>; c
     queryFn: ({ signal }) => api.previewAllocation(session, { total_expense: total, business_use_percentage: percentage }, signal), enabled: valid, retry: false });
   return <><AllocationFields form={form}>
     <div className="allocationResult">
-      <p role="status">Ledger result: <span className="numeric">{valid && preview.data ? preview.data.allocated_amount : 'Enter valid allocation inputs.'}</span></p>
+      {!valid && <p>Enter a total expense and a business-use percentage to preview the ledger result.</p>}
       {valid && preview.isFetching && <LoadingState label="Calculating allocation…" />}
-      {valid && preview.isError && <ErrorNotice error={preview.error} />}
+      {valid && !preview.isFetching && (preview.isError
+        ? <ErrorNotice operation="read" error={preview.error} onReview={() => void preview.refetch()} />
+        : preview.data && <p role="status">Ledger result: <span className="numeric">{preview.data.allocated_amount}</span></p>)}
     </div>
   </AllocationFields>
     <ExpenseReferences form={form} creating={creating} inline />
@@ -61,7 +63,7 @@ export function MixedUsePage() {
       canEdit={() => false} editor={() => null} detailsTarget={row => row.ledger_status === 'linked' ? '/mixed-use/' + encodeURIComponent(row.id) : undefined}
       columns={[{ title: 'Total', compare: (a, b) => compareDecimal(a.total_expense, b.total_expense), className: 'amount', render: row => row.total_expense }, { title: 'Business %', compare: (a, b) => compareDecimal(a.business_use_percentage, b.business_use_percentage), className: 'numeric', render: row => row.business_use_percentage },
         { title: 'Allocated', compare: (a, b) => compareDecimal(a.allocated_amount, b.allocated_amount), className: 'amount', render: row => row.allocated_amount }, { title: 'Rationale', compare: (a, b) => compareText(a.allocation_rationale, b.allocation_rationale), className: 'tableText', render: row => row.allocation_rationale },
-        { title: 'Relationship', compare: (a, b) => compareText(a.ledger_status, b.ledger_status), className: 'tableText', render: row => row.ledger_status === 'linked' ? 'Linked · ' + row.linked_transaction_id : 'Inspection required; editing unavailable' },
+        { title: 'Relationship', compare: (a, b) => compareText(a.ledger_status, b.ledger_status), className: 'tableText', render: row => row.ledger_status === 'linked' ? 'Linked · ' + row.linked_transaction_id : <TableWarning>Inspection required; editing unavailable</TableWarning> },
         { title: 'Schedule', compare: (a, b) => compareText(a.recurring_schedule_id, b.recurring_schedule_id), className: 'tableText', render: row => row.recurring_schedule_id || 'None' }]} />
   </>;
 }
@@ -72,7 +74,7 @@ export function NewMixedUse() {
     {session.capabilities.includes('bookkeeping:write') ?
       <CreateEditor initial={initial} title="Save mixed-use expense" fields={form => <MixedFields form={form} creating />}
         create={(values, id) => api.createMixedUse(session, { ...values, source_id: id, linked_transaction_id: id + ':projection', copied_from_source_id: '' })}
-        onClose={() => navigate('/mixed-use')} /> : <p>Read-only access.</p>}</>;
+        onClose={() => navigate('/mixed-use')} /> : <Notice severity="error" title="Mixed-use creation unavailable" urgent={false}><p>Read-only access.</p></Notice>}</>;
 }
 
 export function CopyMixedUse() {
@@ -88,10 +90,10 @@ function MixedUseCopyQuery({ recordId }: { recordId: string }) {
     queryFn: ({ signal }) => api.mixedUseCopyDraft(session, recordId, signal), enabled: writable,
     staleTime: 0, refetchOnMount: 'always', refetchOnWindowFocus: false, retry: false });
   if (!snapshot && query.isFetchedAfterMount && query.isSuccess) setSnapshot(structuredClone(query.data));
-  if (!writable) return <><PageHeader title="Copy mixed-use expense" /><p>Read-only access.</p></>;
+  if (!writable) return <><PageHeader title="Copy mixed-use expense" /><Notice severity="error" title="Copy unavailable" urgent={false}><p>Read-only access.</p></Notice></>;
   if (snapshot) return <MixedUseCopyEditor snapshot={snapshot} originalId={recordId} onClose={() => navigate('/mixed-use')} />;
   if (!query.isFetchedAfterMount || query.isFetching) return <><PageHeader title="Copy mixed-use expense" /><LoadingState /></>;
-  if (!query.data || query.isError) return <><PageHeader title="Copy mixed-use expense" /><ErrorNotice error={query.error} onReview={() => void query.refetch()} /></>;
+  if (!query.data || query.isError) return <><PageHeader title="Copy mixed-use expense" /><ErrorNotice operation="read" error={query.error} onReview={() => void query.refetch()} /></>;
   return <LoadingState />;
 }
 
@@ -102,7 +104,7 @@ function MixedUseCopyEditor({ snapshot, originalId, onClose }: { snapshot: Schem
     {created ? <><SuccessNotice>Mixed-use expense copied.</SuccessNotice><button onClick={onClose}>Back to records</button></> :
       <CreateEditor<Draft> prefilledDraft title="Save mixed-use copy" initial={() => loaded({ ...frozen, id: frozen.source_id, baseline: '',
         allocated_amount: '', ledger_status: 'linked', recurring_schedule_id: '', recurring_scheduled_date: '', recurring_occurrence_type: '' }).values}
-        uncertainGuidance={<p>The copy may already exist. Inspect the <Link to="/mixed-use">Mixed-use Expense Log</Link> before trying again or starting another copy.</p>}
+        uncertainGuidance={<p>Your draft is preserved. The copy may already exist. Inspect the <Link to="/mixed-use">Mixed-use Expense Log</Link> before trying again or starting another copy.</p>}
         fields={form => <MixedFields form={form} creating />} onClose={onClose}
         create={async values => {
           await api.createMixedUse(session, { ...values, source_id: frozen.source_id, linked_transaction_id: frozen.linked_transaction_id,

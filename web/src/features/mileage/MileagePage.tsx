@@ -92,14 +92,10 @@ export function NewMileage() {
           setFailure(error); setUncertain(!(error instanceof ApiError && ['validation', 'reference', 'required', 'invariant', 'forbidden', 'unauthorized'].includes(error.code)));
         }
       })}>
-        {failure !== undefined && <ErrorNotice error={failure} />}
-        {uncertain && <p role="alert" className="notice warning">Save status is uncertain. Review the mileage log before starting another entry.</p>}
+        {failure !== undefined && <ErrorNotice error={failure} uncertain={uncertain}
+          guidance={uncertain && <p>Save status is uncertain. <Link to="/mileage">Review the mileage log</Link> before starting another entry.</p>} />}
         <fieldset disabled={mutation.isPending || uncertain}>
-          <label className="checkbox"><input type="checkbox" {...form.register('round_trip', { onChange: () => {
-            if (form.getValues('round_trip')) form.setValue('return_miles', form.getValues('miles'));
-          } })} /> Round trip</label>
-          <p className="muted">A round trip saves two independent trips with reversed locations. Review both distances before saving.</p>
-          <MileageFields form={form} />
+          <MileageFields form={form} allowRoundTrip />
         </fieldset>
         <div className="actions formActions"><ActionButton type="submit" tone="primary" pending={mutation.isPending} disabled={uncertain}>Save mileage trip</ActionButton>
           <Link className="button action-secondary" to="/mileage">Back to records</Link></div>

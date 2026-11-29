@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { api, type Schemas, type SessionState } from '../../api/client';
 import { ActionButton, SectionHeader } from '../../components/VisualPrimitives';
-import { ErrorNotice, LoadingState } from '../../components/States';
+import { ErrorNotice, LoadingState, Notice } from '../../components/States';
 import { ConfirmationDialog } from '../../components/ConfirmationDialog';
 
 type Record = Schemas['LifecycleRecord'];
@@ -75,7 +75,9 @@ export function CustomerLifecycle({ session, businessId }: { session: SessionSta
         {!active('account_closure') && <ActionButton tone="destructive" disabled={busy || status.last_owned_businesses.length > 0} onClick={() => request('account_closure')}>Request personal login closure</ActionButton>}
         {!active('privacy_erasure') && <ActionButton disabled={busy} onClick={() => request('privacy_erasure')}>Request privacy erasure review</ActionButton>}
       </div>
-      {status.last_owned_businesses.length > 0 && <p>You are the last active Owner of {status.last_owned_businesses.length} business(es). Login closure is blocked until ownership is resolved.</p>}
+      {status.last_owned_businesses.length > 0 && <Notice severity="error" title="Login closure blocked" urgent={false}>
+        <p>You are the last active Owner of {status.last_owned_businesses.length} business(es). Login closure is blocked until ownership is resolved.</p>
+      </Notice>}
       <ul className="recordList">{status.requests.map(row => <li key={row.id}>
         <div><strong>{labels[row.kind]}</strong><p role="status">{states[row.effective_state] ?? row.effective_state}</p>
           {row.entity_id && <p>Business reference: <code>{row.entity_id}</code></p>}

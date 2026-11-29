@@ -33,7 +33,9 @@ it('retains an uncertain create draft and prevents another submission until the 
   await userEvent.type(screen.getByLabelText('Starting location'), 'Office');
   await userEvent.type(screen.getByLabelText('Destination'), 'Site');
   await userEvent.click(screen.getByRole('button', { name: 'Save mileage trip' }));
-  expect(await screen.findByText(/Save status is uncertain/)).toBeVisible();
+  const warning = (await screen.findByText(/Save status is uncertain/)).closest('[role="alert"]');
+  expect(warning).toHaveTextContent('Review the mileage log');
+  expect(warning?.closest('.notice')).toHaveClass('warning');
   expect(purpose).toHaveValue('Inspection draft');
   expect(screen.getByRole('button', { name: 'Save mileage trip' })).toBeDisabled();
   expect(create).toHaveBeenCalledTimes(1);
@@ -82,4 +84,54 @@ it.each(['alpha', 'beta'])('restores mileage context only for its original busin
   await screen.findByRole('region', { name: 'Mileage log' });
   expect(screen.getByLabelText('Search mileage')).toHaveValue(entityId === 'alpha' ? 'alpha-trip' : '');
   expect(api.mileage).toHaveBeenCalledWith(scoped, expect.any(AbortSignal));
+});
+
+it('keeps the round-trip return editable and submits both distances from the route section', async () => {
+  vi.spyOn(api, 'session').mockResolvedValue(session);
+  vi.spyOn(api, 'tags').mockResolvedValue({ items: [] });
+  vi.spyOn(api, 'vehicles').mockResolvedValue({ items: [] });
+  vi.spyOn(api, 'mileageMaps').mockResolvedValue({ browser_api_key: null, routes_available: false });
+  const create = vi.spyOn(api, 'createMileage').mockImplementation(async (_session, input) => {
+    const row = { id: 'outbound', trip_date: input.trip_date, miles: input.miles, vehicle: '',
+      start_location: input.start_location, destination: input.destination, business_purpose: input.business_purpose,
+      tag_ids: [], notes: '', created_at: '', baseline: 'loaded' };
+    return { items: [row, { ...row, id: 'return', start_location: row.destination, destination: row.start_location }] };
+  });
+  render(<RouterProvider router={createTestRouter(['/mileage/new'])} />);
+  const miles = await screen.findByLabelText('Business miles', { exact: true });
+  const roundTrip = screen.getByRole('checkbox', { name: 'Round trip' });
+  expect(roundTrip.closest('section')).toBe(miles.closest('section'));
+  expect(miles.compareDocumentPosition(roundTrip) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+
+  const user = userEvent.setup();
+  await user.type(screen.getByLabelText('Starting location'), 'Office');
+  await user.type(screen.getByLabelText('Destination'), 'Client');
+  await user.type(screen.getByLabelText('Business purpose'), 'Inspection');
+  await user.type(miles, '12.4');
+  await user.click(roundTrip);
+  const returned = screen.getByLabelText('Return business miles');
+  expect(returned).toHaveValue('12.4');
+  await user.clear(returned);
+  await user.type(returned, '14.6');
+  await user.click(screen.getByRole('button', { name: 'Save mileage trip' }));
+
+  expect(await screen.findByText('Mileage saved: 2 trips.')).toBeVisible();
+  expect(create).toHaveBeenCalledExactlyOnceWith(session, expect.objectContaining({
+    round_trip: true, miles: '12.4', return_miles: '14.6', start_location: 'Office', destination: 'Client',
+  }));
+});
+
+it('clears the historical vehicle warning when the draft has a managed vehicle', async () => {
+  vi.spyOn(api, 'session').mockResolvedValue(session);
+  vi.spyOn(api, 'tags').mockResolvedValue({ items: [] });
+  vi.spyOn(api, 'vehicles').mockResolvedValue({ items: [{ id: 'van', name: 'Managed van', active: true, created_at: '', baseline: 'vehicle' }] });
+  vi.spyOn(api, 'mileageTrip').mockResolvedValue({ id: 'trip', trip_date: '2026-10-08', miles: '12.4', vehicle: 'Van',
+    start_location: 'Office', destination: 'Site', business_purpose: 'Inspection', notes: '', tag_ids: [], created_at: '', baseline: 'opaque' });
+  render(<RouterProvider router={createTestRouter(['/mileage/trip'])} />);
+  const message = await screen.findByText('Review the historical vehicle label');
+  expect(message.closest('[role="status"]')?.closest('.notice')).toHaveClass('warning');
+  await userEvent.selectOptions(await screen.findByLabelText('Vehicle', { exact: true }), 'van');
+  expect(message).not.toBeInTheDocument();
+  await userEvent.selectOptions(screen.getByLabelText('Vehicle', { exact: true }), '');
+  expect(screen.getByText('Review the historical vehicle label')).toBeVisible();
 });

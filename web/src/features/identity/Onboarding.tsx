@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { api, ApiError, type Schemas, type SessionState } from '../../api/client';
-import { ErrorNotice, Field, LoadingState } from '../../components/States';
+import { ErrorNotice, Field, LoadingState, Notice } from '../../components/States';
 import { ActionButton, PageHeader } from '../../components/VisualPrimitives';
 import { BetaNotice } from './BetaNotice';
 import { InvitationAcceptance } from './InvitationAcceptance';
@@ -105,10 +105,11 @@ export function LedgerSetup({ session }: { session: SessionState }) {
   return <section className="workflowSections" aria-label="Create business">
     <h2>{session.state === 'needs_setup' ? 'Create your first business' : 'Create another business'}</h2>
     <p role="status">Step {step} of 2 · {step === 1 ? 'Name your business' : 'Review bookkeeping defaults'}</p>
-    {admission && <p role="status">Enrollment: {admission}. {admission === 'approved'
-      ? 'Re-enter the original details and retry the same setup to create your approved business.'
-      : 'Your business has not been created. Ask your operator to review this request; retry the same setup after approval. Expired, denied or withdrawn requests require explicit reapproval.'}</p>}
-    {interrupted && <p>Setup was interrupted. Re-enter the same business name to resume. Your original request will be reused.</p>}
+    {admission && (admission === 'approved'
+      ? <p role="status">Enrollment: {admission}. Re-enter the original details and retry the same setup to create your approved business.</p>
+      : <Notice severity="warning" title="Enrollment requires review"><p>Enrollment: {admission}. Your business has not been created.
+        Ask your operator to review this request; retry the same setup after approval. Expired, denied or withdrawn requests require explicit reapproval.</p></Notice>)}
+    {interrupted && <Notice severity="warning" title="Resume interrupted setup"><p>Setup was interrupted. Re-enter the same business name to resume. Your original request will be reused.</p></Notice>}
     <form onSubmit={event => { event.preventDefault(); if (step === 1) setStep(2); else void create(); }}>
       {step === 1 ? <>
         <Field id="setup-business" label="Business name"><input id="setup-business" required maxLength={160} value={business}
@@ -130,7 +131,7 @@ export function LedgerSetup({ session }: { session: SessionState }) {
         {step === 1 ? 'Review defaults' : attempted ? 'Retry same setup' : 'Create business'}</ActionButton></div>
     </form>
     {pending && <LoadingState label="Submitting your business setup…" />}
-    {error !== undefined && <><ErrorNotice error={error} /><p>Setup could not be confirmed. Retry uses the same request. If this page was refreshed, use the original business name. Enable session storage if your browser blocks it.</p></>}
+    {error !== undefined && <ErrorNotice error={error} guidance={<p>Setup could not be confirmed. Retry uses the same request. If this page was refreshed, use the original business name. Enable session storage if your browser blocks it.</p>} />}
   </section>;
 }
 

@@ -76,6 +76,20 @@ native multiple selection and inactive-reference choices. Journals preserve
 posting IDs, draft totals and validation. Date fields stay compact alongside
 taller tag lists. Reference lists have one visible page title and named tables.
 
+Use `Notice` for actionable warnings and errors. Its icon, title, border and
+severity surface convey attention without relying on color. A warning calls
+for review or describes uncertainty. An error identifies a failed or blocked
+operation. Urgent failures use an alert, and nonurgent notices use a status
+region. Keep frequently changing reference details outside that live text.
+`ErrorNotice` maps typed API failures to safe user-facing guidance and lets the
+workflow include its recovery instructions in the same message. `FieldError`
+supplies the inline treatment for invalid controls. Associate it with the
+control using `aria-describedby` and mark the control with `aria-invalid`.
+Use `TableWarning` for a warning tied to one row, such as schedule attention
+or a mixed-use projection that needs inspection. Expected read-only record
+views use neutral guidance. An access restriction that blocks the requested
+operation uses the error treatment.
+
 `ConfirmationDialog` provides focus management, Escape behavior and live pending
 feedback. Mutation owners guard duplicate submission and distinguish confirmed
 success, safe rejection, reauthentication and uncertain outcomes. Preserve drafts

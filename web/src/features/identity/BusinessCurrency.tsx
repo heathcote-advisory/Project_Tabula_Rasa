@@ -2,6 +2,7 @@ import { useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { api, type Schemas } from '../../api/client';
 import { useEntity } from '../../app/context';
+import { uncertainIdentityCommand } from './commandOutcome';
 import { notifyPeerAuthorityCheck } from '../../app/authSignals';
 import { resourceKey } from '../../api/query';
 import { Field, ErrorNotice, LoadingState, SuccessNotice } from '../../components/States';
@@ -59,8 +60,8 @@ function CurrencyForm({ settings }: { settings: Schemas['BusinessSettings'] }) {
       </form>
     </FormSection>
     {saved && <SuccessNotice>Business currency change confirmed. Refreshing business context…</SuccessNotice>}
-    {error !== undefined && <ErrorNotice error={error} />}
-    {stopped && <p>Reload Business &amp; members to inspect the current currency before another change. No request is retried automatically.</p>}
+    {error !== undefined && <ErrorNotice error={error} uncertain={uncertainIdentityCommand(error)}
+      guidance={stopped && <p>Reload Business &amp; members to inspect the current currency before another change. No request is retried automatically.</p>} />}
     {review && <ConfirmationDialog title="Confirm business currency change" keepLabel="Keep current currency" confirmLabel="Change currency label"
       pending={pending} onKeep={() => setReview(undefined)} onConfirm={() => void save()}>
       <p>{session.entity.name} · Business reference: {session.entity.id}</p>

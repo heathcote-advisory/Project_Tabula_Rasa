@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
+import { secondaryResponse, session as previewSession } from './secondary-fixture';
 
 test.beforeEach(async ({ page }) => {
   await page.route('**/api/v1/auth/activity', route => route.fulfill({ status: 204 }));
@@ -87,4 +88,47 @@ test('ordinary commercial members have no legacy or connection administration co
   await expect(page.getByRole('heading', { name: 'Data & backup', exact: true })).toBeVisible();
   await expect(page.getByRole('region', { name: 'External connections' })).toHaveCount(0);
   await expect(page.getByRole('link', { name: 'Account settings', exact: true })).toHaveCount(0);
+});
+
+test('Data & backup sections align and clear a resolved Drive setup warning', async ({ page }) => {
+  const session = { ...previewSession, trusted_development: false, entity: { ...previewSession.entity, role: 'owner' },
+    capabilities: [...previewSession.capabilities, 'connections:manage'] };
+  let connected = false;
+  let releaseStatus!: () => void;
+  const firstStatus = new Promise<void>(resolve => { releaseStatus = resolve; });
+  await page.route('**/api/v1/**', async route => {
+    const url = new URL(route.request().url());
+    const path = url.pathname;
+    if (path.endsWith('/connections/google-drive')) await firstStatus;
+    return route.fulfill({ json: path.endsWith('/session') ? session : path === '/api/v1/businesses' ? { items: [session.entity] }
+      : path.endsWith('/connections/google-drive') ? {
+        provider: 'google_drive', status: connected ? 'connected' : 'reconnect_required', revision: 1,
+        authorization_status: connected ? null : 'failed',
+      } : secondaryResponse(url) });
+  });
+  const sections = ['Financial CSV exports', 'External connections', 'Import Project Tabula Rasa CSV',
+    'Import QuickBooks transactions', 'Import QuickBooks mileage', 'Accountant handoff', 'Closure and privacy requests'];
+  for (const width of [1440, 820, 390, 320]) {
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto('/data?drive=failed');
+    if (width === 1440) {
+      const drive = page.getByRole('region', { name: 'External connections' });
+      await expect(drive.getByRole('status')).toContainText('Loading');
+      await expect(drive.getByRole('alert')).toHaveCount(0);
+      releaseStatus();
+    }
+    const [first, ...others] = await Promise.all(sections.map(name => page.getByRole('region', { name, exact: true }).boundingBox()));
+    expect(first).not.toBeNull();
+    for (const section of others) {
+      expect(section).not.toBeNull();
+      expect(section!.x).toBeCloseTo(first!.x, 0);
+      expect(section!.width).toBeCloseTo(first!.width, 0);
+    }
+    await expect(page.getByRole('alert').filter({ hasText: 'Google Drive setup failed' })).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
+  }
+  connected = true;
+  await page.reload();
+  await expect(page.getByRole('button', { name: 'Disconnect Google Drive' })).toBeVisible();
+  await expect(page.getByRole('alert').filter({ hasText: 'Google Drive setup failed' })).toHaveCount(0);
 });

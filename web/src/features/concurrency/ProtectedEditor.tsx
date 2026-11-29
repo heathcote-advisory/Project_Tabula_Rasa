@@ -86,8 +86,9 @@ export function ProtectedEditor<T extends FieldValues>({ session, loaded, title,
       onKeep={() => setClosing(false)} onConfirm={() => { form.reset(form.getValues()); onClose?.(); }}>
       Discard your unsaved changes?
     </ConfirmationDialog>}
-    {failure !== undefined && <ErrorNotice error={failure} onReview={() => setReview(true)} />}
-    {failure instanceof ApiError && ['unavailable', 'unexpected'].includes(failure.code) && uncertainGuidance}
+    {failure !== undefined && <ErrorNotice error={failure} onReview={() => setReview(true)}
+      uncertain={Boolean(uncertainGuidance) && failure instanceof ApiError && ['unavailable', 'unexpected'].includes(failure.code)}
+      guidance={failure instanceof ApiError && ['unavailable', 'unexpected'].includes(failure.code) && uncertainGuidance} />}
     {review && <ReloadPrompt pending={pending} onKeep={() => setReview(false)} onReload={() => void reloadLatest()} />}
     {!removed && <form onSubmit={form.handleSubmit(values => {
       if (confirmSave?.(values, form.formState.defaultValues as Partial<T>)) setPendingSave(values);

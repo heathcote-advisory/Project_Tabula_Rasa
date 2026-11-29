@@ -195,7 +195,7 @@ test('report dates preserve server values, as-of context and equation feedback',
   await expect(page.getByLabel('To / balance sheet as of')).toHaveValue('');
   await page.route('**/reports/summary*', route => route.fulfill({ json: { ...report, balance_sheet: { ...report.balance_sheet, difference: '-5.25' } } }));
   await page.reload();
-  await expect(page.getByRole('status')).toContainText('difference of -5.25');
+  await expect(page.locator('.actionableNotice.warning').getByRole('status')).toContainText('difference of -5.25');
   await expect(page.getByRole('status')).not.toContainText('Assets = Liabilities + Equity.');
 });
 
@@ -219,7 +219,9 @@ test('reports distinguish loading, zero, unavailable values and failed reads', a
     profit_loss: { ...report.profit_loss, net: null }, balance_sheet: { ...report.balance_sheet, difference: null } } }));
   await page.reload();
   await expect(page.getByRole('region', { name: 'Profit and loss', exact: true }).locator('dd').last()).toHaveText('—');
-  await expect(page.getByRole('status')).toHaveText('Accounting-equation status is unavailable.');
+  const unavailable = page.locator('.actionableNotice.error').getByRole('status');
+  await expect(unavailable).toContainText('Accounting-equation status is unavailable.');
+  await expect(unavailable).toContainText('Balance check unavailable');
   await captureEvidence(page, test.info(), 'reports-unavailable.png');
   await page.route('**/reports/summary*', route => route.fulfill({ status: 503, json: { error: { code: 'unavailable' }, request_id: 'synthetic-failure' } }));
   await page.reload();

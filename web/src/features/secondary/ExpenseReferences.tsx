@@ -15,7 +15,7 @@ export function ExpenseReferences<T extends ExpenseReferences>({ form, creating 
   const original = creating ? undefined : form.formState.defaultValues;
   const path = (name: string) => name as Path<T>;
   if (choices.pending) return <LoadingState label="Loading choices…" />;
-  if (choices.error) return <ErrorNotice error={choices.error} />;
+  if (choices.error) return <ErrorNotice operation="read" error={choices.error} />;
   return <>
     <FormSection title="Expense references">
       <SelectField form={form} name={path('account_id')} label="From account" options={[none, ...activeChoices(choices.accounts, [original?.account_id])]} />

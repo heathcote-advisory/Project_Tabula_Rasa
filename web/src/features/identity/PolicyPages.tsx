@@ -78,8 +78,8 @@ export function PolicyAcknowledgement({ session }: { session: SessionState }) {
   }
   if (status && (!status.required || status.acknowledged)) return <PolicyLinks />;
   return <section className="surface" aria-label="Policy acknowledgement"><PolicyLinks />
-    {error ? <><ErrorNotice error={error} operation="read" onReview={() => window.location.reload()} />
-      <p>Reload to check acknowledgement after an uncertain response. Existing export and closure access remains available.</p></>
+    {error ? <ErrorNotice error={error} operation="read" onReview={() => window.location.reload()}
+      guidance={<p>Reload to check acknowledgement after an uncertain response. Existing export and closure access remains available.</p>} />
       : !status ? <LoadingState label="Checking policy version…" /> : <>
         <h2>Review the current policies</h2><p>Before creating or joining a business, review the linked Terms and Privacy Policy. Updates require a new acknowledgement; existing bookkeeping, export and closure access remains available.</p>
         <label><input type="checkbox" checked={checked} onChange={e => setChecked(e.target.checked)} /> I accept the Terms of Use and acknowledge receipt of the Privacy Policy. This does not opt me into research or marketing.</label>
