@@ -40,7 +40,7 @@ function MixedUseReceiptOwner({ recordId }: { recordId: string }) {
   const query = useLoadedRecord(session, 'mixed-use', recordId, api.mixedUseSource);
   if (query.initializing) return <><h1>Mixed-use receipts</h1><LoadingState /></>;
   if (!query.initialized || !query.data) return <><h1>Mixed-use receipts</h1><Link to="/mixed-use">Back to mixed-use expenses</Link>
-    <ErrorNotice error={query.error} onReview={() => void query.refetch()} /></>;
+    <ErrorNotice operation="read" error={query.error} onReview={() => void query.refetch()} /></>;
   return <ReceiptWorkflow recordId={recordId} initialSource={query.data} />;
 }
 

@@ -31,7 +31,7 @@ function ExpenseToRecurringQuery({ recordId }: { recordId: string }) {
   const query = useLoadedRecord(session, 'transactions', recordId, read);
   if (!original && query.initialized && query.data) setOriginal(structuredClone(query.data));
   if (query.initializing) return <><h1>Make expense recurring</h1><LoadingState /></>;
-  if (!query.initialized || !query.data) return <><h1>Make expense recurring</h1><ErrorNotice error={query.error} onReview={() => void query.refetch()} /></>;
+  if (!query.initialized || !query.data) return <><h1>Make expense recurring</h1><ErrorNotice operation="read" error={query.error} onReview={() => void query.refetch()} /></>;
   const row = original ?? query.data;
   return <><h1>Make expense recurring</h1>
     {completed ? <><SuccessNotice>Expense made recurring.</SuccessNotice><p>The saved expense is the initial occurrence. Receipts stay with this occurrence.</p>

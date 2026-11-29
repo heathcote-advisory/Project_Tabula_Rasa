@@ -35,7 +35,7 @@ function AssetFields({ form, creating = false, termsLocked = false, accountsLock
   const original = creating ? undefined : form.formState.defaultValues;
   const none = { id: '', name: 'None' };
   if (choices.pending || types.isPending) return <LoadingState label="Loading asset choices…" />;
-  if (choices.error || types.isError) return <ErrorNotice error={choices.error || types.error} />;
+  if (choices.error || types.isError) return <ErrorNotice operation="read" error={choices.error || types.error} />;
   return <>
     <FormSection title="Asset details">
       <TextField form={form} name="name" label="Asset name" />

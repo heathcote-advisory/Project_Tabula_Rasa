@@ -5,7 +5,7 @@ import type { Path, UseFormReturn } from 'react-hook-form';
 import { api, type Schemas } from '../../api/client';
 import { useEntity } from '../../app/context';
 import { ConfirmationDialog } from '../../components/ConfirmationDialog';
-import { ErrorNotice, Field, LoadingState, SuccessNotice, Notice, NoticeIcon } from '../../components/States';
+import { ErrorNotice, Field, LoadingState, SuccessNotice, Notice, TableWarning } from '../../components/States';
 import { localDate } from '../../components/localDate';
 import { SelectField, TextField } from '../concurrency/Fields';
 import { ProtectedEditor } from '../concurrency/ProtectedEditor';
@@ -87,7 +87,7 @@ export function RecurringPage() {
       detailsTarget={row => '/recurring/' + encodeURIComponent(row.id)} columns={[
         { title: 'Cadence', render: row => row.recurrence_interval + ' ' + row.recurrence_unit }, { title: 'Next due', render: row => row.next_due_date || 'None' },
         { title: 'Latest occurrence', render: row => row.latest_current_occurrence_date || 'None' }, { title: 'Status', render: row => <span className="recordBadge">{row.status}</span> },
-        { title: 'Attention', className: 'tableText', render: row => row.attention_message ? <span className="tableWarning"><NoticeIcon severity="warning" /><span>{row.attention_message}</span></span> : 'None' }, { title: 'ID', className: 'ledgerIdentity', render: row => row.id }]} />
+        { title: 'Attention', className: 'tableText', render: row => row.attention_message ? <TableWarning>{row.attention_message}</TableWarning> : 'None' }, { title: 'ID', className: 'ledgerIdentity', render: row => row.id }]} />
     {session.capabilities.includes('bookkeeping:write') && <GenerateOccurrences />}
   </>;
 }

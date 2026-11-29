@@ -95,14 +95,22 @@ function ImportWorkflow({ quickbooks = false, onDirtyChange }: { quickbooks?: bo
         : <p>Check the file headers, dates, amounts, and account/category references, then review the file again before importing. A failed batch is not reported as a partial import.</p>} />}
     {result && (result.imported_count > 0 ? <SuccessNotice>Imported {result.imported_count} transactions.</SuccessNotice>
       : <Notice severity="warning" title="Review the submitted batch"><p>No new transactions were imported. This submitted batch may already be complete.</p></Notice>)}
-    {preview && !quickbooks && <Diagnostics title="Fix these CSV file errors before continuing:" messages={preview.errors ?? []} />}
+    {preview && !quickbooks && <Diagnostics title="Fix these CSV file errors before continuing" messages={preview.errors ?? []} />}
+    {preview && !qb && preview.total_rows === 0 && !preview.errors?.length && <Notice severity="error" title="No transaction rows found">
+      <p>Choose a CSV file with at least one transaction row beneath the headers.</p>
+    </Notice>}
     {qb && <>
       <dl className="metrics reportMetrics">{([['Ready', qb.summary.ready], ['Duplicates', qb.summary.duplicates], ['Income', qb.summary.Income],
         ['Expenses', qb.summary.Expense], ['Transfers', qb.summary.Transfer], ['Validation errors', qb.summary.validation_errors],
         ['Conversion errors', qb.summary.conversion_errors]] as const).map(([label, count]) => <div key={label}><dt>{label}</dt><dd>{count}</dd></div>)}</dl>
       <Diagnostics title="Fix these import errors before continuing:" messages={qb.errors} />
       <Diagnostics title="Some QuickBooks rows could not be converted:" messages={qb.conversion_errors} />
-      {qb.duplicate_rows.length > 0 && <Notice severity="warning" title="Duplicate rows found"><p>Already imported or repeated rows will be skipped: {qb.duplicate_rows.join(', ')}.</p></Notice>}
+      {qb.duplicate_rows.length > 0 && <Notice severity="warning" title="Duplicate rows found">
+        <p>Already imported or repeated rows will be skipped: {qb.duplicate_rows.join(', ')}.</p>
+        {qb.summary.ready === 0 && <p>Choose another file to import new transactions.</p>}
+      </Notice>}
+      {qb.summary.ready === 0 && !qb.errors.length && !qb.conversion_errors.length && !qb.duplicate_rows.length &&
+        <Notice severity="error" title="No transactions ready to import"><p>Choose a QuickBooks export containing transactions to import.</p></Notice>}
       {autoCreate && (qb.new_accounts.length > 0 || qb.new_categories.length > 0) && <div className="notice neutral"><p>Will create:</p><ul>
         {qb.new_accounts.map(account => <li key={account.name}>Account: {account.name} · Classification: {account.classification} · Type: {account.type} · Opening balance: {account.opening_balance}</li>)}
         {qb.new_categories.map(category => <li key={category.kind + ':' + category.name}>{category.kind} category: {category.name}</li>)}

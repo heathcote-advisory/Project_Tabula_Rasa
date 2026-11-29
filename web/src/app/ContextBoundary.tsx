@@ -163,7 +163,7 @@ export function ContextBoundary({ children, onScopeChange }: { children: ReactNo
   }, [generation]);
   if (state.signedOut || state.error instanceof ApiError && state.error.code === 'unauthorized')
     return <main className="standalone"><section className="surface"><PageHeader title="Project Tabula Rasa" description="You are signed out. Sign in to continue." />
-      {state.error !== undefined && <ErrorNotice error={state.error} />}
+      {state.error !== undefined && <ErrorNotice operation="read" error={state.error} />}
       {window.location.pathname === '/signed-out' && <LoginFailure />}
       <p>New here? Choose Create account to register with our secure sign-in provider using your invited email, verify it, and set up the required authentication factors. Already have an account? Choose Sign in.</p>
       <p>Creating an account does not create a business or grant access. After registration, join your invited business using the credential shared privately by its administrator. Business creation requires separate approval.</p>

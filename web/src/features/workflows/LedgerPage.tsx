@@ -113,7 +113,7 @@ export function LedgerPage() {
         <Field id="entry-order" label="Entry order"><select id="entry-order" value={descending ? 'Descending' : 'Ascending'} onChange={event => setDescending(event.target.value === 'Descending')}><option>Descending</option><option>Ascending</option></select></Field>
       </div><div className="actions filterActions"><ActionButton onClick={() => { setFilters({ kind: 'All', account_ids: [], category_ids: [], tag_ids: [] }); setSearch(''); setSortField('Date'); setDescending(true); }}>Clear filters</ActionButton></div></FilterPanel>
       {!query.isPending && !query.isError && <p role="status">{rows.length} matching entries</p>}
-      {choices.error && <ErrorNotice error={choices.error} />}
+      {choices.error && <ErrorNotice operation="read" error={choices.error} />}
       {failure !== undefined && <ErrorNotice error={failure} />}
       {bulkResult && <SuccessNotice>{bulkResult}</SuccessNotice>}
       {session.capabilities.includes('bookkeeping:write') && <div className="actions"><ActionButton onClick={() => { if (bulkRecords) { setBulkRecords(undefined); setBulkSelection({ scope: '', ids: [] }); } else void startBulk(); }}>{bulkRecords ? 'Leave Bulk mode' : 'Bulk actions'}</ActionButton></div>}

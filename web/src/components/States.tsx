@@ -26,6 +26,10 @@ export function Notice({ severity, title, children, details, urgent = severity =
   </div>;
 }
 
+export function TableWarning({ children }: { children: ReactNode }) {
+  return <span className="tableWarning"><NoticeIcon severity="warning" /><span>{children}</span></span>;
+}
+
 export function FieldError({ id, children }: { id: string; children: ReactNode }) {
   return <p id={id} role="alert" className="fieldError"><NoticeIcon severity="error" /><span>{children}</span></p>;
 }
@@ -43,7 +47,7 @@ export function SuccessNotice({ children }: { children: ReactNode }) {
 }
 
 const messages = {
-  validation: 'Check the highlighted fields and try again.',
+  validation: 'Review the inputs and try again.',
   conflict: 'This record changed or conflicts with another record. Your draft is preserved.',
   period_closed: 'This accounting month is closed. Your draft is preserved. Use an authorized reversal in an open month or ask the Owner to unlock it.',
   identity: 'Business access is unavailable. Sign in again or check your membership.',

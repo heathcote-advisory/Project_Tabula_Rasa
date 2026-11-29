@@ -26,6 +26,7 @@ export function MileageImport({ onDirtyChange }: { onDirtyChange: (dirty: boolea
   const pending = preview.isPending || commit.isPending;
   useEffect(() => onDirtyChange(Boolean(file) && imported === undefined), [file, imported, onDirtyChange]);
   const columns = prepared?.source_rows[0] ? Object.keys(prepared.source_rows[0]) : [];
+  const hasSkippedTripsToReview = Boolean(prepared && (prepared.duplicate_rows.length || prepared.unreviewed_rows.length));
   return <section className="surface" aria-labelledby="mileage-import-heading">
     <h2 id="mileage-import-heading">Import QuickBooks mileage</h2>
     <p>Upload a QuickBooks Online Download Trips CSV. Only unique Business trips are imported;
@@ -50,12 +51,16 @@ export function MileageImport({ onDirtyChange }: { onDirtyChange: (dirty: boolea
         Validation errors: {prepared.errors.length}.</p>
       {prepared.errors.length > 0 && <Notice severity="error" title="Fix these mileage import errors before continuing:">
         <ul>{prepared.errors.map((message, index) => <li key={index}>{message}</li>)}</ul></Notice>}
-      {prepared.duplicate_rows.length > 0 && <Notice severity="warning" title="Duplicate rows found">
-        <p>Duplicate rows skipped: {prepared.duplicate_rows.join(', ')}.</p></Notice>}
-      {([
-        ['Personal rows', prepared.personal_rows],
-        ['Unreviewed rows', prepared.unreviewed_rows],
-      ] as const).map(([label, rows]) => rows.length > 0 && <p key={label}>{label} skipped: {rows.join(', ')}.</p>)}
+      {hasSkippedTripsToReview &&
+        <Notice severity="warning" title={prepared.duplicate_rows.length && !prepared.unreviewed_rows.length ? 'Duplicate rows found' : 'Review skipped mileage rows'}>
+          {prepared.duplicate_rows.length > 0 && <p>Duplicate rows skipped: {prepared.duplicate_rows.join(', ')}.</p>}
+          {prepared.unreviewed_rows.length > 0 && <p>Unreviewed rows skipped: {prepared.unreviewed_rows.join(', ')}. Review those trips in QuickBooks and export them again if they are business trips.</p>}
+          {prepared.summary.ready === 0 && prepared.errors.length === 0 && <p>No mileage trips are ready to import. Choose a QuickBooks export containing unique trips marked Business.</p>}
+        </Notice>}
+      {prepared.personal_rows.length > 0 && <p>Personal rows skipped: {prepared.personal_rows.join(', ')}.</p>}
+      {prepared.summary.ready === 0 && prepared.errors.length === 0 && !hasSkippedTripsToReview && <Notice severity="error" title="No mileage trips ready to import">
+        <p>Choose a QuickBooks export containing unique trips marked Business.</p>
+      </Notice>}
       {columns.length > 0 && <TableRegion label="QuickBooks mileage source preview"><table>
         <caption>First 50 source rows</caption><thead><tr>{columns.map(column => <th scope="col" key={column}>{column}</th>)}</tr></thead>
         <tbody>{prepared.source_rows.map((row, index) => <tr key={index}>{columns.map(column => <td className="tableText" key={column}>{row[column]}</td>)}</tr>)}</tbody>

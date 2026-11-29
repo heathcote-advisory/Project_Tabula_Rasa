@@ -85,6 +85,10 @@ region. Keep frequently changing reference details outside that live text.
 workflow include its recovery instructions in the same message. `FieldError`
 supplies the inline treatment for invalid controls. Associate it with the
 control using `aria-describedby` and mark the control with `aria-invalid`.
+Use `TableWarning` for a warning tied to one row, such as schedule attention
+or a mixed-use projection that needs inspection. Expected read-only record
+views use neutral guidance. An access restriction that blocks the requested
+operation uses the error treatment.
 
 `ConfirmationDialog` provides focus management, Escape behavior and live pending
 feedback. Mutation owners guard duplicate submission and distinguish confirmed

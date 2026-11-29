@@ -120,3 +120,18 @@ it('keeps the round-trip return editable and submits both distances from the rou
     round_trip: true, miles: '12.4', return_miles: '14.6', start_location: 'Office', destination: 'Client',
   }));
 });
+
+it('clears the historical vehicle warning when the draft has a managed vehicle', async () => {
+  vi.spyOn(api, 'session').mockResolvedValue(session);
+  vi.spyOn(api, 'tags').mockResolvedValue({ items: [] });
+  vi.spyOn(api, 'vehicles').mockResolvedValue({ items: [{ id: 'van', name: 'Managed van', active: true, created_at: '', baseline: 'vehicle' }] });
+  vi.spyOn(api, 'mileageTrip').mockResolvedValue({ id: 'trip', trip_date: '2026-10-08', miles: '12.4', vehicle: 'Van',
+    start_location: 'Office', destination: 'Site', business_purpose: 'Inspection', notes: '', tag_ids: [], created_at: '', baseline: 'opaque' });
+  render(<RouterProvider router={createTestRouter(['/mileage/trip'])} />);
+  const message = await screen.findByText('Review the historical vehicle label');
+  expect(message.closest('[role="status"]')?.closest('.notice')).toHaveClass('warning');
+  await userEvent.selectOptions(await screen.findByLabelText('Vehicle', { exact: true }), 'van');
+  expect(message).not.toBeInTheDocument();
+  await userEvent.selectOptions(screen.getByLabelText('Vehicle', { exact: true }), '');
+  expect(screen.getByText('Review the historical vehicle label')).toBeVisible();
+});

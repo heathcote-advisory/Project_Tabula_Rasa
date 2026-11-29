@@ -97,7 +97,7 @@ automatically merging similar names. Original trip text is retained independentl
 of current display names. Explicitly choosing No vehicle on an assigned trip
 clears that trip's reference and label; it does not delete the catalog vehicle.
 Whitespace-only historical text remains preserved and
-is shown as an unresolved label in Edit, where a vehicle may be selected. A
+is shown in a review warning in Edit. Selecting a managed vehicle clears the warning. A
 cross-business or inactive new reference fails at save. Referenced deletion is
 rejected; deactivate instead. Import previews remain read-only; committed
 QuickBooks mileage maps accepted vehicle labels into the same catalog atomically.

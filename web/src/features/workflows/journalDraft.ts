@@ -13,5 +13,5 @@ export function journalTotals(postings: Schemas['Posting'][]) {
     else credit += cents;
   }
   const format = (value: bigint) => `${value < 0n ? '-' : ''}${(value < 0n ? -value : value) / 100n}.${((value < 0n ? -value : value) % 100n).toString().padStart(2, '0')}`;
-  return { debit: format(debit), credit: format(credit), difference: format(debit - credit), balanced: valid && debit === credit };
+  return { debit: format(debit), credit: format(credit), difference: format(debit - credit), entriesValid: valid, balanced: valid && debit === credit };
 }

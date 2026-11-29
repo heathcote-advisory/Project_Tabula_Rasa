@@ -160,3 +160,41 @@ test('receipt drop stages files without upload and ignores further drops while t
   await expect(page.getByRole('list', { name: 'Selected receipts' })).not.toContainText('ignored.pdf');
   expect(mutations).toEqual([]);
 });
+
+test('import previews explain blocked imports and clear notices for replacement files', async ({ page }) => {
+  let csvReady = false;
+  let mileageReady = false;
+  await page.route('**/api/v1/**', route => {
+    const url = new URL(route.request().url());
+    const path = url.pathname;
+    return route.fulfill({ json: path.endsWith('/imports/csv/prepare')
+      ? { total_rows: csvReady ? 1 : 0, columns: ['Date'], errors: [], source_rows: csvReady ? [{ Date: '2026-10-07' }] : [] }
+      : path.endsWith('/imports/quickbooks-mileage/preview') ? {
+        summary: { ready: mileageReady ? 1 : 0, duplicates: 0, personal_skipped: 0, unreviewed_skipped: mileageReady ? 0 : 1 },
+        source_rows: [], errors: [], duplicate_rows: [], personal_rows: [], unreviewed_rows: mileageReady ? [] : [2],
+      } : secondaryResponse(url) });
+  });
+  await page.goto('/data');
+  const csvFile = page.getByLabel('Transaction CSV file', { exact: true });
+  await csvFile.setInputFiles({ name: 'empty.csv', mimeType: 'text/csv', buffer: Buffer.from('Date') });
+  const emptyCsv = page.locator('.actionableNotice.error').getByRole('alert').filter({ hasText: 'No transaction rows found' });
+  await expect(emptyCsv).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Import rows', exact: true })).toBeDisabled();
+  csvReady = true;
+  await csvFile.setInputFiles({ name: 'ready.csv', mimeType: 'text/csv', buffer: Buffer.from('Date\n2026-10-07') });
+  await expect(page.getByRole('button', { name: 'Import rows', exact: true })).toBeEnabled();
+  await expect(emptyCsv).toHaveCount(0);
+
+  const mileageFile = page.getByLabel('QuickBooks mileage CSV', { exact: true });
+  await mileageFile.setInputFiles({ name: 'unreviewed.csv', mimeType: 'text/csv', buffer: Buffer.from('synthetic') });
+  await page.getByRole('button', { name: 'Preview mileage import', exact: true }).click();
+  const skipped = page.locator('.actionableNotice.warning').getByRole('status').filter({ hasText: 'Review skipped mileage rows' });
+  await expect(skipped).toContainText('Unreviewed rows skipped: 2');
+  await expect(skipped).toContainText('No mileage trips are ready to import.');
+  await expect(page.getByRole('button', { name: 'Import validated mileage', exact: true })).toBeDisabled();
+  mileageReady = true;
+  await mileageFile.setInputFiles({ name: 'reviewed.csv', mimeType: 'text/csv', buffer: Buffer.from('synthetic') });
+  await page.getByRole('button', { name: 'Preview mileage import', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Import validated mileage', exact: true })).toBeEnabled();
+  await expect(skipped).toHaveCount(0);
+});

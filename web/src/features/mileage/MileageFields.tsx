@@ -20,7 +20,7 @@ export function MileageFields({ form, allowRoundTrip = false }: { form: UseFormR
     </FormSection>
     <MapsMileageFields key={JSON.stringify(form.formState.defaultValues)} form={form} allowRoundTrip={allowRoundTrip}>
     <FormSection title="Tags">
-    {tags.isPending ? <LoadingState label="Loading tags…" /> : tags.isError ? <ErrorNotice error={tags.error} onReview={() => void tags.refetch()} />
+    {tags.isPending ? <LoadingState label="Loading tags…" /> : tags.isError ? <ErrorNotice operation="read" error={tags.error} onReview={() => void tags.refetch()} />
       : <SelectField form={form} name="tag_ids" label="Tags" options={activeChoices(tags.data.items, form.formState.defaultValues?.tag_ids ?? [])} multiple />}
     <TextField form={form} name="new_tag_name" label="New tag name (optional)" />
     </FormSection>

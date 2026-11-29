@@ -367,6 +367,10 @@ Read-only, Editor, Accountant and Admin do not see connection management.
   A successful route change closes mobile navigation and focuses main content;
   blocked navigation keeps its initiating link available. Declared top-level
   validation errors are associated with their labeled fields and generic messages.
+  Workflow-level warnings about review or uncertainty use an amber banner.
+  Blocked or failed actions use a red banner. Record-specific warnings can use
+  an icon and message in the affected table row. Draft journal imbalance is
+  surfaced once the postings have valid inputs.
 
 **Current behavior — shared commercial visual foundation :** The React
 stylesheet owns the shared type roles and spacing grid above, with the approved

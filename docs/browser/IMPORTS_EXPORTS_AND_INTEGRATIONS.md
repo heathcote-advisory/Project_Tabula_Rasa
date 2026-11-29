@@ -254,7 +254,9 @@ Staging a file does not write.
 Choose one file with the native picker or drop it into the labeled upload zone.
 A multi-file drop is refused before preparation.
 Source tables show at most 20 Tabula Rasa CSV rows or 50 QuickBooks rows.
-Changing files/options invalidates their earlier preparation. An explicit import
+Changing files/options invalidates their earlier preparation. Preview notices
+explain why a batch has no eligible rows and flag duplicates or unreviewed
+mileage trips that need attention. An explicit import
 action commits only the selected file to the selected business. Files are UTF-8
 CSV or the supported workbook formats below, at most 25 MB and 1,000 source rows
 per batch. Larger sources must be split. ZIP/XLSX expansion and worksheet size
