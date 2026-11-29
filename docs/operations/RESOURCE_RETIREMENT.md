@@ -137,6 +137,45 @@ Record the approved scope, observed results and remaining dependencies in the
 [platform ownership record](https://github.com/heathcote-advisory/Project_Tabula_Rasa/issues/413).
 Keep credentials, private inventory and recovery details in protected storage.
 
+## Retire a hosted environment
+
+Staging and production are the permanent hosted release environments. Use the
+[local runtime](../browser/RUNTIME.md) and disposable PostgreSQL in CI for
+development. For a separately approved cloud rehearsal, record the owner,
+isolated synthetic inputs, scoped access and cleanup point at provisioning.
+
+Inventory the environment by following its release and runtime dependencies
+before proposing removal. Record provider ownership, exclusive and shared
+consumers, evidence of absence where applicable, and observed billing or quota
+impact in the protected operator record.
+
+| Provider or platform | Bindings to check |
+| --- | --- |
+| Render and DNS | Services, workers, cron jobs, environment groups, domains and DNS records, deploy hooks, Blueprints, builds and registry credentials. |
+| Neon | Projects and branch ancestry, endpoints, roles, databases, snapshots, jobs and downstream recovery consumers. Include archived branches. |
+| Zitadel and email | Projects, clients, callbacks, memberships, credentials, sending domains and delivery integrations. Preserve loopback sign-in access. |
+| Google Cloud, Drive and Maps | OAuth clients and callbacks, grants, folders, API keys, service accounts, API restrictions and billing. Trace retained callbacks and profile-scoped connections before revoking anything. |
+| GitHub and GHCR | Workflow callers, deployment environments, secret and variable names, package access and digest consumers. Preserve PR checks and staging/production live and rollback digests. |
+| Better Stack and notifications | Uptime monitors, heartbeats, log sources, alerts, routes and integration tokens. Check shared receivers and independent backup alerts. |
+| NAS, backup and storage | Jobs, service aliases, credentials, destinations and archive obligations. Verify retained staging and production schedules and recovery points independently. |
+
+Once the inventory and preservation checks are complete and the owner has
+approved the exact changes, remove the obsolete release path first and confirm
+that in-flight runs have settled. Disable obsolete access and schedules where
+reversible. If Render manages the service through a Blueprint, confirm the
+definition is removed and review any sync against the live staging configuration
+before removing the service. A removed definition leaves the existing service
+in place. A sync of a definition that still includes it can recreate it.
+See [Render Blueprint deletion behavior](https://render.com/docs/infrastructure-as-code#deleting-resources).
+
+Remove approved consumers before their exclusive dependencies and credentials.
+Read back provider state and recheck billing, release eligibility, readiness,
+sign-in, representative application and integration flows, monitoring and backup
+schedules for staging and production. Use the normal [release matrix](DEPLOYMENT.md#release-matrix-and-operator-handoff)
+to verify automatic staging, the next scheduled production window, and the
+production hold/failure path. Record the disposition and evidence by provider,
+including any approved exception and its owner.
+
 ## Inventory JSON schema
 
 The top-level object has exactly five required keys: `version` (integer `1`),

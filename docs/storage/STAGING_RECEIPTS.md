@@ -5,7 +5,7 @@ PostgreSQL remains ledger and receipt-metadata authority. It reuses the document
 service and shared `create_app`/`open_runtime` composition. Grant installation and
 hosted operations require explicit approval; this procedure does not activate a
 migrated profile or configure commercial identity.
-This explicit binding remains supported for restricted synthetic development/staging;
+This explicit binding remains supported for restricted-alpha staging and isolated synthetic rehearsals.
 named-user storage and acceptance follow [hosted rollout](../identity/HOSTED_ROLLOUT.md).
 [Release validation](../browser/RELEASE_VALIDATION.md) distinguishes automated journeys
 from hosted evidence; the hosted synthetic acceptance runner is retired.

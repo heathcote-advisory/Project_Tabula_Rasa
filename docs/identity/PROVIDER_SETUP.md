@@ -18,7 +18,7 @@ remain live owner cutover and hosted identity rollout.
 | Mode | Allowed identity/data boundary | Exit or transition requirement |
 | --- | --- | --- |
 | Local development/test | Existing explicit loopback synthetic fixtures, or fake OIDC/disposable PostgreSQL tests. Real OIDC development uses a dedicated nonproduction client and separately named non-Secure loopback cookies. | Keep fixture injection unavailable on public hosts; no production secrets or private books. |
-| Hosted restricted synthetic development | Existing TLS Basic gate, fixed synthetic operator/entity and independently authorized synthetic document binding. No unrelated users or live customer/owner books. | Retain [development promotion and read-only smoke](../operations/DEPLOYMENT.md) and [synthetic document setup](../storage/STAGING_RECEIPTS.md). The hosted synthetic acceptance runner is retired; [named-user acceptance](HOSTED_ROLLOUT.md) remains separate. |
+| Hosted restricted-alpha staging or isolated rehearsal | TLS Basic gate, fixed synthetic operator/entity and independently authorized synthetic document binding. No unrelated users or live customer/owner books. | Use the [release smoke checks](../operations/DEPLOYMENT.md) and [synthetic document setup](../storage/STAGING_RECEIPTS.md) as applicable. [Named-user acceptance](HOSTED_ROLLOUT.md) has separate checks. |
 | Lasting owner-operated use (owner-operated runtime and live owner cutover) | Named verified user, durable session and active Owner membership in explicitly bound existing entities. Normal authorized resolver, accepted authority/document bindings. | existing entity claims and local administration and hosted identity rollout as applicable plus live owner cutover's own operator acceptance/cutover; no synthetic login or blanket all-profile authority. Invitations/billing/full commercial commercial recovery agreement sign-off need not precede trusted internal use. |
 | Unrelated external beta (external release and customer lifecycle) | Named MFA-protected sessions, server membership enforcement, invitation/onboarding and verified tenant/document/connection isolation. | Applicable identity control plane and hosted identity rollout evidence, platform operations recovery/operations and external release and customer lifecycle legal/release approval. Free provider plans never waive these gates. |
 | Paid launch | Same named identity/security contract plus accepted customer lifecycle, capacity/support and operational guarantees. | external release and customer lifecycle and commercial recovery agreement's separate launch and recovery agreement; identity completion alone is insufficient. |
@@ -40,7 +40,7 @@ PostgreSQL authority or restore stale Sheets after target divergence.
 Hosted deployments explicitly select `named_user` or `restricted_alpha`. Production
 requires `named_user`, which rejects synthetic context, alpha credentials and alpha
 document configuration. `restricted_alpha` is available for approved synthetic use in
-development and staging. The environment loader defaults to `restricted_alpha` for
+staging or an isolated synthetic rehearsal. The environment loader defaults to `restricted_alpha` for
 loopback development/test. An unknown mode rejects startup.
 
 ## Manual provider/secret/mail checkpoint
