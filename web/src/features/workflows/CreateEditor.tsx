@@ -40,8 +40,9 @@ export function CreateEditor<T extends FieldValues>({ title, initial, fields, cr
   return <section className="surface editor" aria-label={title}><SectionHeader title={title} />
     <UnsavedChanges dirty={!discarded && (form.formState.isDirty || (prefilledDraft && !success))} />
     {success && <SuccessNotice>Record created.</SuccessNotice>}
-    {failure !== undefined && <ErrorNotice error={failure} />}
-    {failure instanceof ApiError && ['unavailable', 'unexpected'].includes(failure.code) && uncertainGuidance}
+    {failure !== undefined && <ErrorNotice error={failure}
+      uncertain={Boolean(uncertainGuidance) && failure instanceof ApiError && ['unavailable', 'unexpected'].includes(failure.code)}
+      guidance={failure instanceof ApiError && ['unavailable', 'unexpected'].includes(failure.code) && uncertainGuidance} />}
     <form onSubmit={form.handleSubmit(values => void submit(values))}>
       <fieldset disabled={mutation.isPending}>{fields(form)}</fieldset>
       <div className="actions formActions"><ActionButton tone="primary" type="submit" pending={mutation.isPending} disabled={!canSubmit(values)}>{title}</ActionButton>

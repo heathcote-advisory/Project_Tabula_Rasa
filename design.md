@@ -312,7 +312,7 @@ Read-only, Editor, Accountant and Admin do not see connection management.
   context is identified as technical-alpha development. This shell does not
   expose internal profile keys, workbook metadata, Google credentials or local
   administration controls as commercial authorization.
-- Hosted development/staging mode protects the shell, assets and API
+- Hosted restricted-alpha mode protects the shell, assets and API
   with an environment-specific browser HTTP Basic prompt over HTTPS. It retains
   one fixed synthetic business; the gate grants operator access, not commercial
   membership. Minimal health/version probes are public. Production rejects this
@@ -367,6 +367,10 @@ Read-only, Editor, Accountant and Admin do not see connection management.
   A successful route change closes mobile navigation and focuses main content;
   blocked navigation keeps its initiating link available. Declared top-level
   validation errors are associated with their labeled fields and generic messages.
+  Workflow-level warnings about review or uncertainty use an amber banner.
+  Blocked or failed actions use a red banner. Record-specific warnings can use
+  an icon and message in the affected table row. Draft journal imbalance is
+  surfaced once the postings have valid inputs.
 
 **Current behavior — shared commercial visual foundation :** The React
 stylesheet owns the shared type roles and spacing grid above, with the approved
@@ -523,8 +527,13 @@ visible with quoted names/references for deliberate resolution; original trip
 text remains preserved. Renames update linked display; deactivation hides new
 choices but retains the current inactive selection. Referenced deletion is refused.
 Read-only users can inspect the catalog.
-Mileage uses the same create/edit fields, a named scrollable log, wrapped text
-and aligned distance columns; manual entry, round trips and scoped CSV remain.
+Mileage uses shared create/edit fields, a named scrollable log, wrapped text
+and aligned distance columns. The Add trip form puts Round Trip beside Business
+miles after the recorded locations. Editing updates an individual trip. A
+contextual warning beside mileage prompts review when recorded locations change
+or a Maps-assisted draft still needs confirmation. It shows available locations
+and distances without inferring a distance discrepancy.
+The warning is announced politely when review becomes necessary.
 Shared fields keep their labels and controls at the top of a grid row, so the
 compact date filters do not stretch beside the multiline tags list. Reference
 management pages show their title once; tables retain accessible names without
@@ -535,6 +544,7 @@ unlink-retains-file guidance. Read-only users retain inspection/downloads;
 unconfigured storage offers availability/reload without attachment controls.
 Data & backup provides imports, financial CSV downloads, accountant handoff and
 Google Drive connection controls according to the selected business and user role.
+Top-level sections share the same available width and responsive gutters.
 The integrated named-user signed-out, session-unavailable and setup-required
 surfaces also share headers, surfaces and Sign in/Sign out actions, while their
 identity, private-view unmount and receipt-abort behavior retains the authentication boundary.

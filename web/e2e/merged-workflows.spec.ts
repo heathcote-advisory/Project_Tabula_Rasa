@@ -57,6 +57,15 @@ test('merged exports mixed-use receipts and configured Maps share the accepted p
     await expect(page.getByRole('link', { name: /Download synthetic-receipt/ })).toBeVisible();
     await capture('integrated-mixed-receipts');
     await page.goto('/mileage/new');
+    const banner = page.locator('.actionableNotice').filter({ hasText: 'Review recorded locations and mileage' });
+    const announcement = page.locator('.srOnly[role="status"]');
+    await expect(page.getByRole('textbox', { name: 'Starting location lookup', exact: true })).toBeVisible();
+    await expect(announcement).toBeEmpty();
+    const liveRegion = await announcement.elementHandle();
+    await page.getByLabel('Starting location', { exact: true }).fill('Manually recorded office');
+    await page.getByLabel('Destination', { exact: true }).fill('Manually recorded client');
+    await page.getByLabel('Business miles', { exact: true }).fill('9.2');
+    await expect(banner).toHaveCount(0);
     for (const [label, text] of [['Starting location lookup', 'Synthetic office'], ['Destination lookup', 'Synthetic client']]) {
       await page.getByRole('textbox', { name: label, exact: true }).fill(text);
       await page.getByRole('button', { name: 'Choose ' + label, exact: true }).click();
@@ -66,13 +75,49 @@ test('merged exports mixed-use receipts and configured Maps share the accepted p
     await expect(page.locator('.routeControls')).toHaveCSS('grid-column', '1 / -1');
     await calculate.click();
     await expect(page.getByLabel('Business miles', { exact: true })).toHaveValue('12.4');
-    await expect(page.getByRole('checkbox', { name: 'I reviewed the recorded locations and mileage' })).toBeVisible();
+    const review = page.getByRole('checkbox', { name: 'I reviewed the recorded locations and mileage' });
+    const miles = page.getByLabel('Business miles', { exact: true });
+    const roundTrip = page.getByRole('checkbox', { name: 'Round trip' });
+    const amounts = await miles.boundingBox();
+    const roundControl = await roundTrip.boundingBox();
+    expect(width === 1440 ? roundControl!.x > amounts!.x + amounts!.width : roundControl!.y > amounts!.y).toBe(true);
+    await expect(banner).toBeVisible();
+    await expect(announcement).toHaveText('Review recorded locations and mileage');
+    expect(await liveRegion.evaluate(element => element.isConnected)).toBe(true);
+    await expect(banner).toContainText('Calculated outbound12.4 mi');
+    await expect(banner.locator('svg')).toBeVisible();
+    await expect(review).toBeVisible();
+    await page.getByRole('button', { name: 'Save mileage trip' }).click();
+    await expect(review).toHaveAttribute('aria-invalid', 'true');
+    await expect(review).toHaveAccessibleDescription('Review and confirm the recorded locations and mileage before saving.');
+    await expect(review).toBeFocused();
+    await review.press('Space');
+    await expect(banner).toHaveCount(0);
+    await expect(announcement).toBeEmpty();
+    await page.getByLabel('Destination', { exact: true }).fill('Recorded client suite');
+    await expect(banner).toContainText('The recorded location changed.');
+    await expect(announcement).toHaveText('Review recorded locations and mileage');
+    await expect(banner).toContainText('Recorded client suite');
+    await expect(banner).toContainText('Synthetic client');
+    await review.check();
+    await miles.fill('15.7');
+    await expect(banner).toBeVisible();
+    await expect(banner).toContainText('15.7 mi');
+    await expect(banner).not.toContainText('mismatch');
+    await miles.fill('12.4');
     await capture('integrated-maps-review');
     routeFailure = true;
     await calculate.click();
     await expect(page.getByRole('alert').filter({ hasText: 'quota has been reached' })).toBeVisible();
     await expect(page.getByLabel('Business miles', { exact: true })).toHaveValue('12.4');
     await capture('integrated-maps-failure');
+    await page.getByRole('textbox', { name: 'Starting location lookup', exact: true }).clear();
+    await page.getByRole('textbox', { name: 'Destination lookup', exact: true }).clear();
+    await expect(page.getByLabel('Starting location', { exact: true })).toHaveValue('Synthetic office');
+    await expect(review).toBeVisible();
+    await expect(banner).toContainText('Confirm your review before saving.');
+    await expect(banner).not.toContainText('Selected start');
+    await expect(banner).not.toContainText('Selected destination');
     routeFailure = false;
     // Use the supported guard before leaving an edited synthetic draft.
     await page.getByRole('link', { name: 'View mileage log', exact: true }).click();
@@ -132,4 +177,42 @@ test('receipt drop stages files without upload and ignores further drops while t
   await drop('ignored.pdf');
   await expect(page.getByRole('list', { name: 'Selected receipts' })).not.toContainText('ignored.pdf');
   expect(mutations).toEqual([]);
+});
+
+test('import previews explain blocked imports and clear notices for replacement files', async ({ page }) => {
+  let csvReady = false;
+  let mileageReady = false;
+  await page.route('**/api/v1/**', route => {
+    const url = new URL(route.request().url());
+    const path = url.pathname;
+    return route.fulfill({ json: path.endsWith('/imports/csv/prepare')
+      ? { total_rows: csvReady ? 1 : 0, columns: ['Date'], errors: [], source_rows: csvReady ? [{ Date: '2026-10-07' }] : [] }
+      : path.endsWith('/imports/quickbooks-mileage/preview') ? {
+        summary: { ready: mileageReady ? 1 : 0, duplicates: 0, personal_skipped: 0, unreviewed_skipped: mileageReady ? 0 : 1 },
+        source_rows: [], errors: [], duplicate_rows: [], personal_rows: [], unreviewed_rows: mileageReady ? [] : [2],
+      } : secondaryResponse(url) });
+  });
+  await page.goto('/data');
+  const csvFile = page.getByLabel('Transaction CSV file', { exact: true });
+  await csvFile.setInputFiles({ name: 'empty.csv', mimeType: 'text/csv', buffer: Buffer.from('Date') });
+  const emptyCsv = page.locator('.actionableNotice.error').getByRole('alert').filter({ hasText: 'No transaction rows found' });
+  await expect(emptyCsv).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Import rows', exact: true })).toBeDisabled();
+  csvReady = true;
+  await csvFile.setInputFiles({ name: 'ready.csv', mimeType: 'text/csv', buffer: Buffer.from('Date\n2026-10-07') });
+  await expect(page.getByRole('button', { name: 'Import rows', exact: true })).toBeEnabled();
+  await expect(emptyCsv).toHaveCount(0);
+
+  const mileageFile = page.getByLabel('QuickBooks mileage CSV', { exact: true });
+  await mileageFile.setInputFiles({ name: 'unreviewed.csv', mimeType: 'text/csv', buffer: Buffer.from('synthetic') });
+  await page.getByRole('button', { name: 'Preview mileage import', exact: true }).click();
+  const skipped = page.locator('.actionableNotice.warning').getByRole('status').filter({ hasText: 'Review skipped mileage rows' });
+  await expect(skipped).toContainText('Unreviewed rows skipped: 2');
+  await expect(skipped).toContainText('No mileage trips are ready to import.');
+  await expect(page.getByRole('button', { name: 'Import validated mileage', exact: true })).toBeDisabled();
+  mileageReady = true;
+  await mileageFile.setInputFiles({ name: 'reviewed.csv', mimeType: 'text/csv', buffer: Buffer.from('synthetic') });
+  await page.getByRole('button', { name: 'Preview mileage import', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Import validated mileage', exact: true })).toBeEnabled();
+  await expect(skipped).toHaveCount(0);
 });

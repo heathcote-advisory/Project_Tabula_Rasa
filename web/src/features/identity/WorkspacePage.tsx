@@ -3,7 +3,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { api, type Schemas } from '../../api/client';
 import { resourceKey } from '../../api/query';
 import { useEntity } from '../../app/context';
-import { ErrorNotice, Field, LoadingState, SuccessNotice } from '../../components/States';
+import { ErrorNotice, Field, LoadingState, SuccessNotice, Notice } from '../../components/States';
 import { ActionButton, FormSection, PageHeader } from '../../components/VisualPrimitives';
 import { InvitationAcceptance } from './InvitationAcceptance';
 import { ConfirmationDialog } from '../../components/ConfirmationDialog';
@@ -46,17 +46,17 @@ function MemberEditor({ member, owner, onSave, onGrant }: { member: Schemas['Mem
     {grant && <ConfirmationDialog title="Grant ownership" keepLabel="Keep current role" confirmLabel="Confirm ownership grant" pending={pending} confirmDisabled={uncertain} onKeep={() => setGrant(false)}
       onConfirm={() => void submit(onGrant, () => setGrant(false))}>
       Give this member full Owner authority, including business administration and recovery approval?
-      {error !== undefined && <ErrorNotice error={error} />}
-      {uncertain && <p role="alert">The outcome could not be confirmed. Close this dialog and reload the member list before making another change.</p>}
+      {error !== undefined && <ErrorNotice error={error} uncertain={uncertain}
+        guidance={uncertain && <p>The outcome could not be confirmed. Close this dialog and reload the member list before making another change.</p>} />}
     </ConfirmationDialog>}
     {confirm && <ConfirmationDialog title="Change membership" keepLabel="Keep current membership" confirmLabel="Confirm membership change" pending={pending} confirmDisabled={uncertain} onKeep={() => setConfirm(false)}
       onConfirm={() => void submit(() => onSave(role, active), () => setConfirm(false))}>
       Set this member to {roleNames[role]} and {active ? 'active' : 'inactive'}? Access changes on their next request. A business must retain an active Owner.
-      {error !== undefined && <ErrorNotice error={error} />}
-      {uncertain && <p role="alert">The outcome could not be confirmed. Close this dialog and reload the member list before making another change.</p>}
+      {error !== undefined && <ErrorNotice error={error} uncertain={uncertain}
+        guidance={uncertain && <p>The outcome could not be confirmed. Close this dialog and reload the member list before making another change.</p>} />}
     </ConfirmationDialog>}
-    {error !== undefined && !confirm && !grant && <ErrorNotice error={error} />}
-    {uncertain && !confirm && !grant && <p role="alert">Reload the member list to inspect the outcome before making another change.</p>}
+    {error !== undefined && !confirm && !grant && <ErrorNotice error={error} uncertain={uncertain}
+      guidance={uncertain && <p>Reload the member list to inspect the outcome before making another change.</p>} />}
   </section>;
 }
 
@@ -131,7 +131,7 @@ export function WorkspacePage() {
     <p>Business reference: {session.entity.id}</p>
     <p>Manage business settings, members and invitations for the selected business.</p>
     {session.capabilities.includes('members:manage') && !session.trusted_development && !session.closure_expires_at && <BusinessCurrency />}
-    {session.capabilities.includes('members:manage') && !session.trusted_development ? <MemberAdministration /> : <p>Business administration requires Owner or Admin access.</p>}
+    {session.capabilities.includes('members:manage') && !session.trusted_development ? <MemberAdministration /> : <Notice severity="error" title="Business administration unavailable" urgent={false}><p>Business administration requires Owner or Admin access.</p></Notice>}
     {!session.trusted_development && <InvitationAcceptance session={session} />}
   </div>;
 }

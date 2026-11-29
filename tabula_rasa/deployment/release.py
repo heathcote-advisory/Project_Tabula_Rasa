@@ -120,10 +120,6 @@ def validated_main(release, environ):
                               capture_output=True, check=False)
     if ancestor.returncode:
         raise ReleaseError("Release must be reachable from main.")
-    if environ.get("TABULA_RASA_ENVIRONMENT") == "development":
-        latest = subprocess.run(["git", "rev-parse", "origin/main"], capture_output=True, check=False)
-        if latest.returncode or latest.stdout.decode().strip() != release:
-            raise ReleaseError("Superseded development release; deploy the latest validated main image.")
     repo = environ["GITHUB_REPOSITORY"]
     runs = api(f"/repos/{repo}/actions/workflows/ci.yml/runs?head_sha={release}&event=push&branch=main&per_page=20",
                environ["GH_TOKEN"], github=True)["workflow_runs"]
@@ -143,14 +139,6 @@ def render_service_state(read, service, token):
     if not isinstance(state, dict) or state.get("id") != service:
         raise ReleaseError("Render returned a different service.")
     return state
-
-
-def verify_development_service(read, service, token):
-    state = render_service_state(read, service, token)
-    if state.get("suspended") == "suspended":
-        raise ReleaseError("Render development is suspended. Check the suspension reason in Render before retrying.")
-    if state.get("suspended") != "not_suspended":
-        raise ReleaseError("Could not verify that Render development is active.")
 
 
 def render_deployments(service, token, *, read):
@@ -267,8 +255,6 @@ def promote(image, environ, *, read=api, metadata=image_metadata, verify=validat
     if parsed.scheme != "https" or not parsed.hostname or parsed.path or parsed.query or parsed.fragment or parsed.username or parsed.password:
         raise ReleaseError("An exact HTTPS origin is required.")
     service, token = render_target(environ)
-    if environment == "development":
-        verify_development_service(read, service, token)
     previous_image, previous = live_image(service, token, repository, read=read, metadata=metadata)
     rollback_from = environ.get("STAGING_ROLLBACK_FROM", "")
     evidence = {}
@@ -307,9 +293,9 @@ def promotion_mode(environ, *, require_alpha_credentials=False):
     from .smoke import access_mode
 
     environment = environ.get("TABULA_RASA_ENVIRONMENT")
-    mode = access_mode(environ, require_alpha_credentials=require_alpha_credentials and environment != "production")
-    if environment not in {"development", "staging", "production"}:
+    if environment not in {"staging", "production"}:
         raise ReleaseError("Invalid promotion environment configuration.")
+    mode = access_mode(environ, require_alpha_credentials=require_alpha_credentials and environment == "staging")
     if environment == "production" and (mode != "named_user" or environ.get("STAGING_ROLLBACK_FROM")):
         raise ReleaseError("Production requires named-user forward promotion.")
     return mode
@@ -344,8 +330,6 @@ def main():
             validated_main(metadata["release"], environ)
             environment = environ["TABULA_RASA_ENVIRONMENT"]
             service, token = render_target(environ)
-            if environment == "development":
-                verify_development_service(api, service, token)
             previous_image, previous = live_image(service, token, repository, read=api, metadata=image_metadata)
             if environment == "production":
                 metadata.update(production_preflight(

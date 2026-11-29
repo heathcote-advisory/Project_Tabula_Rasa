@@ -46,7 +46,7 @@ export function InvitationAcceptance({ session }: { session: SessionState }) {
     <p>Sign in with the invited account, then paste the credential shared privately by the business administrator. A recent sign-in is required.</p>
     <form onSubmit={event => { event.preventDefault(); if (preview) void respond(true); else void review(); }}>
       <Field id="invitation-credential" label="Invitation credential"><input id="invitation-credential" type="password" autoComplete="off" spellCheck={false}
-        value={credential} onChange={event => { setCredential(event.target.value); setPreview(undefined); setAccepted(false); }} required disabled={pending || uncertain} /></Field>
+        value={credential} onChange={event => { setCredential(event.target.value); setPreview(undefined); setAccepted(false); setError(undefined); }} required disabled={pending || uncertain} /></Field>
       {preview && <section aria-label="Invited business"><h3>{preview.business_name}</h3>
         <p>Invitation expires: {new Date(preview.expires_at).toLocaleString()}.</p>
         <p>Business reference: {preview.business_id}</p><p>Your role in this business: {roleLabel(preview.role)}</p>
@@ -57,9 +57,9 @@ export function InvitationAcceptance({ session }: { session: SessionState }) {
         : <ActionButton type="submit" disabled={!credential || pending || uncertain}>Review invitation</ActionButton>}</div>
     </form>
     {accepted && <SuccessNotice>Invitation accepted. If the business does not open, reload My Businesses to select it. Do not submit this invitation again.</SuccessNotice>}
-    {uncertain && <p role="alert">The invitation outcome could not be confirmed. Reload My Businesses to inspect your access before responding again. Do not resubmit this credential.</p>}
     {pending && <LoadingState label="Checking invitation… Please wait for confirmation." />}
     {declined && <SuccessNotice>Invitation declined.</SuccessNotice>}
-    {error !== undefined && <ErrorNotice error={error} reauthenticationPath="/invitations" />}
+    {error !== undefined && <ErrorNotice error={error} reauthenticationPath="/invitations" uncertain={uncertain}
+      guidance={uncertain && <p>The invitation outcome could not be confirmed. Reload My Businesses to inspect your access before responding again. Do not resubmit this credential.</p>} />}
   </section>;
 }

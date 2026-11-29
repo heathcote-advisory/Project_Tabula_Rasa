@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useEntity } from '../../app/context';
 import { PageHeader } from '../../components/VisualPrimitives';
+import { Notice } from '../../components/States';
 import { UnsavedChanges } from '../../components/UnsavedChanges';
 import { TransactionImportsPage } from './TransactionImportsPage';
 import { MileageImport } from './MileageImport';
@@ -14,15 +15,17 @@ export function DataBackupPage() {
   const [transactionDirty, setTransactionDirty] = useState(false);
   const [mileageDirty, setMileageDirty] = useState(false);
   return <><PageHeader title="Data & backup" description={<>Imports and downloads for {session.entity.name}.</>} />
-    <FinancialCsvExports embedded />
-    {session.capabilities.includes('connections:manage') && !session.trusted_development && <ConnectionsPanel />}
-    <UnsavedChanges dirty={transactionDirty || mileageDirty} />
-    {['bookkeeping:read', 'bookkeeping:write', 'bookkeeping:import'].every(capability => session.capabilities.includes(capability)) ? <>
-      <TransactionImportsPage onDirtyChange={setTransactionDirty} />
-      <MileageImport onDirtyChange={setMileageDirty} />
-    </> : <p>Importing requires import access to this business (Owner, Admin or Accountant).</p>}
-    <CustomerExport />
-    {!session.trusted_development && <CustomerLifecycle key={session.cache_scope + session.entity.id} session={session}
-      businessId={session.entity.role === 'owner' ? session.entity.id : undefined} />}
+    <div className="workflowSections dataBackupSections">
+      <FinancialCsvExports embedded />
+      {session.capabilities.includes('connections:manage') && !session.trusted_development && <ConnectionsPanel />}
+      <UnsavedChanges dirty={transactionDirty || mileageDirty} />
+      {['bookkeeping:read', 'bookkeeping:write', 'bookkeeping:import'].every(capability => session.capabilities.includes(capability)) ? <>
+        <TransactionImportsPage onDirtyChange={setTransactionDirty} />
+        <MileageImport onDirtyChange={setMileageDirty} />
+      </> : <Notice severity="error" title="Importing unavailable" urgent={false}><p>Importing requires import access to this business (Owner, Admin or Accountant).</p></Notice>}
+      <CustomerExport />
+      {!session.trusted_development && <CustomerLifecycle key={session.cache_scope + session.entity.id} session={session}
+        businessId={session.entity.role === 'owner' ? session.entity.id : undefined} />}
+    </div>
   </>;
 }

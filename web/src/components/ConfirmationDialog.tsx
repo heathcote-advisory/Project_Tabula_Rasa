@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
+import { NoticeIcon } from './States';
 import { ActionButton, type ActionTone } from './VisualPrimitives';
 
 export function ConfirmationDialog({ title, children, keepLabel, confirmLabel, onKeep, onConfirm, pending = false, confirmTone = 'primary', confirmDisabled = false }: {
@@ -34,7 +35,7 @@ export function ConfirmationDialog({ title, children, keepLabel, confirmLabel, o
         : (index + (event.shiftKey ? -1 : 1) + buttons.length) % buttons.length;
       buttons[next].focus();
     }}>
-    <div id={description}>{children}</div>
+    <div id={description} className="confirmationMessage"><NoticeIcon severity="warning" /><div>{children}</div></div>
     {pending && <p role="status" aria-live="polite" className="notice neutral">Working… Please wait for confirmation before trying again.</p>}
     <div className="actions"><ActionButton disabled={pending} onClick={onKeep}>{keepLabel}</ActionButton>
       <ActionButton tone={confirmTone} disabled={confirmDisabled} pending={pending} onClick={onConfirm}>{confirmLabel}</ActionButton></div>

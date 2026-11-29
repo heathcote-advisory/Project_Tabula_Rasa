@@ -1,3 +1,4 @@
+import { Notice } from '../../components/States';
 import { useEffect, useState } from 'react';
 import { api, type Schemas } from '../../api/client';
 
@@ -12,9 +13,9 @@ export function BetaNotice() {
     <h2>{status?.self_service ? 'Business enrollment' : 'Invitation-only free beta'}</h2>
     <p>{status?.self_service ? 'Eligible accounts can create a business directly while enrollment is open and space is available. Named collaborators still need separate approval.' :
       'The beta is noncharging. External businesses and named collaborators need operator approval. Signing in or owning another business does not approve enrollment.'}</p>
-    {status && !status.internal && <p role="status">{status.paused
-      ? 'New admissions are paused. Existing authorized access and export remain available.'
-      : status.self_service ? 'Self-service business creation is available.' : 'Business creation requires prior approval.'}</p>}
+    {status && !status.internal && (status.paused
+      ? <Notice severity="warning" title="Admissions paused"><p>New admissions are paused. Existing authorized access and export remain available.</p></Notice>
+      : <p role="status">{status.self_service ? 'Self-service business creation is available.' : 'Business creation requires prior approval.'}</p>)}
     {status && status.requests.length > 0 && <ul>{status.requests.map(item => <li key={item.request_id}>
       {item.business_name}: {item.state}.
     </li>)}</ul>}

@@ -367,6 +367,19 @@ test('transaction validation associates multiline errors and journal rows keep k
   await expect(page.getByRole('heading', { name: 'Posting 3', exact: true })).toHaveCount(0);
   await expect(page.getByRole('status')).toContainText('Difference: 0.00');
   await capture(page, 'journal-keyboard');
+
+  const saveJournal = page.getByRole('button', { name: 'Save journal', exact: true });
+  await page.getByLabel('Target', { exact: true }).nth(0).selectOption('account');
+  await page.getByLabel('Target', { exact: true }).nth(1).selectOption('equity');
+  await page.getByLabel('Amount', { exact: true }).nth(0).fill('12.00');
+  await expect(page.getByText('Journal is out of balance')).toHaveCount(0);
+  await page.getByLabel('Amount', { exact: true }).nth(1).fill('10.00');
+  const imbalance = page.locator('.actionableNotice.warning').getByRole('status');
+  await expect(imbalance).toContainText('Journal is out of balance');
+  await expect(saveJournal).toBeDisabled();
+  await page.getByLabel('Amount', { exact: true }).nth(1).fill('12.00');
+  await expect(imbalance).toHaveCount(0);
+  await expect(saveJournal).toBeEnabled();
 });
 
 test('read-only secondary details and unconfigured receipts expose truthful availability', async ({ page }) => {
@@ -378,9 +391,36 @@ test('read-only secondary details and unconfigured receipts expose truthful avai
     await expect(page.getByRole('button', { name: /Save changes|Delete|Post due|Pause schedule|End schedule/ })).toHaveCount(0);
     await capture(page, title.toLowerCase().replaceAll(' ', '-'));
   }
+  await page.goto('/payees/merge');
+  await expect(page.locator('.actionableNotice.error').getByRole('status')).toContainText('Merging records requires bookkeeping write access.');
+  await expect(page.getByRole('button', { name: 'Merge payees', exact: true })).toHaveCount(0);
+  await capture(page, 'merge-unavailable');
   await page.route('**/api/v1/entities/alpha/transactions/transaction/receipts', route => route.fulfill({ status: 503, json: { error: { code: 'document_storage_unavailable' } } }));
   await page.goto('/transactions/transaction/receipts');
   await expect(page.getByText('Receipt storage must be configured for this business before receipts are available.')).toBeVisible();
   await expect(page.getByLabel('Receipt files', { exact: true })).toHaveCount(0);
   await capture(page, 'receipts-unavailable');
+});
+
+test('mixed-use allocation displays one read error and clears it after explicit reload', async ({ page }) => {
+  let fail = true;
+  let previews = 0;
+  await page.route('**/mixed-use/allocation', route => {
+    previews++;
+    return fail ? route.fulfill({ status: 503, json: { error: { code: 'unavailable' } } })
+      : route.fulfill({ json: { allocated_amount: '25.00' } });
+  });
+  await page.goto('/mixed-use/new');
+  await page.getByLabel('Business use %').fill('50');
+  await page.getByLabel('Total expense', { exact: true }).fill('50.00');
+  const error = page.locator('.actionableNotice.error').getByRole('alert');
+  await expect(error).toContainText('Loading failed');
+  await expect(error).not.toContainText('draft');
+  await expect(page.getByText('Enter a total expense and a business-use percentage to preview the ledger result.')).toHaveCount(0);
+  expect(previews).toBe(1);
+  fail = false;
+  await error.getByRole('button', { name: 'Reload' }).click();
+  await expect(page.getByRole('status').filter({ hasText: 'Ledger result' })).toContainText('25.00');
+  await expect(error).toHaveCount(0);
+  expect(previews).toBe(2);
 });

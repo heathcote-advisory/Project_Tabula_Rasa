@@ -184,7 +184,7 @@ def test_real_loading_validation_unexpected_and_network_failure_states(database,
             expect(amount).to_have_attribute('aria-invalid', 'true')
             expect(amount).to_have_attribute('aria-describedby', 'amount-error')
             expect(page.locator('#amount-error')).to_have_text('Check this value.')
-            expect(page.get_by_role('alert').first).to_contain_text('Check the highlighted fields')
+            expect(page.get_by_role('alert').filter(has_text='Check your entries')).to_contain_text('Review the inputs and try again.')
             assert_accessible(page)
             assert snapshot(database) == before
             amount.fill('7.25')

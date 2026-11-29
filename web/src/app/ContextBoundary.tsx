@@ -1,7 +1,7 @@
 import { PolicyAcknowledgement, PolicyLinks } from '../features/identity/PolicyPages';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { api, ApiError, type Schemas, type SessionState } from '../api/client';
-import { ErrorNotice, LoadingState } from '../components/States';
+import { ErrorNotice, LoadingState, Notice } from '../components/States';
 import { ScopeBoundary } from './ScopeBoundary';
 import { EntitySelectionContext } from './entitySelectionContext';
 import { AuthContext } from './authContext';
@@ -29,12 +29,12 @@ function LoginFailure() {
   };
   const category = query.get('category') ?? '';
   const reference = query.get('reference') ?? '';
-  return <div role="alert">
+  return <Notice severity="error" title="Sign-in failed">
     <p>{reason === 'unavailable' ? 'The sign-in service is temporarily unavailable.'
       : Object.hasOwn(messages, category) ? messages[category] : 'Sign-in did not complete.'}</p>
     <p>Use Sign in to restart with a new attempt and authenticate with the provider. If it fails again, contact your operator with the request reference. You do not need to delete browser cookies.</p>
     {/^[a-f0-9]{32}$/.test(reference) && <p>Request reference: <code>{reference}</code></p>}
-  </div>;
+  </Notice>;
 }
 
 export function ContextBoundary({ children, onScopeChange }: { children: ReactNode; onScopeChange?: () => void }) {
@@ -163,7 +163,7 @@ export function ContextBoundary({ children, onScopeChange }: { children: ReactNo
   }, [generation]);
   if (state.signedOut || state.error instanceof ApiError && state.error.code === 'unauthorized')
     return <main className="standalone"><section className="surface"><PageHeader title="Project Tabula Rasa" description="You are signed out. Sign in to continue." />
-      {state.error !== undefined && <ErrorNotice error={state.error} />}
+      {state.error !== undefined && <ErrorNotice operation="read" error={state.error} />}
       {window.location.pathname === '/signed-out' && <LoginFailure />}
       <p>New here? Choose Create account to register with our secure sign-in provider using your invited email, verify it, and set up the required authentication factors. Already have an account? Choose Sign in.</p>
       <p>Creating an account does not create a business or grant access. After registration, join your invited business using the credential shared privately by its administrator. Business creation requires separate approval.</p>
@@ -217,11 +217,12 @@ export function ContextBoundary({ children, onScopeChange }: { children: ReactNo
   return <AuthContext.Provider value={{ logout: () => void logout() }}><EntitySelectionContext.Provider value={{ items: entities, select, pending: switching }}>
     {switching && <LoadingState label="Switching business…" />}
     {selectionError !== undefined && <div className="standalone">
-      <p>Business switching could not be confirmed. Your current business and draft are preserved.</p>
-      <ErrorNotice error={selectionError} />
+      <ErrorNotice error={selectionError}
+        guidance={<p>Business switching could not be confirmed. Your current business and draft are preserved.</p>} />
     </div>}
     {entityError !== undefined && <div className="standalone">
-      <p>Business choices could not be loaded.</p><ErrorNotice error={entityError} onReview={() => window.location.reload()} />
+      <ErrorNotice error={entityError} operation="read" onReview={() => window.location.reload()}
+        guidance={<p>Business choices could not be loaded.</p>} />
     </div>}
     {!(switching && !state.session.trusted_development) && <div inert={switching}><ScopeBoundary session={state.session}>{children}</ScopeBoundary></div>}
   </EntitySelectionContext.Provider></AuthContext.Provider>;

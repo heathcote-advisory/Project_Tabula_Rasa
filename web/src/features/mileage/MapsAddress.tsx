@@ -1,3 +1,4 @@
+import { Notice } from '../../components/States';
 import { useEffect, useRef, useState } from 'react';
 import { loadPlaces, type PlaceSelectEvent } from './places';
 
@@ -55,7 +56,10 @@ export function MapsAddress({ browserKey, regionCode, label, onSelect, onClear }
     return () => { active = false; generation += 1; cleanup?.(); };
   }, [browserKey, regionCode, label, onSelect, onClear, attempt]);
   return <div className="field mapsLookup"><p>{label}</p><div ref={host} />
-    <small role="status">{status}</small>
-    {failed && <button type="button" onClick={() => { setStatus('Loading Google address suggestions…'); setAttempt(value => value + 1); }}>Retry Google suggestions</button>}
+    {failed ? <Notice severity="error" title="Address lookup failed"><p>{status}</p>
+      <button type="button" onClick={() => {
+        setFailed(false); setStatus('Loading Google address suggestions…'); setAttempt(value => value + 1);
+      }}>Retry Google suggestions</button>
+    </Notice> : <small role="status">{status}</small>}
   </div>;
 }

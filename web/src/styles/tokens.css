@@ -70,6 +70,17 @@ main > :is(section, form) ~ h2 { margin-top: var(--space-8); }
 .empty { padding: var(--space-8) 0; border-top: 1px solid var(--border); }
 .notice { padding: var(--space-4); margin: var(--space-4) 0; border-radius: var(--radius-control); overflow-wrap: anywhere; }
 .notice p:last-child { margin-bottom: 0; }
+.actionableNotice, .confirmationMessage, .fieldError { display: flex; align-items: flex-start; gap: var(--space-2); }
+.actionableNotice { border: 1px solid currentColor; border-inline-start-width: 4px; min-width: 0; }
+.noticeBody, .confirmationMessage > div, .fieldError > span { min-width: 0; }
+.noticeBody > :not(:first-child) { margin-top: var(--space-2); }
+.noticeBody :is(ul, dl) { margin-block: var(--space-2); padding-inline-start: var(--space-5); }
+.noticeBody p { margin-block: 0 var(--space-2); }
+.noticeBody .noticeTitle { font-weight: var(--weight-heading); }
+.noticeIcon { width: 1.25em; height: 1.25em; flex: none; margin-top: .125em; }
+.tableWarning { display: inline-flex; gap: var(--space-1); align-items: flex-start; }
+.tableWarning .noticeIcon { color: var(--warning); }
+.confirmation.notice { border-color: currentColor; }
 .confirmation { border: 1px solid var(--border); margin: auto; width: min(560px, calc(100% - 32px)); max-height: calc(100dvh - 32px); overflow: auto; }
 .confirmation::backdrop { background: rgb(32 33 36 / 40%); }
 .confirmation .actions { margin-top: var(--space-4); }
@@ -87,7 +98,10 @@ main > :is(section, form) ~ h2 { margin-top: var(--space-8); }
 .field select:not([multiple]) { contain: paint; }
 .field [aria-invalid="true"] { border-color: var(--error); }
 .field :is(input, select, textarea):disabled, fieldset:disabled .field :is(input, select, textarea) { color: var(--neutral); background: var(--neutral-surface); border-color: var(--border-default); }
-.fieldError { color: var(--error); font-size: var(--type-secondary); margin: 0; }
+.fieldError { color: var(--error); background: var(--error-surface); overflow-wrap: anywhere; margin: 0;
+  padding: var(--space-1) var(--space-2); border-inline-start: 2px solid currentColor; border-radius: var(--radius-control); }
+.checkbox input[aria-invalid="true"] { outline: 2px solid var(--error); outline-offset: 1px; }
+.checkbox input[aria-invalid="true"]:focus-visible { outline: 2px solid var(--primary); }
 .standalone { max-width: 640px; margin: var(--space-10) auto; padding: var(--space-6); }
 .tableScroll { overflow-x: auto; max-width: 100%; min-width: 0; background: var(--surface); border: 1px solid var(--border-default); border-radius: var(--radius-surface); }
 table { border-collapse: separate; border-spacing: 0; width: 100%; background: var(--surface); font-size: var(--type-table); }
@@ -108,6 +122,8 @@ tbody:last-child tr:last-child > * { border-bottom: 0; }
 tbody td.amount { font-size: var(--type-body); font-weight: var(--weight-label); }
 .editor { margin: var(--space-4) 0; }
 form.surface, .editor.surface { max-width: 960px; }
+.dataBackupSections > .surface:is(form, .editor) { max-width: none; }
+.dataBackupSections > * { min-width: 0; }
 .editor fieldset { border: 0; padding: 0; margin: 0; display: grid; gap: var(--space-4); min-width: 0; }
 .actions { display: flex; gap: var(--space-2); flex-wrap: wrap; margin-top: var(--space-6); }
 .recordList { list-style: none; padding: 0; }
@@ -241,6 +257,11 @@ progress { max-width: 100%; accent-color: var(--primary); }
 .formGrid > .routeControls, .formGrid > .routeGuidance { grid-column: 1 / -1; }
 .routeControls { display: grid; justify-items: start; gap: var(--space-2); min-width: 0; }
 .routeControls p, .routeGuidance { margin: 0; }
+.roundTripControl { padding-top: calc(var(--type-body) * 1.5 + var(--space-2)); }
+.roundTripControl .checkbox { min-height: var(--control-height); }
+.noticeBody .mileageReviewDetails { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr)); gap: var(--space-2); padding: 0; }
+.mileageReviewDetails dd, .formSpan > [role="note"] { margin: 0; }
+@media (max-width: 760px) { .roundTripControl { padding-top: 0; } }
 .mapsLookup > p { margin: 0; }
 .mapsLookup > div { min-width: 0; max-width: 100%; }
 

@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { api, type Schemas } from '../../api/client';
 import { useEntity } from '../../app/context';
 import { ActionButton } from '../../components/VisualPrimitives';
-import { ErrorNotice, Field } from '../../components/States';
+import { ErrorNotice, Field, Notice } from '../../components/States';
 import { pickDriveFolder } from './drivePicker';
 
 export function DriveFolderSetup({ setup, revision, refresh }: {
@@ -68,10 +68,10 @@ export function DriveFolderSetup({ setup, revision, refresh }: {
           {setup.picker_available && <ActionButton type="button" disabled={busy}
             onClick={() => void selectFolder()}>Choose Drive folder</ActionButton>}
           {folder && <ActionButton type="button" disabled={busy}
-            onClick={() => setFolder(undefined)}>Use My Drive root</ActionButton>}
+            onClick={() => { setFolder(undefined); setPickerError(false); }}>Use My Drive root</ActionButton>}
         </div>
       </>}
-    {pickerError && <p role="alert">Google Picker could not open. Try again or choose My Drive root.</p>}
+    {pickerError && <Notice severity="error" title="Folder picker failed"><p>Google Picker could not open. Try again or choose My Drive root.</p></Notice>}
     {error != null && <ErrorNotice error={error} onReview={() => void refresh()} />}
     <div className="actions">
       <ActionButton type="submit" disabled={busy || (!setup.reserved && !name.trim())}>

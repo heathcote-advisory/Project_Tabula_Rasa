@@ -158,7 +158,7 @@ def test_real_merge_form_keeps_target_and_source_baselines(database, commercial,
         second.get_by_label('Keep this record').select_option(label='Merge target')
         expect(second.get_by_label('Merge target', exact=True)).to_have_count(0)
         second.get_by_role('button', name='Confirm merge', exact=True).click()
-        expect(second.get_by_role('alert')).to_contain_text('Check the highlighted fields and try again.')
+        expect(second.get_by_role('alert')).to_contain_text('Choose one active record to keep and at least one different source record to merge.')
         second.get_by_label(original['name'], exact=True).check()
         second.get_by_label('Second source', exact=True).check()
         second.get_by_label('Keep this record').select_option(label='Second source')

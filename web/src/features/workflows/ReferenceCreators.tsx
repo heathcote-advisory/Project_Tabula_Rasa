@@ -1,3 +1,4 @@
+import { Notice } from '../../components/States';
 import { useNavigate } from 'react-router-dom';
 import { api, type Schemas } from '../../api/client';
 import { useEntity } from '../../app/context';
@@ -10,7 +11,7 @@ export function ReferenceCreator({ resource }: { resource: 'accounts' | 'categor
   const session = useEntity();
   const navigate = useNavigate();
   const close = () => navigate(resource === 'vehicles' ? '/mileage/vehicles' : '/' + resource);
-  if (!session.capabilities.includes('bookkeeping:write')) return <p role="alert">This business is read-only.</p>;
+  if (!session.capabilities.includes('bookkeeping:write')) return <Notice severity="error" title="Reference creation unavailable" urgent={false}><p>This business is read-only.</p></Notice>;
   if (resource === 'accounts') return <><PageHeader title="Add account" /><CreateEditor<Schemas['AccountChanges']> title="Create account" onClose={close}
     initial={() => ({ name: '', type: 'Bank', classification: 'Asset', opening_balance: '0.00', parent_id: '', active: true })}
     create={values => api.createAccount(session, { name: values.name, type: values.type, classification: values.classification,

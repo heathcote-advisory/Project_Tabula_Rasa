@@ -51,7 +51,7 @@ it('retains manual-entry guidance and explicit retry when the current address re
   await act(async () => current.reject(new Error('unavailable')));
   expect(widget).not.toBeInTheDocument();
   expect(onSelect).not.toHaveBeenCalled();
-  expect(screen.getByRole('status')).toHaveTextContent('Enter the recorded location manually');
+  expect(screen.getByRole('alert')).toHaveTextContent('Enter the recorded location manually');
   expect(screen.getByRole('button', { name: 'Retry Google suggestions' })).toBeVisible();
 });
 

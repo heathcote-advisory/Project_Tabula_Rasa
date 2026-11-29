@@ -519,7 +519,7 @@ acceptance.
 The manual `Isolated hosted Drive recovery drill` Actions workflow runs the same
 test on a GitHub-hosted Linux runner with a disposable PostgreSQL 18 service on
 the job's private container network. It does not deploy an application or inherit
-development/staging/production database credentials. The selected full source
+the database credentials of any permanent hosted environment. The selected full source
 SHA must belong to `main` history; workflow publication on the default branch is
 required before manual dispatch. Approval/publication alone is not drill evidence.
 

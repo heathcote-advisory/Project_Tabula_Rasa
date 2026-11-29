@@ -6,7 +6,7 @@ import { Link } from 'react-router-dom';
 import { api, type Schemas } from '../../api/client';
 import { resourceKey } from '../../api/query';
 import { useEntity } from '../../app/context';
-import { ErrorNotice, LoadingState } from '../../components/States';
+import { ErrorNotice, LoadingState, Notice } from '../../components/States';
 import { ActionButton, PageHeader, SectionHeader, TableRegion } from '../../components/VisualPrimitives';
 import { DateRangeFields } from '../../components/DateRangeFields';
 
@@ -57,8 +57,10 @@ export function ReportsPage({ dashboard = false }: { dashboard?: boolean }) {
         <dl className="metrics reportMetrics"><Metric label="Assets" value={report.balance_sheet.total_assets} /><Metric label="Liabilities" value={report.balance_sheet.total_liabilities} />
           <Metric label="Equity" value={report.balance_sheet.total_equity} /><Metric label="Current earnings" value={report.balance_sheet.current_earnings} signed />
           <Metric label="Assets − Liabilities − Equity" value={difference} /></dl>
-        <p role="status" className={'notice ' + (difference == null ? 'neutral' : balanced ? 'success' : 'warning')}>
-          {difference == null ? 'Accounting-equation status is unavailable.' : balanced ? 'Assets = Liabilities + Equity.' : <>The balance sheet has a difference of {difference}. Review opening balances and ledger entries.</>}</p>
+        {difference == null ? <Notice severity="error" title="Balance check unavailable" urgent={false}>
+          <p>Accounting-equation status is unavailable.</p></Notice>
+          : balanced ? <p role="status" className="notice success">Assets = Liabilities + Equity.</p>
+            : <Notice severity="warning" title="Balance sheet needs review"><p>The balance sheet has a difference of {difference}. Review opening balances and ledger entries.</p></Notice>}
         <StatementTable title="Assets" rows={report.balance_sheet.assets} /><StatementTable title="Liabilities" rows={report.balance_sheet.liabilities} /><StatementTable title="Equity" rows={report.balance_sheet.equity} />
       </section>
       <section aria-label="All-date balances" className="reportSection"><SectionHeader title="Current account balances"

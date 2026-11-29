@@ -165,12 +165,14 @@ terminal-review prerequisite. See
 
 ## Hosted environment contract
 
+Staging and production are the permanent hosted release environments.
+
 | Environment | Runtime/data | Exposure and release |
 | --- | --- | --- |
 | Local | Vite + loopback Uvicorn + existing Docker PostgreSQL 18 | Synthetic fixture context; developer starts each process. |
-| Hosted development | Own Render image service + scoped Neon environment/roles | Synthetic data; validated `main` deploys; explicit restricted alpha or named mode. Record selected plan limitations. |
-| Retained staging | Separate Render image service + retained Neon environment/roles | Explicit commit/image promotion and access mode; synthetic acceptance data; named-provider transition follows hosted identity rollout. This is the real persistent staging target, not local Compose or a per-test DB. |
-| Intended production | Separate Render service + distinct Neon production branch/endpoint and scoped runtime/migration access | Promote the staging-tested image digest only after identity, cutover and operations/recovery gates. Reject trusted alpha context. |
+| Ephemeral testing or rehearsal | Disposable CI PostgreSQL or a separately approved, isolated cloud target | Synthetic data and scoped credentials. Record the owner and cleanup point for cloud resources. |
+| Staging | Separate Render image service + retained Neon UAT endpoint and scoped roles | Automatically promotes the validated main image when enabled. Manual retry and rehearsal are available with an explicit digest. |
+| Production | Separate Render service + distinct Neon production branch/endpoint and scoped runtime/migration access | Scheduled 3:00 AM ET promotion of the eligible staging-tested image, subject to release gates and holds. Named-user access is required. |
 
 For the current pre-activation stage, the operator has selected Neon Free with
 production and retained UAT on distinct branches/endpoints in one project; [ADR
@@ -180,16 +182,16 @@ database, and use separate isolated recovery targets. A shared project shares
 administration and capacity; branch separation does not prove independent project
 access. Formal commercial activation still requires the isolation/protection/objective
 review under PostgreSQL persistence, authority cutover and platform operations described
-in [PostgreSQL recovery](../operations/DATABASE_RECOVERY.md). deployment, browser and
-API workflows and application transition now permit suitable free tiers for technical
-dev/staging; record capacity and idle-suspension limits at the [manual
+in [PostgreSQL recovery](../operations/DATABASE_RECOVERY.md). Suitable free tiers are
+permitted for technical staging. Record capacity and idle-suspension limits at the [manual
 checkpoint](../operations/DEPLOYMENT.md#manual-operator-checkpoint). This does not
 authorize provisioning, cloning or commercial activation.
 
 GitHub Actions builds the `linux/amd64` image into GHCR; Render image-backed
-services (`runtime: image`) consume its immutable digest. CI explicitly triggers
-hosted dev after checks; image-backed services do not follow Git pushes on their
-own. Render terminates HTTPS and forwards to one Uvicorn port. The image contains
+services (`runtime: image`) consume its immutable digest. Successful main-push CI
+triggers the release workflow. See [deployment](../operations/DEPLOYMENT.md) for
+staging promotion and the production release window. Render terminates HTTPS and
+forwards to one Uvicorn port. The image contains
 the compiled browser assets and the API, with no Node process. Use one canonical
 origin per environment; redirect additional hosts rather than sharing session
 cookies across environments. HTTP and static routing/cache policy is owned by
