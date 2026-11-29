@@ -152,6 +152,7 @@ def test_depreciation_commands_follow_the_selected_business(database, cohort):
                 json={"baseline": beta_detail["asset"]["baseline"], **data})
             assert response.status_code == 403 and response.json()["error"]["code"] == "forbidden"
         assert client.get(beta_path).json() == beta_detail
+
         changes = {key: value for key, value in beta_detail["asset"].items()
                    if key not in {"id", "baseline", "depreciation_method"}}
         edited = client.patch(beta_path, headers=headers, json={
@@ -172,6 +173,36 @@ def test_depreciation_commands_follow_the_selected_business(database, cohort):
         command("close", admission_id=admission)
         assert "asset:depreciate" not in select(beta_entity)
         assert client.get(beta_path).json() == beta_detail
+
+
+def test_billing_access_preview_keeps_beta_permissions_even_with_a_link(database, cohort):
+    from datetime import UTC, datetime
+
+    from tabula_rasa.infrastructure.postgres.billing_access import PostgresBillingAccess
+    from tabula_rasa.infrastructure.postgres.billing_accounts import PostgresBillingAccounts
+    from tabula_rasa.infrastructure.postgres.billing_subscriptions import PostgresBillingSubscriptions
+
+    _, _, _, person, _, _, _, _, configure, _, _, admit = cohort
+    configure()
+    _, owner = person("billing-beta-owner")
+    _, _, first = admit(owner, "First")
+    _, _, second = admit(owner, "Second")
+    with database.transaction() as connection:
+        connection.execute(text("""INSERT INTO billing_plan_versions (plan_key, version, entitlements)
+            VALUES ('free', 1, '{}')"""))
+    accounts = PostgresBillingAccounts(database)
+    accounts.create_account(owner.user_id, "beta-payer")
+    PostgresBillingSubscriptions(database).initialize_free(owner.user_id, "beta-payer", "sub", plan_key="free", plan_version=1)
+    for business in (first, second):
+        org = business["organization_id"]
+        accounts.approve_link(owner.user_id, org, accounts.request_link(owner.user_id, "beta-payer", org))
+
+    second_org = second["organization_id"]
+    assert not accounts.free_limits_for_organization(second_org).editable
+    result = PostgresBillingAccess(database).for_member(owner.user_id, second_org, as_of=datetime.now(UTC))
+    assert result.state == "beta"
+    assert "bookkeeping:write" in result.capabilities
+    assert "asset:depreciate" not in result.capabilities
 
 
 def test_self_service_requires_personal_current_policy_acknowledgement(database, cohort, monkeypatch):

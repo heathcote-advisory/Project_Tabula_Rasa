@@ -22,6 +22,13 @@ class ReconciledSubscription:
     terms: SubscriptionTerms
 
 
+@dataclass(frozen=True)
+class ReconciliationTarget:
+    account_id: str
+    version: int
+    already_applied: bool = False
+
+
 def reconcile_subscription_event(
     repository, event: VerifiedSubscriptionEvent, read_authoritative,
 ) -> Literal["unmapped", "unavailable", "stale", "applied", "duplicate"]:
@@ -34,13 +41,14 @@ def reconcile_subscription_event(
     target = repository.reconciliation_target(event)
     if target is None:
         return "unmapped"
-    account_id, version = target
+    if target.already_applied:
+        return "duplicate"
     snapshot = read_authoritative(event)
     if snapshot is None:
         return "unavailable"
     try:
         applied = repository.apply_verified_event(
-            account_id, event, expected_version=version, plan_key=snapshot.plan_key,
+            target.account_id, event, expected_version=target.version, plan_key=snapshot.plan_key,
             plan_version=snapshot.plan_version, terms=snapshot.terms,
         )
     except IdentityError as error:
