@@ -60,9 +60,9 @@ build, staging job and retained release artifact required for production.
 builds/publishes a `linux/amd64` GHCR image tagged by SHA. Its summary records the
 immutable digest and expected schema head. Repository CI also builds/imports
 the container without credentials. `commercial-promote.yml` serializes the
-whole deployment per GitHub environment and queues pending promotions. Development
-follows the validated image. When both deployment flags are enabled, staging
-automatically receives the exact digest from the successful image build.
+whole deployment per GitHub environment and queues pending promotions. When both
+deployment flags are enabled, staging automatically receives the exact digest
+from the successful image build.
 **Promote commercial staging** remains available from main for a controlled
 retry or rehearsal with an explicit digest. Promotion runs tooling from the
 workflow revision and checks the image's repository, OS/architecture, release
@@ -86,6 +86,8 @@ Emergency manual production requires explicit release authorization. Entity
 authority remains governed by [controlled cutover](../accounting/CUTOVER.md).
 The [original development and staging rollout](https://github.com/heathcote-advisory/Project_Tabula_Rasa/issues/279)
 records the historical UAT selection and promotion evidence.
+Follow [hosted environment retirement](RESOURCE_RETIREMENT.md#retire-a-hosted-environment)
+for obsolete provider bindings and release targets.
 
 ## Release matrix and operator handoff
 
@@ -164,22 +166,22 @@ path for owner-operated migrations; the ordinary native workspace runtime does n
 source/authority/document acceptance. This configuration changes neither the
 separate staging service nor the commercial activation policy.
 
-1. Select two independently configured Render image web services and their
-   canonical HTTPS origins. Review `deploy/commercial/render.yaml` as an operator
-   template, replace its bootstrap image tags with a tested immutable digest,
+1. Select the staging Render image web service and its canonical HTTPS origin.
+   Review `deploy/commercial/render.yaml` as an operator template and replace
+   its bootstrap image tag with a tested immutable digest,
    and configure a Render private-GHCR credential with `read:packages` access.
    Validate the edited Blueprint through Render before syncing it. Disable
    Blueprint auto-sync; future syncs must preserve the selected release digest.
    Confirm geographically close Render/Neon regions and PostgreSQL 18 support.
-2. Select a distinct Neon development endpoint and confirm the exact binding of
-   the retained UAT endpoint approved above for staging.
+2. Confirm the exact binding of the retained Neon UAT endpoint approved above
+   for staging.
    Preserve its deployed forward revision chain and existing synthetic UAT
    records. Production/recovery endpoints are excluded. Separate roles/secrets
    are required for each environment; shared Neon project administration/capacity
    remains a documented stage limitation. Use direct, unpooled URLs with
    `sslmode=require`. Follow [PostgreSQL operations](../database/POSTGRESQL.md) for runtime
    DML privileges versus a separately held migration role with schema ownership.
-3. Record each endpoint fingerprint using the existing opaque identity contract
+3. Record the staging endpoint fingerprint using the existing opaque identity contract
    (`host`, port and database; credentials do not participate). Set the matching
    `TABULA_RASA_DEPLOY_DATABASE_SHA256` in both Render and the GitHub environment.
    This binds the intended target and does not prove provider isolation. Do not
@@ -191,16 +193,15 @@ separate staging service nor the commercial activation policy.
    `Deployment connectivity` account. The seed uses the existing entity/account
    services in one transaction and refuses an existing fixture; inspect rather
    than delete/reset an existing fixture. Nothing seeds/migrates on API startup.
-5. Generate a separate nonempty operator password hash per environment with
-   `python -m tabula_rasa.http.alpha` (hidden password prompt). In each Render
+5. For restricted-alpha staging, generate a nonempty operator password hash with
+   `python -m tabula_rasa.http.alpha` (hidden password prompt). In the staging Render
    service set the runtime URL, endpoint fingerprint, public origin, environment,
    fixed trusted entity, username and hash. Use a small pool (template: two
-   connections, zero overflow) and account for both services, tests/migrators and
+   connections, zero overflow) and account for other services, tests/migrators and
    provider connection limits. Never inject the migration-role URL into Render.
-6. Create GitHub environments named `development` and `staging`, restrict their
-   deployment branches to main, and use reviewer protection where available.
-   Configure the following separately in each environment. The repository-wide
-   `COMMERCIAL_DEPLOY_ENABLED` variable stays unset/false until both are ready.
+6. Configure the GitHub `staging` environment, restrict its deployment branch to
+   main, and use reviewer protection where available. The repository-wide
+   `COMMERCIAL_DEPLOY_ENABLED` variable stays unset/false until staging is ready.
    Keep the repository-wide `COMMERCIAL_AUTO_STAGING_ENABLED` variable unset/false
    until the operator has confirmed the staging Render, Neon UAT, and applicable
    Zitadel bindings, the main **Full test suite** merge requirement, and staging
@@ -292,7 +293,7 @@ scope or relax Host/Origin checks. The application uses configured HTTPS origin
 for policy, not the internal hop's scheme. Its minimal probes accept internal
 health-check Hosts; private paths require the exact configured Host.
 
-Restricted-alpha hosted development/staging refuses startup without explicit HTTPS,
+Restricted-alpha staging refuses startup without explicit HTTPS,
 `alpha-synthetic`, an operator username, a valid scrypt password hash, direct
 TLS database URL and matching endpoint binding. HTTP Basic protects shell,
 assets, API, documents and schema paths; only minimal health/version probes are
@@ -332,14 +333,9 @@ Named smoke instead verifies the public sign-in shell and anonymous/forged-Basic
 denial without provider login or private reads; readiness verifies DB connectivity.
 It does not complete the named hosted rehearsal. Results identify `access_mode`.
 
-Development and ordinary manual promotions require the deployed database to
-already match the candidate image's schema. In development, preflight also
-requires an active Render service. If Render suspended it, check the service
-dashboard for the reason. For a Free usage suspension, wait for Render to
-restore capacity or use the account owner's approved capacity plan. Once the
-service is active, verify the existing image and schema before promoting the
-latest validated main image. A schema mismatch requires a reviewed maintenance
-or compatibility procedure before retrying.
+Ordinary manual promotions require the deployed database to already match the
+candidate image's schema. A schema mismatch requires a reviewed maintenance or
+compatibility procedure before retrying.
 
 Automatic staging and scheduled production can apply reviewed forward schema
 changes under the [approved forward release procedure](#schedule-an-approved-forward-release).
@@ -428,14 +424,8 @@ select its retained schema-compatible image and dispatch that digest through the
 staging workflow with the full live SHA in `rollback_from`. The workflow checks
 that staging is still on that SHA and that the selected target precedes it.
 Follow the [incident rollback procedure](INCIDENT_RESPONSE.md) for dispatch and
-verification. Development automation deliberately refuses superseded
-main images; a manual development rollback instead selects the exact retained compatible
-digest in the Render Dashboard, after pausing automatic development promotion. Verify
-readiness/release and run `python -m tabula_rasa.deployment.smoke --release
-EXPECTED_SHA` with this environment's explicit access mode and origin exported privately
-(alpha smoke also needs its credentials). Named rollback additionally requires the
-reviewed auth/epoch compatibility checklist above. Resume automatic development
-promotion only after a validated corrective main release exists. Do not change/delete
+verification. Named rollback additionally requires the reviewed auth/epoch
+compatibility checklist above. Do not change/delete
 bookkeeping records as rollback. If the schema is incompatible, stop, restrict
 traffic/drain writers and use PostgreSQL persistence's reviewed forward repair or
 [recovery guide](DATABASE_RECOVERY.md). Database restore/PITR and commercial recovery
@@ -444,10 +434,10 @@ acceptance stay with platform operations and commercial recovery agreement.
 ## Registry ownership changes
 
 The canonical GitHub repository is `heathcote-advisory/Project_Tabula_Rasa`.
-Render development, staging and production use the private package
+Render staging and production use the private package
 `ghcr.io/heathcote-advisory/project_tabula_rasa/commercial-release`. Verify the
 effective image binding and registry access for each service before promotion
-or recovery. Development and staging can promote automatically. Production uses
+or recovery. Staging can promote automatically. Production uses
 the explicitly authorized manual or scheduled path. Follow [provider custody and transfer](SECRETS.md#provider-account-custody-and-transfer)
 for account and credential ownership.
 
@@ -456,7 +446,7 @@ repository derived from `GITHUB_REPOSITORY` with the `/commercial-release` suffi
 Verify that the destination package is private and that GitHub Actions can publish
 to it before merging a registry change. Image publication can run while
 promotions are paused. Configure Render with a credential that can read the
-private package. After the cutover, automatic development and staging releases
+private package. After the cutover, automatic staging releases
 use those configured credentials without additional operator steps.
 
 Transferring the source repository can change the expected image location while
@@ -484,8 +474,8 @@ new-namespace release. The Blueprint is a setup template, not an instruction to 
 live services. Historical schema-maintenance tooling retains its original transition
 boundary. Registry relocation does not authorize schema changes, credential rotation,
 production promotion or deletion. Production needs its own exact window and approval.
-After setup, verify fresh CI and image publication, automatic promotion for each
-development or staging service where it is enabled, and the pullable compatible
+After setup, verify fresh CI and image publication, automatic staging promotion
+where enabled, and the pullable compatible
 rollback path in the destination namespace. A same-release rebind verifies the
 registry binding. Use a fresh eligible release and its own staging evidence
 for normal production promotion. Record
@@ -498,7 +488,7 @@ before removing any previous package, credential or reference.
 **Promote commercial production** is a manual workflow on protected `main`.
 It promotes application code to an existing named-user production service.
 The automatic commercial image workflow can publish images and deploy to
-development and staging. Production dispatch is reserved for release operators
+staging. Production dispatch is reserved for release operators
 with repository write access. Keep write access limited to operators authorized
 to release, use the available main-branch protections, and restrict the GitHub
 `production` environment to `main` where supported. This workflow requires no
@@ -507,7 +497,7 @@ for ownership and credential handoff.
 
 ### Production setup and recovery evidence
 
-The checked-in Render Blueprint provisions development and staging. Before
+The checked-in Render Blueprint is a staging setup template. Before
 enabling production promotion, obtain explicit operator approval for the first
 live deployment or migration and any provider purchase. Provision and verify
 these bindings privately:

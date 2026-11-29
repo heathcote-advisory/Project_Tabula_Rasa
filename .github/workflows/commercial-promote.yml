@@ -23,7 +23,6 @@ on:
 jobs:
   deploy:
     if: >-
-      (inputs.environment == 'development' ||
       (inputs.environment == 'staging' && (!inputs.automatic ||
        (github.event_name == 'workflow_run' &&
         github.workflow_ref == format('{0}/.github/workflows/commercial-image.yml@refs/heads/main', github.repository) &&
@@ -34,7 +33,7 @@ jobs:
       (!inputs.automatic && inputs.environment == 'production' && github.event_name == 'workflow_dispatch' &&
        github.ref == 'refs/heads/main' && github.workflow_ref ==
        format('{0}/.github/workflows/commercial-production.yml@refs/heads/main', github.repository) &&
-       vars.COMMERCIAL_PRODUCTION_ENABLED == 'true'))
+       vars.COMMERCIAL_PRODUCTION_ENABLED == 'true')
     environment:
       name: ${{ inputs.environment }}
       deployment: ${{ !inputs.automatic || inputs.environment != 'production' }}

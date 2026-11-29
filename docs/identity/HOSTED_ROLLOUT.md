@@ -91,8 +91,7 @@ features are provisioned by the application.
    `TABULA_RASA_ALPHA_DOCUMENTS_FILE`; do not transplant its deployment-wide
    document binding. Establish named entity-owned grants through external connections instead.
    Set the GitHub staging variable `TABULA_RASA_ACCESS_MODE=named_user` and
-   remove unused staging alpha smoke secrets. Development may remain explicitly
-   `restricted_alpha` with independent credentials and its matching variable.
+   remove unused staging alpha smoke secrets.
 5. For an existing named environment whose issuer/client/secret/origin/generation
    changes, drain workers and perform the documented compare-and-swap
    [configuration-epoch rotation](AUTHENTICATION.md#revocation-and-owner-recovery).

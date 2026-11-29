@@ -49,7 +49,7 @@ introduce another entity. Entity-qualified requests must agree with the resolved
 context before service composition. Other injected resolvers retain their existing
 selection/authorization ownership and cannot use this endpoint as a bypass.
 
-Hosted development/staging uses deployment's authenticated operator gate and one fixed
+Hosted restricted-alpha mode uses deployment's authenticated operator gate and one fixed
 Alpha synthetic entity; Beta selection remains local-only. Unknown selection cookies and
 attempts to select Beta in hosted mode reject before service composition.
 

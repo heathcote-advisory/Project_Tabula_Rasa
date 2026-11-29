@@ -57,7 +57,7 @@ supports profile administration. Sheets tools support source migration, archive 
 
 ## Deployment and operations
 
-- [Development/staging deployment](operations/DEPLOYMENT.md),
+- [Staging and production deployment](operations/DEPLOYMENT.md),
   [stage-specific operational readiness](operations/DEPLOYMENT.md#stage-specific-operational-readiness),
   [observability](operations/OBSERVABILITY.md), and
   [least-privilege support](operations/SUPPORT.md).

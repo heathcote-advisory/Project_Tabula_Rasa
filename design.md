@@ -312,7 +312,7 @@ Read-only, Editor, Accountant and Admin do not see connection management.
   context is identified as technical-alpha development. This shell does not
   expose internal profile keys, workbook metadata, Google credentials or local
   administration controls as commercial authorization.
-- Hosted development/staging mode protects the shell, assets and API
+- Hosted restricted-alpha mode protects the shell, assets and API
   with an environment-specific browser HTTP Basic prompt over HTTPS. It retains
   one fixed synthetic business; the gate grants operator access, not commercial
   membership. Minimal health/version probes are public. Production rejects this

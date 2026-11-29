@@ -41,8 +41,6 @@ def metadata(image, repository):
 def provider(*, existing=True, platform_sha=False, prior_ref=PRIOR):
     def read(path, token, *, body=None):
         assert token == "synthetic-only"
-        if path == "/services/srv-test":
-            return {"id": "srv-test", "suspended": "not_suspended"}
         if path.endswith("?limit=100"):
             return [{"deploy": {"status": "live", "image": {"ref": prior_ref,
                      "sha": PRIOR_MANIFEST[7:] if platform_sha else "sha256:" + "b" * 64}}}] if existing else []
@@ -89,8 +87,8 @@ def test_superseded_staging_release_stops_before_migration_or_render_mutation(mo
 
 
 @pytest.mark.parametrize("prior_repository_matches", [True, False])
-def test_development_preflight_checks_live_image_before_migration(monkeypatch, capsys, prior_repository_matches):
-    for key, value in {**ENV, "TABULA_RASA_ENVIRONMENT": "development"}.items():
+def test_staging_preflight_checks_live_image_before_migration(monkeypatch, capsys, prior_repository_matches):
+    for key, value in ENV.items():
         monkeypatch.setenv(key, value)
     prior_ref = PRIOR if prior_repository_matches else PRIOR.replace(REPOSITORY, "ghcr.io/previous-owner/repo/commercial")
     read = provider(prior_ref=prior_ref)
@@ -107,48 +105,27 @@ def test_development_preflight_checks_live_image_before_migration(monkeypatch, c
             release.main()
         assert not capsys.readouterr().out
     assert [call.args[0] for call in read.call_args_list] == [
-        "/services/srv-test", "/services/srv-test/deploys?limit=100",
+        "/services/srv-test/deploys?limit=100",
     ]
 
 
-@pytest.mark.parametrize(("state", "message"), [
-    ({"id": "srv-test", "suspended": "suspended"}, "Render development is suspended"),
-    ({"id": "srv-test"}, "Could not verify that Render development is active"),
-    ({"id": "srv-other", "suspended": "not_suspended"}, "Render returned a different service"),
-])
-def test_development_preflight_and_promotion_require_active_render_service(monkeypatch, capsys, state, message):
+@pytest.mark.parametrize("command", ["verify", "promote"])
+def test_retired_development_target_stops_before_registry_or_provider_access(monkeypatch, capsys, command):
     environ = {**ENV, "TABULA_RASA_ENVIRONMENT": "development"}
     for key, value in environ.items():
         monkeypatch.setenv(key, value)
-    read, verify, smoke = Mock(return_value=state), Mock(), Mock()
-    monkeypatch.setattr(release, "image_metadata", metadata)
-    monkeypatch.setattr(release, "validated_main", verify)
+    read, resolve_image = Mock(), Mock()
     monkeypatch.setattr(release, "api", read)
-    monkeypatch.setattr("sys.argv", ["release", "verify", "--image", IMAGE])
+    monkeypatch.setattr(release, "image_metadata", resolve_image)
+    monkeypatch.setattr("sys.argv", ["release", command, "--image", IMAGE])
 
-    with pytest.raises(SystemExit, match=message):
+    with pytest.raises(SystemExit, match="Invalid promotion environment"):
         release.main()
     assert not capsys.readouterr().out
-    read.assert_called_once_with("/services/srv-test", "synthetic-only")
-    read.reset_mock()
-
-    with pytest.raises(release.ReleaseError, match=message):
-        release.promote(IMAGE, environ, read=read, metadata=metadata, verify=verify, smoke_check=smoke)
-    read.assert_called_once_with("/services/srv-test", "synthetic-only")
-    smoke.assert_not_called()
-
-
-def test_active_development_service_can_promote_compatible_image():
-    environ = {**ENV, "TABULA_RASA_ENVIRONMENT": "development"}
-    read, smoke = provider(), Mock()
-    result = release.promote(IMAGE, environ, read=read, metadata=metadata, verify=Mock(), smoke_check=smoke)
-
-    assert result["environment"] == "development" and result["status"] == "smoke_passed"
-    assert [call.args[0] for call in read.call_args_list] == [
-        "/services/srv-test", "/services/srv-test/deploys?limit=100", "/services/srv-test/deploys",
-        "/services/srv-test/deploys/dep-new",
-    ]
-    smoke.assert_called_once_with(ENV["TABULA_RASA_PUBLIC_ORIGIN"], "stage", "synthetic", "c" * 40)
+    with pytest.raises(release.ReleaseError, match="Invalid promotion environment"):
+        release.promote(IMAGE, environ, read=read, metadata=resolve_image)
+    resolve_image.assert_not_called()
+    read.assert_not_called()
 
 
 def test_same_revision_staging_retry_is_allowed(release_ancestry):
@@ -332,8 +309,8 @@ def test_image_metadata_requires_runtime_platform_and_bounded_sha_schema(monkeyp
         release.image_metadata(IMAGE, REPOSITORY)
 
 
-def test_ci_verifier_rejects_failed_and_superseded_development_releases(monkeypatch):
-    run = Mock(return_value=SimpleNamespace(returncode=0, stdout=("c" * 40).encode()))
+def test_ci_verifier_rejects_failed_main_pushes(monkeypatch):
+    run = Mock(return_value=SimpleNamespace(returncode=0))
     monkeypatch.setattr(release.subprocess, "run", run)
     provider = Mock(return_value={"workflow_runs": [{"conclusion": "success", "head_sha": "c" * 40}]})
     monkeypatch.setattr(release, "api", provider)
@@ -342,10 +319,6 @@ def test_ci_verifier_rejects_failed_and_superseded_development_releases(monkeypa
     provider.return_value = {"workflow_runs": [{"conclusion": "failure", "head_sha": "c" * 40}]}
     with pytest.raises(release.ReleaseError, match="CI success"):
         release.validated_main("c" * 40, environ)
-    provider.reset_mock()
-    with pytest.raises(release.ReleaseError, match="Superseded"):
-        release.validated_main("d" * 40, {**environ, "TABULA_RASA_ENVIRONMENT": "development"})
-    provider.assert_not_called()
 
 
 def test_active_deploy_and_production_stop_without_provider_mutation():
@@ -423,21 +396,28 @@ def test_workflow_credential_separation_serialization_and_main_only_image_build(
     build = image["jobs"]["build"]
     assert "conclusion == 'success'" in build["if"] and "event == 'push'" in build["if"]
     assert build["outputs"]["image"] == "${{ steps.release.outputs.repository }}@${{ steps.build.outputs.digest }}"
-    for environment in ("development", "staging"):
-        caller = image["jobs"][environment]
-        assert caller["needs"] == ("build" if environment == "development" else ["build", "production-schema"])
-        assert caller["uses"] == "./.github/workflows/commercial-promote.yml"
-        assert caller["with"]["environment"] == environment
-        assert caller["with"]["image"] == "${{ needs.build.outputs.image }}"
-    assert image["jobs"]["staging"]["with"]["automatic"] == "true"
-    assert image["jobs"]["development"]["if"] == "vars.COMMERCIAL_DEPLOY_ENABLED == 'true'"
-    assert "vars.COMMERCIAL_AUTO_STAGING_ENABLED == 'true'" in image["jobs"]["staging"]["if"]
+    assert "development" not in image["jobs"]
+    assert "development" not in job["if"]
+    caller = image["jobs"]["staging"]
+    assert caller["needs"] == ["build", "production-schema"]
+    assert caller["uses"] == "./.github/workflows/commercial-promote.yml"
+    assert caller["with"]["environment"] == "staging"
+    assert caller["with"]["image"] == "${{ needs.build.outputs.image }}"
+    assert caller["with"]["automatic"] == "true"
+    assert "vars.COMMERCIAL_AUTO_STAGING_ENABLED == 'true'" in caller["if"]
     manual = load("commercial-staging.yml")
     assert "workflow_dispatch" in manual["on"]
     assert "github.ref == 'refs/heads/main'" in manual["jobs"]["staging"]["if"]
     assert manual["jobs"]["staging"]["uses"] == image["jobs"]["staging"]["uses"]
     assert manual["jobs"]["staging"]["with"]["rollback_from"] == "${{ inputs.rollback_from }}"
     assert "rollback_from" not in image["jobs"]["staging"]["with"]
+
+
+def test_render_blueprint_provisions_only_staging():
+    blueprint = yaml.safe_load((ROOT / "deploy/commercial/render.yaml").read_text())
+    assert [service["name"] for service in blueprint["services"]] == ["tabula-rasa-staging"]
+    settings = {entry["key"]: entry.get("value") for entry in blueprint["services"][0]["envVars"]}
+    assert settings["TABULA_RASA_ENVIRONMENT"] == "staging"
 
 
 def test_automatic_staging_uses_only_the_verified_production_schema():

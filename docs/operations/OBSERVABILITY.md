@@ -102,7 +102,8 @@ Operator checkpoint (not performed by source changes):
 
 1. Approve the account/project, region, personal/commercial eligibility, current
    tier, private access and retention. Name a primary operator and alternate.
-   Use separate development/staging/production sources and source tokens.
+   Use separate staging and production sources and source tokens. An isolated
+   rehearsal that needs telemetry uses a separate source and token.
 2. Create an HTTP source. Copy its source-specific HTTPS ingestion origin
    ending in `.betterstackdata.com` (no path, port or trailing slash). Place
    `TABULA_RASA_TELEMETRY_ENDPOINT` and `TABULA_RASA_TELEMETRY_TOKEN` together in

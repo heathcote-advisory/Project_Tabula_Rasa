@@ -54,7 +54,7 @@ manager, retry/recovery state machine, or commercial profile-permission model.
 | Persistence | Existing synchronous SQLAlchemy Core/Psycopg/Alembic PostgreSQL infrastructure; PostgreSQL 18 baseline. |
 | Contract generation | FastAPI OpenAPI export, `openapi-typescript` generation, `openapi-fetch` typed client; no handwritten duplicate TypeScript response models. |
 | Testing | Existing pytest/Ruff plus API tests; Vitest/React Testing Library for browser logic, Playwright for browser workflows. |
-| Hosting | Render Docker web services; suitable free tiers are permitted for technical development/staging under the stage-specific amendment below. Paid capacity and recovery guarantees remain a separate commercial activation gate. Neon managed PostgreSQL; separate environments. |
+| Hosting | Render web services and Neon PostgreSQL for staging and production. Suitable free tiers are permitted for technical staging. Commercial activation requires separate capacity and recovery acceptance. |
 | Release | One container per environment containing the compiled SPA and Python API. Node is build-only. |
 
 HTTP foundation and browser foundation pin compatible stable library releases and
@@ -224,7 +224,7 @@ durable jobs cannot live only in process memory.
 
 The 2026-10-07 stage amendment in application transition, browser and API workflows and
 deployment permits suitable free-tier Render/Neon capacity for technical
-development/staging, with persistent PostgreSQL and plan limitations recorded at the
+staging, with persistent PostgreSQL and plan limitations recorded at the
 operator checkpoint. Use continuously available capacity when the intended usage
 requires it. Commercial production capacity/recovery acceptance remains separately owned
 by external release and customer lifecycle and commercial recovery agreement. The
@@ -268,9 +268,10 @@ branching](https://neon.com/branching).
 
 GitHub Actions builds a `linux/amd64` image into GitHub Container Registry (GHCR).
 Render consumes it as an image-backed service (`runtime: image`), pinned by digest; it
-does not rebuild source independently per environment. CI triggers hosted dev after
-validated `main`; staging promotes an explicit tested digest; production later promotes
-that same staging-tested digest. Builds receive no database or identity secrets.
+does not rebuild source independently per environment. Successful main-push CI triggers
+the release image build and automatic staging promotion when enabled. The scheduled
+production window promotes the staging-tested digest when release gates pass.
+Builds receive no database or identity secrets.
 deployment implements image delivery and explicit promotion, with deploys serialized per
 environment. Retain registry digests needed for rollback. A release records Git
 SHA/image digest and expected Alembic head. Retain the authoritative current-revision CI
@@ -331,7 +332,7 @@ relax hosted cookie policy because local HTTP needs it.
 
 Before identity and tenancy, HTTP foundation tests/local development may inject a fixed
 trusted synthetic entity context. Enable it only in explicit development/test mode on
-loopback. Hosted dev/staging alpha may use the same fixed synthetic scope only behind a
+loopback. Restricted-alpha staging or an isolated synthetic rehearsal may use the same fixed scope only behind a
 temporary **deployment-wide HTTP Basic gate over TLS**, implemented by deployment,
 covering browser, API, schema and document paths (health probes excepted). Credentials
 are environment-specific server secrets, not the Streamlit password. Origin/CSRF
