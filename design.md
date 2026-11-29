@@ -533,6 +533,7 @@ miles after the recorded locations. Editing updates an individual trip. A
 contextual warning beside mileage prompts review when recorded locations change
 or a Maps-assisted draft still needs confirmation. It shows available locations
 and distances without inferring a distance discrepancy.
+The warning is announced politely when review becomes necessary.
 Shared fields keep their labels and controls at the top of a grid row, so the
 compact date filters do not stretch beside the multiline tags list. Reference
 management pages show their title once; tables retain accessible names without
