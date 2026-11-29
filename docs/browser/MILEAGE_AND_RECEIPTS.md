@@ -38,6 +38,7 @@ review warning shows the available selected and recorded locations and the
 calculated and entered distances. Confirming the review clears the warning,
 and changing the draft can require a new review. Purpose and notes are multiline
 controls.
+Screen readers receive a polite announcement when the draft needs review.
 Save mileage trip is the primary action and Back to records retains the draft
 navigation guard. The log wraps long locations, purpose, notes and tags, aligns
 distance headings/values, and scrolls within its named keyboard-focusable region.

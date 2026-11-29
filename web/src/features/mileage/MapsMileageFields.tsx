@@ -85,6 +85,7 @@ export function MapsMileageFields({ form, children, allowRoundTrip }: { form: Us
   );
   const routeFailed = Boolean(route?.error_code || failure);
   const reviewNeeded = (googleContent || (maps?.browser_api_key && recordedMismatch)) && !reviewed;
+  const reviewTitle = 'Review recorded locations and mileage';
   const routeFailureMessage = route?.error_code === 'quota' ? 'Google Maps quota has been reached.'
     : route?.error_code === 'no_route' ? 'Google Maps did not return a usable route.' : 'Google Maps routing is unavailable.';
   return <><FormSection title="Route and mileage" description="Enter locations and mileage manually or review optional Maps suggestions.">
@@ -116,7 +117,8 @@ export function MapsMileageFields({ form, children, allowRoundTrip }: { form: Us
       <p>{route?.outbound_miles && `Outbound mileage was calculated (${route.outbound_miles} mi), but the return route failed. `}
         {routeFailureMessage} Enter miles manually or try Calculate mileage again.</p>
     </Notice>}
-    {reviewNeeded && <Notice className="formSpan" severity="warning" title="Review recorded locations and mileage"
+    <p className="srOnly" role="status" aria-live="polite">{reviewNeeded ? reviewTitle : ''}</p>
+    {reviewNeeded && <Notice className="formSpan" severity="warning" title={reviewTitle} announce={false}
       details={<>
         <dl className="mileageReviewDetails">
           {origin && <div><dt>Selected start</dt><dd>{origin.text}</dd></div>}

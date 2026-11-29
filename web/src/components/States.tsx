@@ -11,13 +11,13 @@ export function NoticeIcon({ severity }: { severity: Severity }) {
   </svg>;
 }
 
-export function Notice({ severity, title, children, details, urgent = severity === 'error', className = '' }: {
-  severity: Severity; title: string; children: ReactNode; details?: ReactNode; urgent?: boolean; className?: string;
+export function Notice({ severity, title, children, details, urgent = severity === 'error', announce = true, className = '' }: {
+  severity: Severity; title: string; children: ReactNode; details?: ReactNode; urgent?: boolean; announce?: boolean; className?: string;
 }) {
   return <div className={`notice actionableNotice ${severity} ${className}`.trim()}>
     <NoticeIcon severity={severity} />
     <div className="noticeBody">
-      <div role={urgent ? 'alert' : 'status'}>
+      <div role={announce ? (urgent ? 'alert' : 'status') : undefined}>
         <p className="noticeTitle">{title}</p>
         {children}
       </div>
