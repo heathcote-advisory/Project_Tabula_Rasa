@@ -159,15 +159,19 @@ def test_unlink_rollback_restores_current_coverage_and_link_approval(database):
 
 
 def test_relink_to_payer_without_subscription_keeps_free_limits(database):
-    _, accounts, _, alice, bob, alpha, beta = _linked_account(database)
-    for organization in (alpha, beta):
-        accounts.unlink(alice.id, "payer-account", organization,
-                        accounts.current_link_id(alice.id, "payer-account", organization))
+    _, alice, bob, alpha, beta = setup(database)
+    accounts = PostgresBillingAccounts(database)
+    accounts.create_account(alice.id, "payer-account")
+    accounts.approve_link(bob.id, beta, accounts.request_link(alice.id, "payer-account", beta))
+    accounts.unlink(alice.id, "payer-account", beta, accounts.current_link_id(alice.id, "payer-account", beta))
+
     accounts.create_account(bob.id, "other-payer")
+    access = PostgresBillingAccess(database)
+    assert access.for_member(alice.id, alpha, as_of=NOW).state == "no_subscription"
     accounts.approve_link(alice.id, alpha, accounts.request_link(bob.id, "other-payer", alpha))
+    assert access.for_member(alice.id, alpha, as_of=NOW).state == "free"
     accounts.approve_link(bob.id, beta, accounts.request_link(bob.id, "other-payer", beta))
 
-    access = PostgresBillingAccess(database)
     first = access.for_member(alice.id, alpha, as_of=NOW)
     second = access.for_member(bob.id, beta, as_of=NOW)
     assert first.state == second.state == "free"

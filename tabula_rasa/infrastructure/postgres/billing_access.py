@@ -48,7 +48,7 @@ class PostgresBillingAccess:
                 return BusinessBillingAccess(access.entity_id, "beta", granted)
             subscription = self.subscriptions.for_organization(organization_id)
             if subscription is None:
-                limits = self.accounts.free_limits_for_organization(organization_id, require_unlink_history=True)
+                limits = self.accounts.free_limits_for_organization(organization_id)
                 state = "free" if limits is not None else "no_subscription"
             else:
                 state = subscription.terms.effective_state(as_of=as_of)

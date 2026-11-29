@@ -919,7 +919,6 @@ until a freshly authorized unlink. The unlink transaction removes the exact
 active link, records the actor and effective timestamp, and retires that
 account's link request for the business. The access projection uses unlink
 history to give a detached business the standalone free allowance until it
-relinks. A former standalone business linked to an account without a
-subscription uses that account's free limits. A retry targets the old link
-ID and returns the completed receipt only after checking the caller's
-authority.
+relinks. A linked payer account without a subscription uses the same free
+limits across its current links. A retry targets the old link ID and returns
+the completed receipt only after checking the caller's authority.

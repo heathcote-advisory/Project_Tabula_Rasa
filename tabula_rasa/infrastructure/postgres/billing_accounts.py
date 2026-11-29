@@ -155,29 +155,24 @@ class PostgresBillingAccounts:
                     {**params, "unlinked_at": unlinked_at})
             return BillingUnlink(unlinked_at)
 
-    def free_limits_for_organization(
-        self, organization_id: str, *, require_unlink_history: bool = False,
-    ) -> FreeBusinessLimits | None:
+    def free_limits_for_organization(self, organization_id: str) -> FreeBusinessLimits | None:
         """Project free limits from current links or a completed unlink."""
         with self.database.transaction(read_only=True) as connection:
             links = tuple(LinkedBusiness(**row) for row in connection.execute(text("""
-                WITH last_unlink AS (
-                    SELECT organization_id, max(unlinked_at) AS unlinked_at
-                    FROM billing_unlinks WHERE organization_id = :org
-                    GROUP BY organization_id
+                WITH linked_businesses AS (
+                    SELECT link.organization_id, link.linked_at
+                    FROM billing_account_links selected
+                    JOIN billing_account_links link ON link.billing_account_id = selected.billing_account_id
+                    WHERE selected.organization_id = :org
                 )
                 SELECT link.organization_id, link.linked_at
-                FROM billing_account_links selected
-                JOIN billing_account_links link ON link.billing_account_id = selected.billing_account_id
-                WHERE selected.organization_id = :org
-                    AND (NOT :require_unlink_history OR EXISTS (SELECT 1 FROM last_unlink))
+                FROM linked_businesses link
                 UNION ALL
-                SELECT detached.organization_id, detached.unlinked_at
-                FROM last_unlink detached
-                WHERE NOT EXISTS (
-                    SELECT 1 FROM billing_account_links active WHERE active.organization_id = :org
-                )
-            """), {"org": organization_id, "require_unlink_history": require_unlink_history}).mappings())
+                SELECT detached.organization_id, max(detached.unlinked_at)
+                FROM billing_unlinks detached
+                WHERE detached.organization_id = :org AND NOT EXISTS (SELECT 1 FROM linked_businesses)
+                GROUP BY detached.organization_id
+            """), {"org": organization_id}).mappings())
             if not links:
                 return None
 
