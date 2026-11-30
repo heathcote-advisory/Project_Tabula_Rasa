@@ -368,12 +368,8 @@ their association on edit and remove it on deletion. The secondary repositories
 described below implement recurring/source/asset workflows alongside mileage and
 imports. Receipt services require an explicitly supplied authorized DocumentStore.
 
-Reuse map: the implementation inspected and extends the existing reference-data,
-transaction/journal preparation, canonical posting translation, service assembly, and
-database runtime and mutation baseline contract infrastructure owners. Shared bootstrap
-defaults were extracted from the Sheets schema without changing workbook format. New SQL
-mappings and legacy snapshot normalization belong to the core adapters; there is no
-parallel domain state machine, token format, version counter or error translator.
+The core adapters own SQL row mapping and normalization of loaded snapshots.
+They use the shared bootstrap defaults, domain validation and mutation baselines.
 
 ## Mileage, receipt metadata and import adapters
 
@@ -493,13 +489,8 @@ is retained, but v1 does not promise permanent deletion history or every
 differently-shaped resubmission after deletions. platform operations owns durable audit
 extensions.
 
-Reuse map: inspected MileageService/GoogleSheetsMileageRepository,
-ReceiptService/receipt_records and the current receipt writers, the pure import preview
-and Sheets CSV mapping, and core repository delivery's defaults/reference/accounting
-adapters. Reuse those domain owners, the shared operation/baseline machinery and one
-receipt-link writer. New logic is SQL mapping, metadata acceptance, Source-aware link
-guarding and bounded accepted import provenance. No parallel Maps, accounting,
-normalization or recovery state machine is introduced.
+The adapters use the shared mutation baselines and receipt-link writer. They own SQL
+mapping, source-aware link guards and persisted import provenance.
 
 ## Reporting repository
 
@@ -661,13 +652,8 @@ no-baseline calls retain fresh locking but provide no stale-form guarantee. Brow
 API workflows remains responsible for requiring and transporting loaded baselines and
 identity and tenancy for deriving authorized entity context.
 
-Reuse map: inspect the three application/domain owners, their Sheets adapters, canonical
-migration/ADR, core accounting/reference adapters and mutation baseline contract
-operation helpers; extend the canonical writer for typed source ownership, source
-receipt targets and ordered secondary-root locks. Small shared helpers own occurrence
-projection and tag associations. No schema revision, allocation/recurrence/ depreciation
-formula, parallel state machine, token scheme, retry manager or workbook lock is
-introduced.
+The canonical writer uses typed source ownership, source receipt targets and ordered
+locks on the secondary roots. Shared helpers project occurrences and tag associations.
 
 Native tests in `tests/postgres/test_recurring_repository.py`,
 `test_mixed_use_repository.py` and `test_asset_repository.py` verify committed
@@ -717,7 +703,7 @@ CI runs the complete Python suite with this endpoint on every PR revision.
 Use it for affected native tests locally; a full local run is exceptional
 diagnostic work as described in [Development](../DEVELOPMENT.md#required-validation).
 
-## Delivery boundary for the initiative
+## Repository and operating boundaries
 
 The PostgreSQL runtime, reference/accounting, reporting, recurring/mixed-use,
 asset, mileage, document and import repositories implement the application ports.
@@ -727,12 +713,10 @@ HTTP/browser composition consumes those services; see
 Shared baseline/version/lock and history constraints remain necessary in every
 adapter; successful row/FK checks alone never establish domain correctness.
 
-Completed implementation and synthetic verification are recorded in [PostgreSQL implementation evidence](https://github.com/Roklion/Project_Tabula_Rasa/issues/220). [live owner cutover](../accounting/CUTOVER.md) owns actual
-owner-source migration, accepted bindings and single-backend authority; [operational
-readiness verification](../operations/AUDIT_RECOVERY.md) owns stage-specific operational
-evidence and [commercial recovery agreement](../operations/DATABASE_RECOVERY.md) retains
-commercial recovery/activation. Repository delivery does not activate private data or
-authorize dual writes, source deletion or a customer release.
+[Controlled cutover](../accounting/CUTOVER.md) owns owner-source migration, accepted
+bindings and single-backend authority. [Audit-aware recovery](../operations/AUDIT_RECOVERY.md)
+defines recovery verification. [Managed database recovery](../operations/DATABASE_RECOVERY.md)
+defines commercial recovery requirements.
 
 ## Initial baseline and Sheets migration
 

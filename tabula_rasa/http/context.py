@@ -2,7 +2,6 @@
 
 from dataclasses import dataclass, field
 from hmac import compare_digest
-from typing import Protocol
 
 from fastapi import Request
 
@@ -21,10 +20,6 @@ class RequestContext:
     cache_scope: str
     csrf_token: str = field(repr=False)
     trusted_development: bool = False
-
-
-class ContextResolver(Protocol):
-    def __call__(self, request: Request) -> RequestContext: ...
 
 
 class DenyContext:

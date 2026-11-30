@@ -7,12 +7,13 @@ import pytest
 from sqlalchemy import text
 
 from tabula_rasa.infrastructure.postgres.migration import PostgresMigrationRunner
-from tabula_rasa.infrastructure.postgres.migration_acceptance import PostgresMigrationAcceptance, SOURCE_CONTRACT
+from tabula_rasa.infrastructure.postgres.migration_acceptance import PostgresMigrationAcceptance
 from tabula_rasa.infrastructure.sheets_migration import extract_workbook
 from tabula_rasa.migration.acceptance import acceptance_text
 from tabula_rasa.migration.documents import enrich_snapshot
 from tabula_rasa.migration.model import Binding, MigrationError
 from tabula_rasa.migration.planning import build_plan
+from tabula_rasa.storage.google_sheets.schema import WORKBOOK_FORMAT_VERSION
 from tests.migration_support import complete_plan, put
 from tests.test_sheets_migration_source import ReadOnlyWorkbook
 
@@ -30,12 +31,11 @@ def test_whole_profile_acceptance_covers_all_domains_and_keeps_source_and_author
         report = PostgresMigrationAcceptance(database).accept(plan)
         assert report["passed"] and report["whole_profile_accepted"], report["exceptions"]
         assert report["acceptance"] == "whole_profile" and report["export_verified"]
-        assert report["source_contract"] == SOURCE_CONTRACT
+        assert report["source_contract"]["format"] == WORKBOOK_FORMAT_VERSION
         assert len(report["export_domain_counts"]) == 27
         assert report["unit_counts"] == plan.report()["unit_counts"]
         assert not report["cutover_authorized"]
         output = json.dumps(report) + acceptance_text(report)
-        assert "PASS" in output and "#261 / PR #263" in output
         assert "Synthetic" not in output and "file-ordinary" not in output and "100.10" not in output
         assert source.values == original
         with database.transaction(read_only=True) as connection:

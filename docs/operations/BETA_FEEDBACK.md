@@ -3,11 +3,8 @@
 This procedure owns the minimum private support and qualitative learning loop.
 [Support operations](SUPPORT.md) owns privileged diagnostics; [incident response](INCIDENT_RESPONSE.md)
 owns containment; [customer policies](../legal/READINESS.md) owns disclosure review.
-The [launch EPIC](https://github.com/heathcote-advisory/Project_Tabula_Rasa/issues/224)
-retains staged authority under the commercialization initiative. Internal synthetic
-dry runs can proceed; unrelated users and real feedback require explicit beta
-admission. No customer contact, invitation, tracking or paid activation follows
-from implementation.
+Use synthetic cases for internal dry runs. Collect real customer feedback only
+within the approved scope of [beta admission](BETA_ADMISSION.md).
 
 ## Private contact and intake
 

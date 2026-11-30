@@ -1,28 +1,9 @@
 """Resolve supplied receipt services and bind mixed-use source ownership."""
 
-from collections.abc import Mapping, MutableMapping
-from typing import Any
+from collections.abc import Mapping
 
-from tabula_rasa.receipt_records import (
-    document_from_receipt_reference,
-    document_to_receipt_reference,
-)
-from .documents import DocumentValidationError, ReceiptRepository, ReceiptService
-
-
-def receipt_service_for_context(context: Any) -> ReceiptService:
-    service = context.services.receipts
-    if service.profile_key != context.profile_key:
-        raise DocumentValidationError("Receipt services belong to a different business profile.")
-    return service
-
-
-def process_context_receipts(context: Any, workflow: MutableMapping[str, Any]) -> None:
-    """Keep already prepared session references resumable through the service."""
-    for receipt in workflow.get("receipts", []):
-        if isinstance(receipt, MutableMapping) and isinstance(receipt.get("reference"), Mapping):
-            receipt["reference"] = document_from_receipt_reference(context.profile_key, receipt["reference"])
-    receipt_service_for_context(context).process_recovery(workflow)
+from tabula_rasa.receipt_records import document_to_receipt_reference
+from .documents import ReceiptRepository, ReceiptService
 
 
 def mixed_use_receipt_service(
@@ -54,13 +35,11 @@ class MixedUseReceiptRepository:
         source_service,
         source_id: str,
         expected_source: Mapping[str, object],
-        on_source_changed=None,
     ):
         self._repository = repository
         self._source_service = source_service
         self._source_id = source_id
         self._expected_source = expected_source
-        self._on_source_changed = on_source_changed
 
     def associations(self, profile_key, *, fresh=False):
         return self._repository.associations(profile_key, fresh=fresh)
@@ -74,8 +53,6 @@ class MixedUseReceiptRepository:
             **self._expected_source,
             "receipt_references": refreshed_source.get("receipt_references", ""),
         }
-        if self._on_source_changed is not None:
-            self._on_source_changed(self._expected_source)
 
     def link(self, profile_key, transaction_id, document):
         result = self._source_service.link_receipt(

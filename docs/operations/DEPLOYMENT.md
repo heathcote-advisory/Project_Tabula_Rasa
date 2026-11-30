@@ -343,38 +343,9 @@ Unknown or unsupported revisions stop before migration. PostgreSQL `upgrade`
 owns forward migrations. Startup and readiness never run it. Bootstrap is
 manual and initial only.
 
-### Retired staging bridge: 0012 to 0014
-
-The one-time retained-staging bridge completed its approved forward upgrade and
-compatible-image promotion. The [protected maintenance run](https://github.com/Roklion/Project_Tabula_Rasa/actions/runs/39187928399)
-and [staging handoff evidence](https://github.com/Roklion/Project_Tabula_Rasa/issues/321)
-preserve the source/target revisions, immutable image and recovery-checkpoint
-reference. The dedicated `commercial-staging-maintenance.yml` workflow and
-`staging_maintenance` command are retired. Do not dispatch or reuse historical
-revisions for another upgrade; each new transition requires a reviewed procedure.
-Canonical Alembic revisions and the ordinary forward-upgrade CLI remain intact.
-
-Current schema releases use the guarded release procedure above. Migration tests
-independently preserve two-business ledger/isolation and disabled-accounting-policy
-checks from `0012_operations` to the current head. Bridge-specific pinned-image
-and workflow tests retire with their single-use entry points.
-
-Restricted-alpha routes, synthetic contexts and their deployment/tests remain
-supported independently. A named staging handoff does not retire those callers.
-Streamlit bookkeeping and its Sheets writers are retired. Retained source migration
-and recovery tools follow [controlled cutover](../accounting/CUTOVER.md) and the
-[format-13 source contract](../SHEETS_SOURCE_CONTRACT.md).
-
-### Retired support-schema bridge: 0014 to 0015
-
-The schema-specific support maintenance workflow and command are retired. They
-required an exact schema-0015 image and are not a supported route for current
-releases. Preserve the canonical Alembic revisions, runtime-grant requirements
-in [Support operations](SUPPORT.md), retained checkpoints and historical execution
-evidence. Never rerun an old workflow revision to migrate a current environment.
-Use the [approved forward-release procedure](#schedule-an-approved-forward-release)
-with the current migration safety contracts, recovery checkpoint and compatible
-image verification. Startup never performs migrations.
+For support-role changes, verify the [runtime grants](SUPPORT.md). The
+[staging rehearsal record](https://github.com/heathcote-advisory/Project_Tabula_Rasa/issues/321)
+preserves the earlier retention and migration evidence.
 
 ### Immutable image verification
 

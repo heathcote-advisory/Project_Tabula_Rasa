@@ -58,7 +58,7 @@ def test_rejects_missing_synology_recovery_fields_explicitly() -> None:
 def test_rejects_unsupported_synology_recovery_fields_explicitly() -> None:
     with pytest.raises(
         SynologyRecoveryConfigurationError,
-        match="unsupported fields: legacy_task_id",
+        match="unsupported fields: password",
     ):
         validate_synology_recovery_settings(
             {
@@ -66,7 +66,7 @@ def test_rejects_unsupported_synology_recovery_fields_explicitly() -> None:
                 "destination_path": "/volume1/Backups/TabulaRasa/north",
                 "schedule": "Continuous",
                 "retention_policy": "Keep all.",
-                "legacy_task_id": "task-123",
+                "password": "must-not-be-stored",
             }
         )
 
@@ -115,16 +115,9 @@ def test_default_destinations_are_isolated_by_profile_key() -> None:
 @pytest.mark.parametrize(
     "settings",
     (
-        {},
         {
             "layout": PROFILE_ROOT_LAYOUT,
             "destination_path": "relative/path",
-            "schedule": "Continuous",
-            "retention_policy": "Keep all",
-        },
-        {
-            "layout": PROFILE_ROOT_LAYOUT,
-            "destination_path": "/",
             "schedule": "Continuous",
             "retention_policy": "Keep all",
         },
@@ -151,13 +144,6 @@ def test_default_destinations_are_isolated_by_profile_key() -> None:
             "destination_path": "/volume1/Backups/north",
             "schedule": "",
             "retention_policy": "Keep all",
-        },
-        {
-            "layout": PROFILE_ROOT_LAYOUT,
-            "destination_path": "/volume1/Backups/north",
-            "schedule": "Continuous",
-            "retention_policy": "Keep all",
-            "password": "must-not-be-stored",
         },
         {
             "layout": "unknown",

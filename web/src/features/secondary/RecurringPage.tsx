@@ -83,7 +83,7 @@ export function RecurringPage() {
   const session = useEntity();
   return <><PageHeader title="Recurring expenses" description="Templates affect future occurrences. Existing expenses retain their provenance."
     actions={session.capabilities.includes('bookkeeping:write') && <Link className="button" to="/recurring/new">Add recurring expense</Link>} />
-    <RecordList resource="recurring" title="Recurring schedules" list={api.recurring} label={row => row.name} canEdit={() => false} editor={() => null}
+    <RecordList resource="recurring" title="Recurring schedules" list={api.recurring} label={row => row.name}
       detailsTarget={row => '/recurring/' + encodeURIComponent(row.id)} columns={[
         { title: 'Cadence', render: row => row.recurrence_interval + ' ' + row.recurrence_unit }, { title: 'Next due', render: row => row.next_due_date || 'None' },
         { title: 'Latest occurrence', render: row => row.latest_current_occurrence_date || 'None' }, { title: 'Status', render: row => <span className="recordBadge">{row.status}</span> },

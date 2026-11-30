@@ -43,8 +43,7 @@ not duplicate them.
 configuration, schema migration, image promotion, smoke checks and rollback. [Hosted
 identity rollout](identity/HOSTED_ROLLOUT.md) verifies real provider configuration and
 named sessions. [Release validation](browser/RELEASE_VALIDATION.md) defines the selected
-workflow matrix and Streamlit retirement boundary. Synthetic tests do not replace hosted
-acceptance or operator approval.
+hosted workflow matrix and external beta decision.
 
 [Identity](identity/AUTHENTICATION.md) and [authorization](identity/AUTHORIZATION.md)
 own session and membership boundaries. [Protected forms](browser/CONCURRENCY.md) carry

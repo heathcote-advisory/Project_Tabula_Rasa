@@ -455,8 +455,7 @@ Membership/ownership commands report confirmed success, retain safe rejection
 feedback, and stop resubmission after an uncertain outcome with reload guidance.
 There are no automatic mutation retries. Existing authorization, reauthentication,
 loaded-version and last-owner checks retain their owners. Final business-specific
-membership/onboarding acceptance still requires selected-release verification; see the
-[follow-up record](https://github.com/Roklion/Project_Tabula_Rasa/issues/401).
+membership and onboarding acceptance follows [hosted rollout](docs/identity/HOSTED_ROLLOUT.md).
 
 The shell marks the current main destination with weight and a leading rule as
 well as color. Transactions remains the current main workflow for Journals,
@@ -584,14 +583,11 @@ documents the mileage log, receipt links and recovery workflows.
 Named identity supplies authenticated identity/membership context selection,
 [Secondary workflows](docs/browser/RECURRING_AND_ASSETS.md) delivers recurring, mixed-use and asset workflows.
 [Browser quality](docs/browser/TESTING.md)
-documents the automated browser baseline. [Technical alpha](docs/browser/RELEASE_VALIDATION.md)
-defines the release/routing matrix and outstanding hosted receipt configuration,
-staging, rollback and manual-device gates; no internal workflow is retired.
-The default hosted synthetic runtime can bind the existing receipt UI through
-the explicit server-only [Drive file configuration](docs/storage/STAGING_RECEIPTS.md).
-Absent configuration retains the availability screen; invalid supplied bindings
-stop startup. No credential controls or Google authorization routes are added to
-the commercial browser.
+documents the automated browser baseline. [Release validation](docs/browser/RELEASE_VALIDATION.md)
+covers hosted workflows and rollback. [Visual review](docs/browser/VISUAL_REVIEW.md)
+covers physical devices and accessibility. Browser receipt connections follow the selected
+business and role. The separate restricted-alpha fixture uses [server-configured synthetic
+receipt storage](docs/storage/STAGING_RECEIPTS.md).
 
 ## Commercial first-use setup
 

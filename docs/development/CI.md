@@ -23,10 +23,10 @@ Ten component runners execute independently, followed by one aggregate.
 The UI matrix disables fail-fast and the native jobs run independently so
 one shard failure does not stop the other shards. No path filters,
 optional components, blanket retries or scheduled-only suites are introduced.
-CI policy tests execute the actual Bash gate with unsuccessful results for every
-dependency: missing, pending, skipped, cancelled, timed-out and failed results
-cannot satisfy it. Current-head triggers, PR cancellation, permissions and
-release-image consumers are preserved.
+CI policy tests run the Bash gate with all jobs successful, with each job failing
+individually, and with representative missing, pending, skipped, cancelled and
+timed-out results. They also verify candidate triggers, PR cancellation,
+permissions and release-image consumers.
 
 The Python partitions use complementary directory selection:
 `python -m pytest --ignore=tests/postgres` and `python -m pytest tests/postgres`.

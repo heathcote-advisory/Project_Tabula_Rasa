@@ -166,11 +166,10 @@ caches on teardown. identity and tenancy will feed refreshed membership context 
 unmount this boundary on logout. The visible business label comes from the server; the
 shell does not provide a client authorization override.
 
-Reads retry unavailable failures at most once. Mutations never retry
-automatically. `useCreateAccount` invalidates only that context's accounts
-after confirmed success or failure, including an uncertain network result.
-Features should invalidate their known affected resources and stop for explicit
-inspection of uncertain writes, rather than using a second client recovery loop.
+Reads retry unavailable failures at most once. The shared protected mutation hook
+submits once and invalidates affected queries for the selected session and business
+when the request settles, including after an uncertain response. The form preserves
+the draft for explicit review when confirmation is unavailable.
 
 `useLoadedForm({values, metadata})` initializes React Hook Form's editable
 values and a cloned, frozen load-metadata snapshot separately. Rerender/refetch

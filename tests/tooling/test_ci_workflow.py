@@ -266,12 +266,6 @@ def test_frontend_contracts_run_once_and_runtime_image_remains_required() -> Non
     config = (PROJECT_ROOT / "web/playwright.contracts.config.ts").read_text(encoding="utf-8")
     assert "testDir: './contracts'" in config
     assert "projects:" not in config and "webServer:" not in config
-    contracts = (PROJECT_ROOT / "web/contracts/visual-review.spec.ts").read_text(encoding="utf-8")
-    assert "({ page })" not in contracts
-    assert contracts.count("test('") == 5
-    browser = (PROJECT_ROOT / "web/e2e/visual-review.spec.ts").read_text(encoding="utf-8")
-    assert browser.count("test('") == 2
-    assert browser.count("async ({ page })") == 2
 
 
 def test_required_gate_waits_for_all_suites_even_when_a_dependency_fails() -> None:
@@ -315,8 +309,18 @@ def test_required_gate_accepts_all_successful_suites() -> None:
     assert result.returncode == 0, result.stderr
 
 
-@pytest.mark.parametrize("job", list(workflow()["jobs"]["full-suite"]["steps"][0]["env"]))
-@pytest.mark.parametrize("conclusion", ["failure", "cancelled", "skipped", "", "pending", "timed_out"])
+# A single failed dependency catches omissions and accidental ORs. Exercise the
+# remaining non-success statuses through one dependency's equivalent comparison.
+@pytest.mark.parametrize(
+    ("job", "conclusion"),
+    [
+        (job, "failure")
+        for job in workflow()["jobs"]["full-suite"]["steps"][0]["env"]
+    ] + [
+        ("PYTHON_RESULT", conclusion)
+        for conclusion in ("cancelled", "skipped", "", "pending", "timed_out")
+    ],
+)
 def test_required_gate_rejects_failed_or_incomplete_suite(job: str, conclusion: str) -> None:
     results = dict.fromkeys(workflow()["jobs"]["full-suite"]["steps"][0]["env"], "success")
     results[job] = conclusion

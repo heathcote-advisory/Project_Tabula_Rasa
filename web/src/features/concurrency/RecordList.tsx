@@ -12,13 +12,12 @@ import { RecordBulkMode } from '../workflows/RecordBulkActions';
 import { useRecordBulk, type RecordBulkState } from '../workflows/useRecordBulk';
 import { ActionButton, TableRegion } from '../../components/VisualPrimitives';
 
-export function RecordList<R extends { id: string }>({ resource, title, list, label, editor, canEdit = () => true, columns = [], receiptTarget, detailsTarget, sorting, tree, bulkActions }: {
+export function RecordList<R extends { id: string }>({ resource, title, list, label, editor, columns = [], detailsTarget, sorting, tree, bulkActions }: {
   bulkActions?: (state: RecordBulkState<R>) => ReactNode;
   sorting?: { defaultCompare: (a: R, b: R) => number; record?: (a: R, b: R) => number };
   tree?: (row: R) => { name: string; parent_id?: string | null };
   resource: string; title: string; list: (session: Session, signal?: AbortSignal) => Promise<{ items: R[] }>;
-  label: (row: R) => string; editor: (row: R, close: () => void) => ReactNode; canEdit?: (row: R) => boolean;
-  receiptTarget?: (row: R) => boolean;
+  label: (row: R) => string; editor?: (row: R, close: () => void) => ReactNode;
   detailsTarget?: (row: R) => string | undefined;
   columns?: { title: string; className?: string; compare?: (a: R, b: R) => number; render: (row: R, rows: R[]) => ReactNode }[];
 }) {
@@ -39,7 +38,7 @@ export function RecordList<R extends { id: string }>({ resource, title, list, la
   return <div>
     {!selected && bulkAvailable && <div className="actions tableToolbar"><RecordBulkMode bulk={bulk} /></div>}
     {!selected && bulkActive && bulkActions?.(bulk)}
-    {selected ? <>{editor(selected, () => setSelected(undefined))}</> : query.isPending ? <LoadingState />
+    {selected && editor ? <>{editor(selected, () => setSelected(undefined))}</> : query.isPending ? <LoadingState />
       : query.isError ? <ErrorNotice error={query.error} operation="read" onReview={() => void query.refetch()} />
       : query.data.items.length === 0 ? <EmptyState title="No records to edit">Records for this business will appear here.</EmptyState>
       : <TableRegion label={title}><table aria-label={title}>
@@ -47,10 +46,9 @@ export function RecordList<R extends { id: string }>({ resource, title, list, la
         <tbody>{rows.map(({ row, depth, parent }) => <tr key={row.id}><th scope="row" className="tableText"><span className="recordTitle">{tree ? <HierarchyName name={label(row)} depth={depth} parent={parent} /> : label(row)}</span></th>
           {columns.map(column => <td key={column.title} className={column.className}>{column.render(row, query.data.items)}</td>)}<td className="tableActions">{bulkActive
           ? <input type="checkbox" aria-label={'Select ' + label(row)} checked={bulk.ids.includes(row.id)} disabled={bulk.locked} onChange={() => bulk.toggle(row.id)} />
-          : <div className="rowActions">{canEdit(row) && session.capabilities.includes('bookkeeping:write')
+          : <div className="rowActions">{editor && session.capabilities.includes('bookkeeping:write')
           && <ActionButton aria-label={'Edit ' + label(row)} onClick={() => setSelected(structuredClone(row))}>Edit</ActionButton>}
-          {detailsTarget?.(row) && <Link className="button action-secondary" aria-label={detailAction + ' ' + label(row)} to={detailsTarget(row)!}>{detailAction}<span aria-hidden="true">↗</span></Link>}
-          {receiptTarget?.(row) && <Link className="button action-secondary" aria-label={'Receipts for ' + label(row)} to={'/transactions/' + encodeURIComponent(row.id) + '/receipts'}>Receipts</Link>}</div>}</td>
+          {detailsTarget?.(row) && <Link className="button action-secondary" aria-label={detailAction + ' ' + label(row)} to={detailsTarget(row)!}>{detailAction}<span aria-hidden="true">↗</span></Link>}</div>}</td>
         </tr>)}</tbody></table></TableRegion>}
   </div>;
 }

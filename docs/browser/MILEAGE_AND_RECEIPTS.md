@@ -218,11 +218,5 @@ upload progress, partial link recovery without reupload, uncertain upload retry,
 download, remove confirmation, relinking, validation, safe failures and two-entity
 isolation. Hosted acceptance and real provider smoke testing remain distinct.
 
-Reuse map: inspected MileageService and its adapter/internal forms, ReceiptService
-and its recovery/DocumentStore contracts, PostgreSQL receipt targets, the existing
-HTTP models/client, ProtectedEditor and the native browser harness. Extended these
-owners with thin list/create/detail and canonical document transport adapters;
-extracted the mileage field adapter from the old bookkeeping editor. Browser
-receipt sequencing handles the HTTP calls while existing application/provider
-contracts retain validation, persistence and uncertainty ownership. No parallel
-domain, persistence, authorization or retry engine was introduced.
+Browser receipt flows sequence HTTP requests. The application service validates
+the link and handles uncertain writes, and the document store owns byte persistence.

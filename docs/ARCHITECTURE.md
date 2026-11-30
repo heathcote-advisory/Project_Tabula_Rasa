@@ -66,13 +66,13 @@ HTTP handlers and repositories remain thin adapters; cleanup introduces no alter
 accounting engine, state machine or compatibility wrapper. PostgreSQL operations own
 transactions, loaded baselines, aggregate versions, authorization and authority guards.
 Financial CSV generation reuses `application/financial_csv.py`, `ledger_queries.py`
-and `ledger_presentation.py`; these shared calculations outlive the deleted pages.
+and `ledger_presentation.py` for ledger queries and CSV row formatting.
 
 | Owner | Concrete retained consumer |
 | --- | --- |
 | `application/`, pure accounting/reference/recurrence modules | HTTP composition, PostgreSQL repositories and jobs; extraction and independent export verification |
 | `composition.py`, `infrastructure/postgres/composition.py` | Migrated HTTP runtime and `scripts/cutover_bookkeeping.py` smoke/authority checks |
-| `local_profile_admin*.py`, `google_drive_admin.py`, Picker and Google OAuth | `app.py` local operator entry point, including grant replacement, folder administration and recovery target authorization |
+| `local_profile_admin*.py`, `google_drive_admin.py`, Picker and Google OAuth | Local operator commands for grant replacement, folder administration and recovery target authorization |
 | Sheets client/schema, locks, cache, append-many bootstrap and blank-target restore | Local Google Validate ledger, `validate_google_sheets.py`, `migrate_sheets_to_postgres.py`, `restore_google_sheets_backup.py` and backup commands |
 | Sheets account/category/payee/tag/transaction/mixed-use/asset reads and reference lookups | `validate_google_sheets.py`, backup export validation, receipt inventory preparation and receipt recovery |
 | Sheets mileage read adapter | `validate_google_sheets.py` through `list_mileage_trips`; no Sheets mileage mutation adapter remains |
@@ -83,7 +83,7 @@ and `ledger_presentation.py`; these shared calculations outlive the deleted page
 | `migration/`, Sheets extraction and PostgreSQL migration/cutover adapters | Explicit frozen-source extraction/acceptance; migrated runtime authority, provenance and divergence guards; shared binding digests used by identity/connections |
 | `application/document_recovery.py`, `infrastructure/document_archive.py`, document stores and SQL location promotion | `manage_document_storage.py` backup/offline verify/isolated restore; shared verified copy preserves canonical IDs, links and original locators |
 | NAS backup runner, source inspector and `deploy/nas/` | Operator SQL capture/health/restore procedures and CI's `tests/tooling/nas_backup_smoke.py` TLS/encryption/restore check |
-| Hosted Drive recovery workflow and runner; receipt recovery benchmark | Explicit isolated two-entity Drive drill and encrypted evidence capture; synthetic Sheets receipt-remap performance comparison, respectively |
+| Drive receipt backup and restore | [Operator-run isolated restore exercise](storage/RECEIPT_RECOVERY.md) |
 | `infrastructure/postgres/jobs.py`, `recurring_jobs.py`, job CLI and NAS monitor | PostgreSQL recurring dispatch, reconciliation and the NAS runner/heartbeat |
 | `scripts/local_profile_admin.py`, `ledger_auth.py`, `operator_google_browser.py` | Local operator commands, password verification, short-lived loopback consent and Picker |
 

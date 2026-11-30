@@ -1,9 +1,10 @@
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { QueryClientProvider } from '@tanstack/react-query';
 import { expect, it, vi } from 'vitest';
-import { api, ApiError } from './client';
+import { api, ApiError, type AccountCreate } from './client';
 import { session } from '../test/fixtures';
-import { createPrivateCache, resourceKey, useCreateAccount } from './query';
+import { createPrivateCache, resourceKey } from './query';
+import { useProtectedMutation } from '../features/concurrency/mutations';
 
 it('qualifies cache by both server session scope and entity', () => {
   const cache = createPrivateCache();
@@ -20,7 +21,7 @@ it('invalidates the affected scope after success and uncertain failure, with no 
   cache.setQueryData(alpha, { items: [] });
   cache.setQueryData(beta, { items: [] });
   const create = vi.spyOn(api, 'createAccount').mockRejectedValue(new ApiError('unavailable'));
-  const { result } = renderHook(() => useCreateAccount(session), {
+  const { result } = renderHook(() => useProtectedMutation(session, (body: AccountCreate) => api.createAccount(session, body)), {
     wrapper: ({ children }) => <QueryClientProvider client={cache}>{children}</QueryClientProvider>,
   });
   act(() => result.current.mutate({ name: 'Bank', type: 'Bank', opening_balance: '0.00' }));
@@ -35,6 +36,7 @@ it('invalidates the affected scope after success and uncertain failure, with no 
   await waitFor(() => expect(result.current.isSuccess).toBe(true));
   expect(create).toHaveBeenCalledTimes(2);
   expect(cache.getQueryState(alpha)?.isInvalidated).toBe(true);
+  expect(cache.getQueryState(beta)?.isInvalidated).toBe(false);
 });
 
 

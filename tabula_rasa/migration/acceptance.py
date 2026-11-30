@@ -5,7 +5,7 @@ from collections import defaultdict
 
 def acceptance_text(report):
     lines = ["Whole-profile migration acceptance: " + ("PASS" if report["passed"] else "FAIL"),
-             "Source contract: #261 / PR #263, frozen format 13",
+             f"Source contract: frozen Google Sheets format {report['source_contract']['format']}",
              "Run: " + report["run_id"], "Source digest: " + report["source_snapshot_sha256"],
              "Complete entity export: " + ("PASS" if report.get("export_verified") else "FAIL")]
     domains = defaultdict(list)

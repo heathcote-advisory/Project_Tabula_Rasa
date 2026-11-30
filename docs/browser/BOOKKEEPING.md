@@ -259,21 +259,10 @@ conflicts, and desktop/mobile compiled forms. Synthetic screenshots may be saved
 with `TABULA_RASA_WORKFLOW_SCREENSHOTS` pointing to an ignored artifact directory.
 No live ledger or deployment credentials are used.
 
-Core, secondary and existing-workflow ports are implemented; follow their [workflow
-guide](IMPORTS_EXPORTS_AND_INTEGRATIONS.md) for current import/copy/bulk/CSV, receipt
-and Maps behavior. Historical exclusions from this core slice are not outstanding
-implementation tickets. [live owner cutover](../accounting/CUTOVER.md) owns selected
-live-owner readiness, [external-beta acceptance](RELEASE_VALIDATION.md) owns
-external-beta admission, and [capability retirement
-inventory](../operations/RESOURCE_RETIREMENT.md) owns supported-capability retirement.
-Keep the internal edition until its capability-specific retirement conditions are met.
-
-Reuse map: inspected HTTP composition/DTOs, protected editors, loaded-form/cache
-helpers, reference/transaction/journal/reporting services, PostgreSQL repositories,
-internal renderers and the design contract. Extended transport DTOs/routes, existing
-field renderers, scoped cache invalidation and native fixtures. New code owns
-create-draft lifecycle, selection presentation and ledger/report presentation;
-there is no parallel domain, persistence, concurrency or retry implementation.
+[Imports, exports and integrations](IMPORTS_EXPORTS_AND_INTEGRATIONS.md) documents
+specialized editor and data workflows. [Release validation](RELEASE_VALIDATION.md)
+defines hosted acceptance, and [controlled cutover](../accounting/CUTOVER.md)
+governs activation of live bookkeeping authority.
 
 ## Accessible confirmations and validation
 

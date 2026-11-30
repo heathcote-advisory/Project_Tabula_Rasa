@@ -18,11 +18,16 @@ from tabula_rasa.infrastructure.postgres.cutover import PostgresCutoverControlle
 from tabula_rasa.infrastructure.postgres.migration import PostgresMigrationRunner
 from tabula_rasa.infrastructure.postgres.runtime import Database, DatabaseError
 from tabula_rasa.migration.model import Binding
+from tabula_rasa.storage.google_sheets.schema import WORKBOOK_FORMAT_VERSION
 from tests.migration_support import complete_plan
 
 
 REFERENCE = "sha256:" + "a" * 64
-REHEARSAL_EVIDENCE = {"source_freeze": REFERENCE, "schema_baseline": "https://github.com/Roklion/Project_Tabula_Rasa/pull/271"}
+REHEARSAL_EVIDENCE = {
+    "source_freeze": REFERENCE,
+    # A synthetic URL exercises the accepted review-reference format.
+    "schema_baseline": "https://github.com/Roklion/Project_Tabula_Rasa/pull/999999",
+}
 PRODUCTION_EVIDENCE = {**REHEARSAL_EVIDENCE, "transaction_integrity": REFERENCE,
                        "production_setup": REFERENCE, "backup_restore": REFERENCE, "point_in_time_recovery": REFERENCE}
 
@@ -70,7 +75,10 @@ def test_rehearsed_cutover_composes_only_postgres_services_and_smokes_all_domain
         assert status(database, profile)["divergent"] is False
         with pytest.raises(BusinessProfileConfigurationError, match="retired"):
             create_application(profile, {**config, "bookkeeping_backends": {profile: {"backend": "sheets"}}})
-    assert status(database, "alpha")["evidence"]["source_contract"]["pull_request"] == 263
+        recorded = status(database, profile)["evidence"]
+        assert recorded["source_contract"]["format"] == WORKBOOK_FORMAT_VERSION
+        assert recorded["operator"] == REHEARSAL_EVIDENCE
+        assert recorded["whole_profile_acceptance"] == prepared["acceptance_sha256"]
     assert "Synthetic" not in json.dumps(activated)
 
 

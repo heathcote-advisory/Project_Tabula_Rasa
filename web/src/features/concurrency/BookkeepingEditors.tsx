@@ -118,15 +118,11 @@ export function JournalEditor({ row, onClose }: { row: Schemas['Journal']; onClo
     fields={form => <JournalFields form={form} />} />;
 }
 
-export function BookkeepingPage({ resource }: { resource: 'transactions' | 'journals' }) {
+export function JournalsPage() {
   const session = useEntity();
-  const title = resource[0].toUpperCase() + resource.slice(1);
-  return <><PageHeader title={title} description="Review existing records and save changes for this business."
-    actions={session.capabilities.includes('bookkeeping:write') && <Link className="button" to={'/' + resource + '/new'}>Add {resource === 'transactions' ? 'transaction' : 'journal'}</Link>} />
-    {resource === 'transactions' ? <RecordList key={resource} resource={resource} title="Transactions" list={api.transactions}
-      label={row => `${row.txn_date} · ${row.description || row.kind} · ${row.amount}`} canEdit={row => !row.source_type} receiptTarget={row => !row.source_type}
-      editor={(row, close) => <TransactionEditor row={row} onClose={close} />} />
-      : <RecordList key={resource} resource={resource} title="Journals" list={api.journals}
-        label={row => `${row.txn_date} · ${row.description || 'Journal'}`} editor={(row, close) => <JournalEditor row={row} onClose={close} />} />}
+  return <><PageHeader title="Journals" description="Review existing records and save changes for this business."
+    actions={session.capabilities.includes('bookkeeping:write') && <Link className="button" to="/journals/new">Add journal</Link>} />
+    <RecordList resource="journals" title="Journals" list={api.journals}
+      label={row => `${row.txn_date} · ${row.description || 'Journal'}`} editor={(row, close) => <JournalEditor row={row} onClose={close} />} />
   </>;
 }
