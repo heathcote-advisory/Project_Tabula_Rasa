@@ -227,10 +227,9 @@ Only proceed after bound schema, registry/Render integrity and mode-specific
 smoke succeed. Verify the applicable authorized business read/report/export,
 session/isolation and receipt checks from the canonical alpha/named checklist.
 If credentials for those checks are unavailable, mark that coverage pending.
-Development rollback follows the deployment guide's manual retained-digest path;
-the workflow deliberately rejects a superseded development image. Production
-restoration requires its separately authorized operator procedure, never the
-staging workflow. Rollback changes code, not bookkeeping, receipt bytes or schema.
+Production restoration requires its separately authorized operator procedure,
+never the staging workflow. Rollback changes code, not bookkeeping, receipt bytes
+or schema.
 
 ## Identity-dependency rehearsal preconditions
 
