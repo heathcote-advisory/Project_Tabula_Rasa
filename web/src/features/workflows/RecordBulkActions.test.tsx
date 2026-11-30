@@ -100,16 +100,21 @@ const source: Schemas['MixedUse'] = {
   recurring_occurrence_type: '', recurring_scheduled_date: '',
 };
 
-it('uses the shared references to reapply a category and explicitly clear mixed payees and Tags', async () => {
-  const other = { ...source, id: 'other', linked_transaction_id: 'other-projection', baseline: 'other-baseline',
-    description: 'Equipment', payee_id: '', tag_ids: [] };
+const other = { ...source, id: 'other', linked_transaction_id: 'other-projection', baseline: 'other-baseline',
+  description: 'Equipment', payee_id: '', tag_ids: [] };
+
+function mixedUse() {
   vi.spyOn(api, 'accounts').mockResolvedValue({ items: [] });
   vi.spyOn(api, 'categories').mockResolvedValue({ items: [{ id: 'office', name: 'Office', kind: 'Expense', baseline: 'cat' }] });
   vi.spyOn(api, 'payees').mockResolvedValue({ items: [{ ...tag, id: 'vendor', name: 'Vendor' }] });
   vi.spyOn(api, 'tags').mockResolvedValue({ items: [tag] });
   vi.spyOn(api, 'mixedUse').mockResolvedValue({ items: [source, other] });
-  const update = vi.spyOn(api, 'bulkUpdateMixedUse').mockResolvedValue({ status: 'fully_applied', count: '2' });
   mount(<MixedUsePage />);
+}
+
+it('uses the shared references to reapply a category and explicitly clear mixed payees and Tags', async () => {
+  mixedUse();
+  const update = vi.spyOn(api, 'bulkUpdateMixedUse').mockResolvedValue({ status: 'fully_applied', count: '2' });
   const user = await enter();
   for (const checkbox of screen.getAllByRole('checkbox', { name: /^Select / })) await user.click(checkbox);
   expect(screen.getByLabelText('Category')).toHaveDisplayValue('Office');
@@ -122,5 +127,44 @@ it('uses the shared references to reapply a category and explicitly clear mixed 
   await waitFor(() => expect(update).toHaveBeenCalledExactlyOnceWith(session, {
     record_ids: [source.id, other.id], expected: [source, other].map(({ id, baseline }) => ({ id, baseline })),
     changes: { category_id: 'office', payee_id: '', tag_ids: [] },
+  }));
+});
+
+it('exports only selected mixed-use sources with their projection IDs and confirms deletion separately', async () => {
+  mixedUse();
+  const update = vi.spyOn(api, 'bulkUpdateMixedUse');
+  const remove = vi.spyOn(api, 'bulkDeleteMixedUse').mockResolvedValue({ status: 'fully_applied', count: '1' });
+  const createUrl = vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:synthetic');
+  vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {});
+  vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+  const user = await enter();
+  await user.click(screen.getByRole('checkbox', { name: /^Select .* Work trip/ }));
+  await user.click(screen.getByRole('button', { name: 'Export selected' }));
+
+  expect(createUrl).toHaveBeenCalledOnce();
+  const csv = await new Promise<string>((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(reader.result as string);
+    reader.onerror = () => reject(reader.error);
+    reader.readAsText(createUrl.mock.calls[0][0] as Blob);
+  });
+  const rows = csv.split('\r\n');
+  expect(rows).toHaveLength(2);
+  expect(rows[0]).toContain('"Source ID","Linked transaction ID"');
+  expect(rows[1]).toContain('"source","projection"');
+  expect(rows[1]).toContain('"Office","Vendor","24.60","50","12.30"');
+  expect(csv).not.toContain('other-projection');
+  expect(update).not.toHaveBeenCalled();
+  expect(remove).not.toHaveBeenCalled();
+
+  await user.click(screen.getByRole('button', { name: 'Permanently delete selected' }));
+  const dialog = screen.getByRole('alertdialog');
+  expect(dialog).toHaveTextContent('allocated business amount 12.30');
+  const confirm = within(dialog).getByRole('button', { name: 'Confirm permanent deletion' });
+  expect(confirm).toBeDisabled();
+  await user.click(within(dialog).getByRole('checkbox'));
+  await user.click(confirm);
+  await waitFor(() => expect(remove).toHaveBeenCalledExactlyOnceWith(session, {
+    record_ids: [source.id], expected: [{ id: source.id, baseline: source.baseline }],
   }));
 });
