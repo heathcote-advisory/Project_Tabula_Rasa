@@ -508,7 +508,7 @@ Run from an approved isolated staging executor to establish new hosted evidence.
 Use fresh synthetic folders for each run and retain any required evidence under
 approved operator custody. Cleanup of retained artifacts requires separate
 approval for the specific targets. [Receipt recovery
-evidence](https://github.com/Roklion/Project_Tabula_Rasa/issues/338) records approved
+evidence](https://github.com/heathcote-advisory/Project_Tabula_Rasa/issues/338) records approved
 hosted drill results; [operational readiness
 verification](../operations/AUDIT_RECOVERY.md) tracks stage-specific remaining evidence.
 A previous drill never authorizes a new run. Synthetic tests do not establish an actual
@@ -517,7 +517,7 @@ acceptance.
 
 Current delivery results and unresolved work belong to the owning issues:
 
-- [receipt recovery evidence](https://github.com/Roklion/Project_Tabula_Rasa/issues/338): selected-Drive
+- [receipt recovery evidence](https://github.com/heathcote-advisory/Project_Tabula_Rasa/issues/338): selected-Drive
   backup/offline verification and isolated hosted DB-plus-byte drill evidence.
 - [operational readiness verification](../operations/AUDIT_RECOVERY.md): actual
   provider capacity/access/retention, scheduled/off-device/alternate-operator
