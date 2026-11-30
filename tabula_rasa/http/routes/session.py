@@ -47,9 +47,11 @@ def list_entities(request: Request):
     runtime = request.app.state.runtime
     if getattr(runtime, "identity", None) is not None:
         session = runtime.identity.authenticated(request)
+        choices = sorted(runtime.identity.sessions.identity.allowed_entities(session.user_id),
+                         key=lambda item: item.closure_expires_at is not None)
         return EntityList(items=[EntityInfo(id=item.entity_id, name=item.name, currency_code=item.currency_code,
                                     organization_id=item.organization_id, organization_name=item.organization_name, role=item.role)
-                                for item in runtime.identity.sessions.identity.allowed_entities(session.user_id)])
+                                for item in choices])
     context = resolve_context(request)
     with runtime.operation():
         return EntityList(items=[EntityInfo(id=item.entity_id, name=info.name, currency_code=info.currency_code)

@@ -284,6 +284,38 @@ def test_named_period_command_drains_before_business_closure(database, lifecycle
         event.remove(database.engine, 'after_cursor_execute', pause_after_authority)
 
 
+def test_business_choices_move_confirmed_closures_below_active_businesses(database):
+    from tests.postgres.test_authorization_http import named_client
+
+    with named_client(database) as (client, auth, repo, identities, _, _, headers):
+        alice, _, _, org_b = identities
+        repo.set_membership(org_b, alice.id, 'owner')
+
+        def business_ids():
+            response = client.get('/api/v1/businesses')
+            assert response.status_code == 200
+            return [item['id'] for item in response.json()['items']]
+
+        original_order = business_ids()
+        assert set(original_order) == {'alpha', 'beta'}
+        closing_id, active_id = original_order
+        raw = client.cookies.get(auth.session_cookie)
+        session = auth.sessions.validate(raw)
+        service = PostgresCustomerLifecycle(database)
+        row = service.request(session, uuid4().hex, 'business_closure', closing_id)
+        assert business_ids() == original_order
+
+        service.change(session, row['id'], 'confirm', 1, export_saved=True)
+        assert business_ids() == [active_id, closing_id]
+        selected = client.post('/api/v1/session/entity', headers=headers, json={'entity_id': closing_id})
+        assert selected.status_code == 200
+        assert auth.sessions.validate(raw).selected.entity_id == closing_id
+        assert business_ids() == [active_id, closing_id]
+
+        service.change(session, row['id'], 'cancel', 2)
+        assert business_ids() == original_order
+
+
 def test_real_http_export_survives_closure_but_not_access_expiry(database):
     from tests.postgres.test_authorization_http import named_client
     with named_client(database) as (client, auth, _, _, _, _, headers):
@@ -296,6 +328,7 @@ def test_real_http_export_survives_closure_but_not_access_expiry(database):
         with database.transaction() as c:
             c.execute(text("UPDATE customer_lifecycle_requests SET recover_until=clock_timestamp()-interval '1 second' WHERE id=:id"), {'id': row['id']})
         assert client.post('/api/v1/entities/alpha/exports/handoff', headers=headers, json={'scope': 'metadata_only'}).status_code == 403
+        assert client.get('/api/v1/businesses').json()['items'] == []
         assert client.get('/api/v1/customer-lifecycle').json()['requests'][0]['effective_state'] == 'closed_retained'
 
 

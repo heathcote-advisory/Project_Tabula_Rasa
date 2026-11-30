@@ -293,8 +293,9 @@ Read-only, Editor, Accountant and Admin do not see connection management.
   context so an old completed setup cannot redirect a new creation. The bootstrap service supplies
   its transactional backend without adding a separate profile configuration UI.
 - My Businesses and the sidebar show one flat set of authorized businesses,
-  each with its independent role. Open business and sidebar selection share the
-  same target-reference/discard confirmation. Long option labels stay contained;
+  each with its independent role. Active businesses appear first, followed by
+  businesses in the read-only closure recovery period. Open business and sidebar
+  selection share the same target-reference/discard confirmation. Long option labels stay contained;
   the complete selected name and stable reference remain visible in the shell.
   Business & members uses `/business/members` (the old `/workspace` URL redirects),
   names the business/reference on the member and invitation surface, and separates
