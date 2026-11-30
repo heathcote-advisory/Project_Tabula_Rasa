@@ -11,6 +11,7 @@ from .entity_export import PostgresEntityExportRepository
 from .migration import PostgresMigrationRunner, validate_plan
 from .migration_reconciliation import PostgresMigrationReconciler
 
+# Keep the original freeze references as provenance in version 1 evidence.
 SOURCE_CONTRACT = {"issue": 261, "pull_request": 263, "format": 13,
                    "commit": "5d51134c20e56d9adaaa0e18f890dc39f9f978fc"}
 

@@ -181,7 +181,7 @@ the counts, mode-change event and self-service events. To pause, set
 and review the resulting freezes before reopening.
 
 Production self-service requires the exact written enrollment decision for the
-release, geography, cohort and limits under the [external beta release gate](https://github.com/heathcote-advisory/Project_Tabula_Rasa/issues/348).
+release, geography, cohort and limits under the [external beta release decision](../browser/RELEASE_VALIDATION.md#external-beta-release-decision).
 Public or paid availability also requires the applicable commercial approvals.
 Deployment alone leaves the default mode in effect. Credentials are still delivered only through the existing
 private invitation workflow.
@@ -213,15 +213,10 @@ owning release discussion; this rehearsal does not supply admission authority.
    validation evidence. Do not put identity/financial/receipt data in public CI,
    GitHub or operator logs. Browser checks cover desktop/mobile and accessibility;
    these are not hosted-provider/recovery/legal acceptance.
-5. Request the separate [external-beta go/no-go](https://github.com/Roklion/Project_Tabula_Rasa/issues/348)
-   under the [launch epic](https://github.com/Roklion/Project_Tabula_Rasa/issues/224)
-   and [platform initiative](https://github.com/Roklion/Project_Tabula_Rasa/issues/124).
-   The exact release must independently accept identity/isolation, customer-owned
-   Drive/receipt/restart evidence, independent DB/receipt-byte recovery, customer
-   rights/closure/retention, reviewed Terms/Privacy and acceptance version, support
-   contact/escalation and any applicable commercial-authority prerequisites.
-   Ordinary real bookkeeping may be admitted only after that written decision;
-   neither merged code nor this rehearsal authorizes real invitations.
+5. Obtain written approval for the exact release and cohort using the
+   [external beta evidence matrix](../browser/RELEASE_VALIDATION.md#external-beta-release-decision)
+   before inviting real customers. The matrix defines the required identity,
+   receipt, recovery, customer-rights, policy and support evidence.
 6. Before any later 10-business/20-person expansion, review measured capacity,
    provider headroom/cost, support load, incidents and the exact proposed cohort.
    Obtain a new explicit owner/operational authorization; then record the operator

@@ -3,10 +3,9 @@
 This guide owns disclosure inventory, version acknowledgement and publication
 review. [Customer lifecycle](../operations/CUSTOMER_LIFECYCLE.md) owns preservation
 and rights handling; [beta admission](../operations/BETA_ADMISSION.md) owns cohort
-authority. The [launch EPIC](https://github.com/heathcote-advisory/Project_Tabula_Rasa/issues/224)
-under the [platform initiative](https://github.com/heathcote-advisory/Project_Tabula_Rasa/issues/124)
-distinguishes internal use, unrelated-customer beta and paid launch. A code merge
-or policy acknowledgement supplies none of those release approvals.
+authority. Apply the [external beta release decision](../browser/RELEASE_VALIDATION.md#external-beta-release-decision)
+before inviting external customers and the [paid-launch requirements](#paid-launch-delta)
+before charging.
 
 ## Effective policy versus editorial candidates
 

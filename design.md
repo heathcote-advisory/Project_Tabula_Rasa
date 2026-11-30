@@ -454,8 +454,7 @@ Membership/ownership commands report confirmed success, retain safe rejection
 feedback, and stop resubmission after an uncertain outcome with reload guidance.
 There are no automatic mutation retries. Existing authorization, reauthentication,
 loaded-version and last-owner checks retain their owners. Final business-specific
-membership/onboarding acceptance still requires selected-release verification; see the
-[follow-up record](https://github.com/Roklion/Project_Tabula_Rasa/issues/401).
+membership and onboarding acceptance follows [hosted rollout](docs/identity/HOSTED_ROLLOUT.md).
 
 The shell marks the current main destination with weight and a leading rule as
 well as color. Transactions remains the current main workflow for Journals,

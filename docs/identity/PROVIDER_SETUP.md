@@ -4,8 +4,7 @@
 hosted OIDC, server-owned PostgreSQL sessions and application-owned memberships.
 This guide covers provider configuration, threat cases and operator checkpoints.
 Read its role and immutable-context contract before changing identity workflows.
-Actual release-specific results belong in the [hosted rollout record](https://github.com/Roklion/Project_Tabula_Rasa/issues/321);
-provider setup alone establishes neither hosted acceptance nor external admission.
+Follow [hosted identity rollout](HOSTED_ROLLOUT.md) to verify a selected deployment.
 
 ## Stages and migration boundary
 
@@ -306,10 +305,7 @@ separate operator-authorized evidence, not mocked proof.
 | Hosted operation | [Rollout](HOSTED_ROLLOUT.md): provider configuration, approved callback/secrets, MFA/recovery/mail, real rehearsal and compatible rollback. |
 
 All components use the same cookie, role and request-context model. Release evidence
-must distinguish synthetic tests from provider-backed observations. The [original
-implementation
-handoff](https://github.com/Roklion/Project_Tabula_Rasa/issues/310#issuecomment-6304260292)
-is retained as history; it does not define current features.
+must distinguish synthetic tests from provider-backed observations.
 
 ## Operating boundaries and evidence
 
@@ -318,14 +314,10 @@ credential administration and privileged support retain independent operator bou
 a tenant role grants neither. Existing-entity ownership claims and live authority
 activation remain separate approved operations.
 
-The [hosted rollout procedure](HOSTED_ROLLOUT.md) defines provider setup and
-verification. Keep release-specific fixture bindings, partial results, failed checks and
-approvals in the [rollout evidence
-record](https://github.com/Roklion/Project_Tabula_Rasa/issues/321). The [security
-evidence record](https://github.com/Roklion/Project_Tabula_Rasa/issues/320) and [login
-recovery record](https://github.com/Roklion/Project_Tabula_Rasa/issues/395) retain
-observed acceptance and diagnosis. None substitutes for the requirements defined in
-these guides.
+Use [hosted rollout](HOSTED_ROLLOUT.md), [security testing](SECURITY_TESTING.md)
+and the [login recovery procedure](AUTHENTICATION.md#retained-provider-sessions-and-safe-failure-recovery)
+for provider verification. Record release-specific results and approvals in the owning
+release discussion and keep fixture bindings private.
 
 The current organization-scoped implementation does not establish independent
 business-role acceptance. Verify the selected business-access UI, tenant isolation,

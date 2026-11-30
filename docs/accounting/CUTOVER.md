@@ -326,14 +326,9 @@ refuses a `trusted_development` context. Setting `rehearsal` or a database URL
 does not authenticate anyone. No new login, owner authorization bypass,
 domain engine, source loader, scheduler or recovery state machine is introduced.
 
-The resolver and deployment integration must be real and approved before using private
-data. identity and tenancy owns normal web identity/session delivery; deployment owns
-hosted deployment. Core/secondary workflows and existing-functionality ports are
-implemented; [Live owner execution record](https://github.com/Roklion/Project_Tabula_Rasa/issues/303) records their selected-release
-verification and owner decisions. Code completion alone does not establish that the
-approved deployment has working authentication, document bindings and every required
-workflow. Stop before live migration until that evidence is accepted. This is a
-setup/coverage checkpoint, not a second owner app.
+Before using private data, verify named authentication through [hosted rollout](../identity/HOSTED_ROLLOUT.md)
+and confirm the selected deployment's document bindings and required workflows
+under the [owner-operated cutover procedure](#owner-operated-production-procedure).
 
 ### Container configuration for migrated owner profiles
 
@@ -401,18 +396,14 @@ Run these affected checks against an explicit disposable test endpoint:
 python -m pytest tests/http tests/test_backend_composition.py tests/postgres/test_owner_operated_cutover.py tests/postgres/test_cutover.py tests/postgres/test_migration_acceptance.py
 ```
 
-Implementation and reviewed synthetic verification are recorded in [Owner-runtime implementation evidence](https://github.com/Roklion/Project_Tabula_Rasa/issues/299) and [PR
-#302](https://github.com/Roklion/Project_Tabula_Rasa/pull/302). Those results establish
-the supported runtime path, not a private/live operation.
-
 ## Execution verification and evidence
 
 For live owner execution, verify the selected-release
 access/bindings/workflow checks, operator authorization and accepted recovery limits,
 source freeze/writer drain, actual load/acceptance/export, authority activation,
-post-write restart/report/export/isolation and final owner acceptance. Keep pending
-manual-versus-automatic generation and depreciation scope decisions there. This guide
-defines the procedure, not their live status.
+post-write restart/report/export/isolation and final owner acceptance. Record the
+approved recurring generation mode and the included depreciation workflows with the
+cutover evidence.
 
 [NAS backup and restore](../operations/NAS_BACKUP.md) owns independent NAS
 enablement/restore; [receipt byte recovery](../storage/RECEIPT_RECOVERY.md) records

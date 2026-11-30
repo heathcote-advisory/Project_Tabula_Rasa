@@ -155,9 +155,10 @@ App access logs are disabled; operators must separately inspect proxy/provider d
 For Picker acceptance, create a named root inside a synthetic selected folder and verify
 that the backend can create the root with the server-side grant and reconnect to it after
 restart. Verify My Drive root, picker cancel, inaccessible/trashed/unwritable parents, and
-same-account resumption after an interrupted create. Record the evidence before the
-[commercial release decision](https://github.com/heathcote-advisory/Project_Tabula_Rasa/issues/353).
-This folder chooser is optional for free beta.
+same-account resumption after an interrupted create. The folder chooser is optional
+for free beta. Include results for the selected Drive configuration in the
+[release decision](../browser/RELEASE_VALIDATION.md#external-beta-release-decision)
+and verify the configuration again if it changes before [paid launch](../legal/READINESS.md#paid-launch-delta).
 Use Google's [web-server OAuth contract](https://developers.google.com/identity/protocols/oauth2/web-server)
 to verify redirect/offline behavior. Mocks do not satisfy hosted acceptance.
 
@@ -168,9 +169,8 @@ against the 48-hour full-service recovery target. Use the independent
 [receipt archive and restore procedure](../storage/RECEIPT_RECOVERY.md) to protect
 bytes from customer Drive. Recovery commands require an approved private connection
 envelope held in operator custody.
-[Customer exports](https://github.com/Roklion/Project_Tabula_Rasa/issues/345),
-[retention](https://github.com/Roklion/Project_Tabula_Rasa/issues/346) and
-[legal/privacy](https://github.com/heathcote-advisory/Project_Tabula_Rasa/issues/522) must cover account
-email, encrypted grants, provider processing and retained receipt/backup copies.
-[Beta acceptance](https://github.com/Roklion/Project_Tabula_Rasa/issues/348) needs current
-hosted evidence and explicit admission approval; implementation/merge is not GO.
+Verify [document-inclusive export](../accounting/EXPORT.md#customer-delivery-and-cutover)
+and cover connected-account email, encrypted grants, provider processing and retained
+receipt/backup copies in the [retention inventory](../operations/CUSTOMER_LIFECYCLE.md#store-and-retention-inventory)
+and [policy review](../legal/READINESS.md#processing-inventory). External admission requires
+current hosted evidence and explicit [release approval](../browser/RELEASE_VALIDATION.md#external-beta-release-decision).

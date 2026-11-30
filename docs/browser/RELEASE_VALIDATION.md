@@ -87,19 +87,10 @@ not in a repository status report.
 
 ### Reconcile prior evidence first
 
-Read the owning issues' current bodies, completion comments and linked reviewed
-changes before requesting work. Record what was implemented, what was actually
-observed, the accepted stage/revision/environment, and any transferred remainder.
-An open issue can contain completed implementation and accepted internal operation;
-a closed issue can retain a narrower acceptance boundary. Preserve both facts.
-
-Reuse completed owner cutover and scheduled recurrence within their approved
-scope. Do not repeat migration, reopen frozen Sheets writers or demand a fresh
-cutover solely because external admission is being reviewed. Likewise reuse
-completed lifecycle, policy acknowledgement, export, UI, support and provider
-work. Review changes since the evidence revision and identify the specific gap
-that requires a new check. Historical recovery drills establish their measured
-outcomes; they do not establish a different environment's current protection.
+Compare prior observations with the candidate's release, environment, cohort and
+configuration. Reuse evidence where it covers the same scope. Rerun checks where
+a change or an unresolved result leaves a gap. Preserve accepted owner cutover and
+recurring operation within their approved scope.
 
 For every row below record the accountable person, evidence reference, observed
 revision/environment/date, result and remaining action. Use **PASS**, **FAIL**,
@@ -136,15 +127,6 @@ Unknown target or cohort, unresolved essential protection, unreviewed policy,
 missing required current-revision checks or missing explicit admission approval
 means **NO GO**. Hold admission freezes; do not reinterpret readiness smoke or
 trusted internal operation as permission to invite external customers.
-
-Before closing the gate, review the retained identity and Drive download fault
-launchers after the applicable drills are accepted. Inspect callers/shared helpers
-and preserve ordinary provider-failure and two-business isolation coverage. Remove
-launchers, exclusive test helpers and launcher-only instructions when no consumer
-remains; otherwise record the concrete recurring consumer, responsible owner and
-reconsideration trigger. A selected deferred removal needs a linked cleanup issue.
-Historical drill evidence and recovery artifacts remain preserved. Source cleanup
-does not authorize fault injection or deployment.
 
 After written GO, use existing operator controls only within the authorized target
 and cohort, record the actual admission outcome and monitor the agreed stop

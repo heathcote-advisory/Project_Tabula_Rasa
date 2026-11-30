@@ -3,15 +3,13 @@
 ## Decision and ownership
 
 The **final supported Google Sheets workbook and backup archive is frozen at
-format 13**. This guide is the canonical source boundary for continued Sheets
-operation, Sheets recovery, and migration to PostgreSQL. A later change to
+format 13**. This guide defines the supported workbook and archive format for
+source validation, recovery and migration to PostgreSQL. A later change to
 these fields, archive version, or relationships must explicitly revise this
 decision and the dependent migration contracts; do not silently extend format 13.
 
 All earlier ledger/workbook and backup formats are unsupported. Historical ledger
-converters, schema catalogs, aliases, and conversion-only tests have been retired. This
-supersedes the ongoing historical-conversion commitments in closed historical workbook
-conversion and historical backup conversion without changing their completion history.
+converters, schema catalogs, aliases, and conversion-only tests have been retired.
 
 Retirement does not delete or rewrite existing accounting records, ledgers, receipt
 files, backups, audit history, or the preserved pre-cutover Sheets source. Keep

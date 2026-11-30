@@ -703,7 +703,7 @@ CI runs the complete Python suite with this endpoint on every PR revision.
 Use it for affected native tests locally; a full local run is exceptional
 diagnostic work as described in [Development](../DEVELOPMENT.md#required-validation).
 
-## Delivery boundary for the initiative
+## Repository and operating boundaries
 
 The PostgreSQL runtime, reference/accounting, reporting, recurring/mixed-use,
 asset, mileage, document and import repositories implement the application ports.
@@ -713,12 +713,10 @@ HTTP/browser composition consumes those services; see
 Shared baseline/version/lock and history constraints remain necessary in every
 adapter; successful row/FK checks alone never establish domain correctness.
 
-Completed implementation and synthetic verification are recorded in [PostgreSQL implementation evidence](https://github.com/Roklion/Project_Tabula_Rasa/issues/220). [live owner cutover](../accounting/CUTOVER.md) owns actual
-owner-source migration, accepted bindings and single-backend authority; [operational
-readiness verification](../operations/AUDIT_RECOVERY.md) owns stage-specific operational
-evidence and [commercial recovery agreement](../operations/DATABASE_RECOVERY.md) retains
-commercial recovery/activation. Repository delivery does not activate private data or
-authorize dual writes, source deletion or a customer release.
+[Controlled cutover](../accounting/CUTOVER.md) owns owner-source migration, accepted
+bindings and single-backend authority. [Audit-aware recovery](../operations/AUDIT_RECOVERY.md)
+defines recovery verification. [Managed database recovery](../operations/DATABASE_RECOVERY.md)
+defines commercial recovery requirements.
 
 ## Initial baseline and Sheets migration
 

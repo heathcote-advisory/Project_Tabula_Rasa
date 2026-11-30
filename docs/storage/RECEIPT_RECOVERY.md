@@ -515,19 +515,10 @@ A previous drill never authorizes a new run. Synthetic tests do not establish an
 NAS schedule, managed PITR, continuous RPO, full-service RTO or commercial operator
 acceptance.
 
-Current delivery results and unresolved work belong to the owning issues:
-
-- [receipt recovery evidence](https://github.com/heathcote-advisory/Project_Tabula_Rasa/issues/338): selected-Drive
-  backup/offline verification and isolated hosted DB-plus-byte drill evidence.
-- [operational readiness verification](../operations/AUDIT_RECOVERY.md): actual
-  provider capacity/access/retention, scheduled/off-device/alternate-operator
-  protection and stage-specific recovery limitations; NAS controls remain NAS backup and restore.
-- [live owner cutover](../accounting/CUTOVER.md): exact live
-  owner bindings, accepted protection limitations and selected execution.
-- [document-provider adoption review](OBJECT_STORAGE.md): provider
-  decision/customer connectivity; external-beta acceptance and commercial admission consume stage-appropriate results.
-- [commercial recovery agreement](../operations/DATABASE_RECOVERY.md): agreed
-  recovery guarantees, human handoff and commercial activation.
+Use [audit-aware recovery](../operations/AUDIT_RECOVERY.md) for provider capacity,
+access, retention and protection checks. [Controlled cutover](../accounting/CUTOVER.md)
+owns live bindings and activation. [Managed database recovery](../operations/DATABASE_RECOVERY.md)
+covers coordinated restore and commercial recovery requirements.
 
 Drive engineering acceptance needs no unused S3 provisioning. A completed
 representative drill is not an operational backup schedule or comprehensive
