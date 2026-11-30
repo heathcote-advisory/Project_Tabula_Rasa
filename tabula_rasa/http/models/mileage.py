@@ -4,7 +4,7 @@ from pydantic import Field, field_validator
 
 from .accounts import DecimalString
 from .common import DTO
-from .mutations import ProtectedMutation
+from .mutations import ProtectedMutation, RecordBulkSelection
 
 
 class MileageChanges(DTO):
@@ -46,6 +46,18 @@ class MileageList(DTO):
 
 class MileageUpdate(ProtectedMutation):
     changes: MileageChanges
+
+
+class MileageBulkChanges(DTO):
+    business_purpose: str = ''
+    vehicle_id: str | None = None
+    start_location: str = ''
+    destination: str = ''
+    tag_ids: list[str] = Field(default_factory=list)
+
+
+class MileageBulkUpdate(RecordBulkSelection):
+    changes: MileageBulkChanges
 
 
 class MileageMaps(DTO):

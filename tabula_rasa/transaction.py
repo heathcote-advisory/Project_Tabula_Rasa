@@ -304,6 +304,13 @@ def prepare_bulk_transaction_changes(
     transactions = list(transactions)
     for transaction in transactions:
         reject_derived_transaction(transaction)
+    return prepare_bulk_reference_changes(
+        changes, transactions, categories=categories, payees=payees, tags=tags,
+    )
+
+
+def prepare_bulk_reference_changes(changes, transactions, *, categories, payees, tags):
+    """Validate bulk references for ordinary entries or source-owned expenses."""
     normalized_changes = dict(changes)
     supported_fields = {"category_id", "payee_id", "tag_ids"}
     unknown_fields = sorted(set(normalized_changes) - supported_fields)

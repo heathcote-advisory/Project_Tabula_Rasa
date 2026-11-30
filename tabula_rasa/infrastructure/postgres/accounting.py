@@ -17,7 +17,7 @@ from tabula_rasa.transaction import (
 from .reference_data import reference_record
 from .repository import EntityRepository, insert, new_object, record, replace, serialized
 from .concurrency import AGGREGATE_TABLES, lock_aggregates
-from .operations import repository_operation
+from .operations import repository_operation, selected_baselines
 from .source_accounting import occurrence_fields, write_occurrence, check_occurrence_schedule, confirm_occurrence
 from .documents import receipt_reference, write_document_links
 
@@ -281,15 +281,10 @@ class PostgresTransactionRepository(_AccountingRepository):
             self.delete_entry(connection, transaction_id)
 
     def selection(self, connection, identities, expected):
-        identities = [clean_text(identity, 'Transaction ID', required=True) for identity in identities]
-        if not identities or len(set(identities)) != len(identities):
-            raise StorageValidationError('Select unique transaction identities.')
-        by_id = {item['id']: item for item in expected}
-        if len(by_id) != len(expected) or set(by_id) != set(identities):
-            raise StorageConflictError('The loaded transaction selection does not match.')
+        by_id = selected_baselines(identities, expected)
         selected = []
-        lock_aggregates(connection, [self.key('entries', identity) for identity in identities])
-        for identity in sorted(identities):
+        lock_aggregates(connection, [self.key('entries', identity) for identity in by_id])
+        for identity in by_id:
             row = self.entry(connection, identity)
             current = self.project(connection, row)
             reject_derived_transaction(current)

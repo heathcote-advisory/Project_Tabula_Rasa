@@ -4,6 +4,7 @@ import { ActionButton } from './VisualPrimitives';
 export function useTableSort<R>(fallback: (a: R, b: R) => number) {
   const [sort, setSort] = useState<{ field: string; descending: boolean }>();
   return {
+    sort,
     compare: (comparators: Record<string, (a: R, b: R) => number>) => (a: R, b: R) =>
       (sort ? comparators[sort.field](a, b) * (sort.descending ? -1 : 1) : fallback(a, b)),
     header: (field: string, label: ReactNode = field, className?: string) => <th scope="col" className={className}

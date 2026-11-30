@@ -10,7 +10,9 @@ from tabula_rasa.application.mileage import MileageTag, MileageTrip, prepare_mil
 from tabula_rasa.errors import StorageConflictError, StorageValidationError
 from tabula_rasa.quickbooks_mileage_import import mileage_fingerprint
 from .provenance import MAX_IMPORT_ROWS, complete_import, completed_import, import_identity
-from .concurrency import baseline_for
+from .concurrency import baseline_for, lock_aggregates
+from .operations import selected_baselines
+from .source_accounting import write_tags
 from .reference_data import PostgresTagRepository, ensure_vehicle_for_label
 from .repository import EntityRepository, insert, new_object, record, replace, serialized
 
@@ -74,6 +76,9 @@ class PostgresMileageRepository(EntityRepository):
         vehicle_id = prepared.vehicle_id
         if not vehicle_id and prepared.vehicle:
             vehicle_id = ensure_vehicle_for_label(connection, self.entity_id, prepared.vehicle)['id']
+        return self.validate_vehicle(connection, prepared, vehicle_id, current=current)
+
+    def validate_vehicle(self, connection, prepared, vehicle_id, *, current):
         if vehicle_id:
             vehicle = connection.execute(text('SELECT name,active FROM vehicles WHERE entity_id=:scope AND id=:id FOR SHARE'),
                 {'scope': self.entity_id, 'id': vehicle_id}).mappings().first()
@@ -137,6 +142,56 @@ class PostgresMileageRepository(EntityRepository):
             row = self.get_row(connection, 'mileage_records', trip_id, lock=True)
             self.check_expected(row, 'mileage_records', expected, self.project(connection, row).as_record())
             self.delete_row(connection, 'mileage_records', trip_id)
+
+    def bulk_selection(self, connection, by_id):
+        self.lock_entity(connection, key_share=True)
+        rows = lock_aggregates(connection, [self.key('mileage_records', identity) for identity in by_id])
+        trips = []
+        for identity, expected in by_id.items():
+            row = rows[self.key('mileage_records', identity)]
+            trip = self.project(connection, row)
+            self.check_expected(row, 'mileage_records', expected, trip.as_record())
+            trips.append(trip)
+        return trips
+
+    def bulk_update(self, trip_ids, *, expected, changes):
+        allowed = {'start_location', 'destination', 'business_purpose', 'vehicle_id', 'tag_ids'}
+        if changes.keys() - allowed:
+            raise StorageValidationError('Unsupported bulk mileage fields.')
+        by_id = selected_baselines(trip_ids, expected)
+        with self.operation() as connection:
+            trips = self.bulk_selection(connection, by_id)
+            updates = []
+            if changes:
+                tags = self.tags(connection, lock=True)
+                for current in trips:
+                    prepared = prepare_mileage_trip(
+                        {**current.as_record(), **changes}, tags, trip_id=current.id,
+                        created_at=current.created_at, original_tag_ids=current.tag_ids,
+                    )
+                    if 'vehicle_id' in changes:
+                        prepared = self.validate_vehicle(connection, prepared, prepared.vehicle_id, current=current)
+                    fields = {field: getattr(prepared, field) for field in changes.keys() - {'tag_ids'}
+                              if getattr(current, field) != getattr(prepared, field)}
+                    if 'vehicle_id' in changes and prepared.vehicle_id is None and current.original_vehicle:
+                        fields['vehicle'] = ''
+                    changed_tags = 'tag_ids' in changes and current.tag_ids != prepared.tag_ids
+                    if fields or changed_tags:
+                        updates.append((current.id, fields, prepared.tag_ids if changed_tags else None))
+            for identity, fields, tag_ids in updates:
+                if fields:
+                    replace(connection, 'mileage_records', self.entity_id, identity, fields)
+                if tag_ids is not None:
+                    write_tags(connection, self.entity_id, 'mileage_tags', 'mileage_id', identity, tag_ids)
+        return {'status': 'fully_applied', 'count': str(len(updates))}
+
+    def bulk_delete(self, trip_ids, *, expected):
+        by_id = selected_baselines(trip_ids, expected)
+        with self.operation() as connection:
+            trips = self.bulk_selection(connection, by_id)
+            for trip in trips:
+                self.delete_row(connection, 'mileage_records', trip.id)
+        return {'status': 'fully_applied', 'count': str(len(trips))}
 
     def import_trips(self, prepare):
         with self.operation() as connection:

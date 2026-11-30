@@ -6,10 +6,10 @@ from tabula_rasa.errors import StorageConflictError, StorageValidationError
 from tabula_rasa.ledger_validation import decode_receipt_references, iso_date
 from tabula_rasa.mixed_use_records import validate_mixed_use_changes, validate_mixed_use_records
 from tabula_rasa.reference_data import clean_text
-from tabula_rasa.transaction import RECURRING_FIELDS, prepare_transaction
+from tabula_rasa.transaction import RECURRING_FIELDS, prepare_bulk_reference_changes, prepare_transaction
 from .accounting import PostgresTransactionRepository
 from .concurrency import lock_aggregates
-from .operations import repository_operation
+from .operations import repository_operation, selected_baselines
 from .repository import EntityRepository, insert, new_object, record, replace
 from .source_accounting import occurrence_fields, tag_fields, write_occurrence, write_tags, check_occurrence_schedule, confirm_occurrence
 
@@ -72,21 +72,32 @@ class PostgresMixedUseRepository(EntityRepository):
             return self.complete_pair(connection, self.get_row(connection, 'mixed_use_sources', source_id))[0]
 
     def locked_pair(self, connection, source_id, *, references=False, root_keys=()):
-        # The expected projection identity is immutable through this adapter.
-        # Discover it without locking, then acquire the complete ordered set.
-        row = self.get_row(connection, 'mixed_use_sources', source_id)
-        if row['relationship_state'] != 'complete':
-            raise StorageValidationError('Mixed-use source needs inspection before editing or linking its projection.')
-        entry_id = row['expected_projection_entry_id']
-        keys = [*root_keys, self.key('mixed_use_sources', source_id), self.key('entries', entry_id)]
+        pairs, refs = self.locked_pairs(connection, [source_id], references=references, root_keys=root_keys)
+        row, source, projection = pairs[0]
+        return row, source, projection, refs
+
+    def locked_pairs(self, connection, source_ids, *, references=False, root_keys=()):
+        # Discover the stable projection IDs, then lock every affected root in
+        # the shared order before reading any source/projection details.
+        entry_ids = {}
+        keys = list(root_keys)
+        for source_id in source_ids:
+            row = self.get_row(connection, 'mixed_use_sources', source_id)
+            if row['relationship_state'] != 'complete':
+                raise StorageValidationError('Mixed-use source needs inspection before editing or linking its projection.')
+            entry_id = entry_ids[source_id] = row['expected_projection_entry_id']
+            keys.extend((self.key('mixed_use_sources', source_id), self.key('entries', entry_id)))
         refs = self.transactions.references(connection, lock=True, root_keys=keys) if references else None
         if not references:
             lock_aggregates(connection, keys)
-        row = self.get_row(connection, 'mixed_use_sources', source_id)
-        source, projection = self.complete_pair(connection, row)
-        if source['linked_transaction_id'] != entry_id:
-            raise StorageConflictError('The source relationship changed; reload before trying again.')
-        return row, source, projection, refs
+        pairs = []
+        for source_id, entry_id in entry_ids.items():
+            row = self.get_row(connection, 'mixed_use_sources', source_id)
+            if row['expected_projection_entry_id'] != entry_id:
+                raise StorageConflictError('The source relationship changed; reload before trying again.')
+            source, projection = self.complete_pair(connection, row)
+            pairs.append((row, source, projection))
+        return pairs, refs
 
     def validate_pair(self, connection, source, projection, references, *, current=None):
         refs = self.transactions.inline_references(connection, references, projection)
@@ -185,12 +196,50 @@ class PostgresMixedUseRepository(EntityRepository):
         with self.operation() as connection:
             row, source, projection, _ = self.locked_pair(connection, source_id)
             self.check_expected(row, 'mixed_use_sources', expected, source)
-            connection.execute(text('DELETE FROM recurring_occurrences WHERE entity_id=:scope AND mixed_use_source_id=:id'),
-                               {'scope': self.entity_id, 'id': source_id})
-            connection.execute(text('DELETE FROM document_links WHERE entity_id=:scope AND mixed_use_source_id=:id'),
-                               {'scope': self.entity_id, 'id': source_id})
-            self.transactions.delete_entry(connection, projection['id'])
-            self.delete_row(connection, 'mixed_use_sources', source_id)
+            self.delete_pair(connection, source_id, projection['id'])
+
+    def delete_pair(self, connection, source_id, entry_id):
+        connection.execute(text('DELETE FROM recurring_occurrences WHERE entity_id=:scope AND mixed_use_source_id=:id'),
+                           {'scope': self.entity_id, 'id': source_id})
+        connection.execute(text('DELETE FROM document_links WHERE entity_id=:scope AND mixed_use_source_id=:id'),
+                           {'scope': self.entity_id, 'id': source_id})
+        self.transactions.delete_entry(connection, entry_id)
+        self.delete_row(connection, 'mixed_use_sources', source_id)
+
+    def selection(self, connection, by_id, *, references=False):
+        self.lock_entity(connection, key_share=True)
+        pairs, refs = self.locked_pairs(connection, by_id, references=references)
+        for row, source, _ in pairs:
+            self.check_expected(row, 'mixed_use_sources', by_id[source['id']], source)
+        return [(source, projection) for _, source, projection in pairs], refs
+
+    def bulk_update(self, source_ids, *, expected, changes):
+        by_id = selected_baselines(source_ids, expected)
+        with self.operation() as connection:
+            pairs, refs = self.selection(connection, by_id, references=True)
+            changes = prepare_bulk_reference_changes(
+                changes, [source for source, _ in pairs], categories=refs.categories,
+                payees=refs.payees, tags=refs.tags,
+            )
+            updates = []
+            for source, projection in pairs:
+                if any(source[field] != value for field, value in changes.items()):
+                    updated = {**source, **changes}
+                    financial = {**projection, 'receipt_references': []}
+                    prepared = self.validate_pair(connection, {**updated, 'receipt_references': []},
+                                                  {**financial, **changes}, refs, current=financial)
+                    updates.append((updated, prepared))
+            for updated, prepared in updates:
+                self.write_pair(connection, updated, prepared, replace_receipts=False)
+        return {'status': 'fully_applied', 'count': str(len(updates))}
+
+    def bulk_delete(self, source_ids, *, expected):
+        by_id = selected_baselines(source_ids, expected)
+        with self.operation() as connection:
+            pairs, _ = self.selection(connection, by_id)
+            for source, projection in pairs:
+                self.delete_pair(connection, source['id'], projection['id'])
+        return {'status': 'fully_applied', 'count': str(len(pairs))}
 
     def change_receipts(self, source_id, *, expected, change):
         with self.operation() as connection:

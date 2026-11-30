@@ -56,6 +56,7 @@ ROUTE_POLICIES = MappingProxyType({
         'create_mileage', 'link_document', 'create_mixed_use', 'create_recurring',
         'reconcile_recurring', 'transition_recurring', 'create_asset',
         'link_mixed_use_document', 'calculate_mileage_route',
+        'bulk_update_mileage', 'bulk_delete_mileage', 'bulk_update_mixed_use', 'bulk_delete_mixed_use',
         'bulk_update_transactions', 'bulk_delete_transactions', 'convert_expense_to_recurring',
     )},
     **{name: RoutePolicy('PATCH', 'write') for name in (

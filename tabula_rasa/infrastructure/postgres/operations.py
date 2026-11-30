@@ -9,6 +9,7 @@ from sqlalchemy.exc import SQLAlchemyError
 
 from tabula_rasa.errors import StorageConflictError, StorageError, StorageValidationError
 from tabula_rasa.application.identity import IdentityError
+from tabula_rasa.reference_data import clean_text
 from .runtime import Database, DatabaseError, safe_database_error
 from .concurrency import AggregateKey, check_baseline, lock_aggregates
 
@@ -55,6 +56,17 @@ def repository_operation(
     except (StorageError, IdentityError):
         failure.__context__ = None
         raise
+
+
+def selected_baselines(identities, expected):
+    """Match one loaded baseline to each unique requested identity."""
+    identities = [clean_text(identity, 'Record ID', required=True) for identity in identities]
+    if not identities or len(set(identities)) != len(identities):
+        raise StorageValidationError('Select unique record identities.')
+    by_id = {item['id']: item for item in expected}
+    if len(by_id) != len(expected) or set(by_id) != set(identities):
+        raise StorageConflictError('The loaded selection does not match.')
+    return {identity: by_id[identity] for identity in sorted(identities)}
 
 
 @contextmanager

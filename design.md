@@ -702,6 +702,20 @@ the displayed ledger before enabling selection; a failed refresh prevents entry.
 After a submitted failure, the preserved bulk draft remains visible with actions
 disabled until the user leaves Bulk mode and loads a fresh selection.
 
+Mileage and Mixed-use Expense Log offer the same Bulk selection and review
+controls. Selection is scoped to the business, visible view and loaded record
+revision. Mileage supports Tags, business purpose, vehicle, and recorded start
+and destination. Purpose and locations are required. Vehicle uses a managed
+vehicle choice or explicit clearing. Location changes preserve recorded distance.
+Mixed-use edits apply Expense category, payee and Tags to complete source records
+and synchronize their existing ledger projections without changing allocation.
+Shared values appear in each control. Mixed values require an explicit
+choice or entry. Tags replace the complete set and can be explicitly cleared.
+Selected CSV exports contain only selected log rows. Permanent deletion reviews
+the count and total miles or allocated business amount, then requires
+acknowledgement. A mixed-use deletion removes both the source and projection
+while preserving linked receipt files.
+
 Complete mixed-use sources offer independent Copy mixed-use expense with new
 source/projection identities and no copied receipts/recurrence. An eligible ordinary
 Expense offers Make recurring, loading a fresh baseline and the existing schedule

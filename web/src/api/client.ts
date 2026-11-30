@@ -202,6 +202,10 @@ export function createApi(fetcher: typeof fetch = (...args) => fetch(...args)) {
       '/api/v1/entities/{entity_id}/maps/usage', { ...createParams(s), body: { refresh } }))),
     calculateMileageRoute: (s: Session, body: Schemas['MileageRouteRequest'], signal?: AbortSignal) => safe(async () => unwrap(await client.POST(
       '/api/v1/entities/{entity_id}/mileage/routes', { ...createParams(s), body, signal }))),
+    bulkUpdateMileage: (s: Session, body: Schemas['MileageBulkUpdate']) => safe(async () => unwrap(await client.POST(
+      '/api/v1/entities/{entity_id}/mileage/bulk/update', { ...createParams(s), body }))),
+    bulkDeleteMileage: (s: Session, body: Schemas['RecordBulkSelection']) => safe(async () => unwrap(await client.POST(
+      '/api/v1/entities/{entity_id}/mileage/bulk/delete', { ...createParams(s), body }))),
     mileageTrip: (s: Session, id: string, signal?: AbortSignal) => safe(async () => unwrap(await client.GET(
       '/api/v1/entities/{entity_id}/mileage/{record_id}', { ...mutationParams(s, id), signal }))),
     createMileage: (s: Session, body: Schemas['MileageCreate']) => safe(async () => unwrap(await client.POST(
@@ -231,6 +235,10 @@ export function createApi(fetcher: typeof fetch = (...args) => fetch(...args)) {
       '/api/v1/entities/{entity_id}/imports/quickbooks-mileage', { ...createParams(s),
         body: '', bodySerializer: () => file, headers: { ...headers(s.csrf_token), 'Content-Type': 'application/octet-stream' } }))),
     mixedUse: (s: Session, signal?: AbortSignal) => safe(async () => unwrap(await client.GET('/api/v1/entities/{entity_id}/mixed-use', listParams(s, signal)))),
+    bulkUpdateMixedUse: (s: Session, body: Schemas['MixedUseBulkUpdate']) => safe(async () => unwrap(await client.POST(
+      '/api/v1/entities/{entity_id}/mixed-use/bulk/update', { ...createParams(s), body }))),
+    bulkDeleteMixedUse: (s: Session, body: Schemas['RecordBulkSelection']) => safe(async () => unwrap(await client.POST(
+      '/api/v1/entities/{entity_id}/mixed-use/bulk/delete', { ...createParams(s), body }))),
     mixedUseSource: (s: Session, id: string, signal?: AbortSignal) => safe(async () => unwrap(await client.GET('/api/v1/entities/{entity_id}/mixed-use/{record_id}', { ...mutationParams(s, id), signal }))),
     mixedUseCopyDraft: (s: Session, id: string, signal?: AbortSignal) => safe(async () => unwrap(await client.POST('/api/v1/entities/{entity_id}/mixed-use/{record_id}/copy-draft', { ...mutationParams(s, id), signal }))),
     previewAllocation: (s: Session, body: Schemas['AllocationRequest'], signal?: AbortSignal) => safe(async () => unwrap(await client.POST('/api/v1/entities/{entity_id}/mixed-use/allocation', { ...createParams(s), body, signal }))),

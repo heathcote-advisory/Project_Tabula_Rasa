@@ -352,6 +352,44 @@ selection before another attempt. Confirmed
 success closes Bulk mode and retains its result/count on the ledger; uncertainty
 requires inspection before another command.
 
+## Mileage and mixed-use bulk actions
+
+Choose **Bulk actions** in the Mileage log or Mixed-use Expense Log and select
+the visible rows to work with. Entering Bulk mode refreshes the log. Leaving
+Bulk mode, changing the business or view, or refreshing the loaded rows clears
+an unsubmitted selection. Single-record edit and management are available
+outside Bulk mode.
+
+- **Mileage:** Set business purpose, starting location, destination, vehicle or
+  Tags. Enter recorded location text directly. Distance, date and notes stay
+  as recorded. Choose an existing vehicle or **No vehicle**. Business purpose
+  and both locations require text.
+- **Mixed-use expenses:** Set an Expense category, an existing payee or **None**,
+  and Tags. Edits keep the existing source and projection identities, allocation,
+  schedule history and receipt links. Only complete linked sources are eligible
+  for mutation. Ordinary Transactions cannot mutate those projections.
+- **Apply changes:** Fields show a shared value or **Mixed / Multiple values**.
+  Change a value or check **Apply** to reuse a shared value. Tags replace the
+  complete set. Choose **Clear all Tags** to remove all assignments. Review the
+  field list and record count before confirming. An empty change set writes
+  nothing.
+- **Export selected:** The Mileage download uses the existing mileage CSV
+  columns. The mixed-use CSV includes source and projection IDs, date, account,
+  category, payee, total expense, business percentage, allocated amount,
+  rationale, description, reference, Tags, relationship and schedule ID.
+- **Permanently delete selected:** Review the count and total business miles or
+  allocated business amount and acknowledge permanent deletion. Mixed-use
+  deletes include the linked projections. Receipt files remain available as
+  unreferenced documents.
+
+The write endpoints are `POST .../mileage/bulk/{update,delete}` and
+`POST .../mixed-use/bulk/{update,delete}`. Each requires business write access
+and one loaded baseline per selected ID. The repository revalidates the whole
+set and commits atomically. A stale or invalid selection stops the entire
+command. After an unconfirmed result, the draft stays visible and actions are
+disabled. Leave Bulk mode and inspect the refreshed records before attempting
+another submission.
+
 ## Mixed-use source copy and Expense conversion
 
 Choose **Copy mixed-use expense** on one complete source to open

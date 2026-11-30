@@ -1,12 +1,12 @@
 from fastapi import APIRouter, Request
 
-from ..baselines import required_baseline
+from ..baselines import required_baseline, selection_baselines
 from ..errors import ERROR_RESPONSES
 from ..models.mileage import (
     Mileage, MileageCreate, MileageList, MileageUpdate, MileageMaps,
-    MileageRoute, MileageRouteRequest, mileage_response,
+    MileageBulkUpdate, MileageRoute, MileageRouteRequest, mileage_response,
 )
-from ..models.mutations import MutationResult, ProtectedMutation
+from ..models.mutations import MutationResult, ProtectedMutation, RecordBulkSelection
 from .services import Context, service_operation
 
 router = APIRouter(prefix='/api/v1/entities/{entity_id}/mileage', tags=['Mileage'], responses=ERROR_RESPONSES)
@@ -29,6 +29,21 @@ def calculate_mileage_route(entity_id: str, body: MileageRouteRequest, request: 
 def list_mileage(entity_id: str, request: Request, context: Context, start: str | None = None, end: str | None = None):
     with service_operation(request, context, 'mileage') as service:
         return MileageList(items=[mileage_response(trip) for trip in service.list_trips(start=start, end=end, fresh=True)])
+
+
+@router.post('/bulk/update', response_model=MutationResult, operation_id='bulk_update_mileage')
+def bulk_update_mileage(entity_id: str, body: MileageBulkUpdate, request: Request, context: Context):
+    expected = selection_baselines(body.expected)
+    with service_operation(request, context, 'mileage') as service:
+        return MutationResult(**service.bulk_update(body.record_ids, expected=expected,
+                                                   changes=body.changes.model_dump(exclude_unset=True)))
+
+
+@router.post('/bulk/delete', response_model=MutationResult, operation_id='bulk_delete_mileage')
+def bulk_delete_mileage(entity_id: str, body: RecordBulkSelection, request: Request, context: Context):
+    expected = selection_baselines(body.expected)
+    with service_operation(request, context, 'mileage') as service:
+        return MutationResult(**service.bulk_delete(body.record_ids, expected=expected))
 
 
 @router.get('/{record_id}', response_model=Mileage, operation_id='get_mileage')
