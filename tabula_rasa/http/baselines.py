@@ -5,6 +5,10 @@ from tabula_rasa.application.baselines import RecordBaseline
 from .errors import TransportError
 
 
+def selection_baselines(records):
+    return [{'id': row.id, **required_baseline(row.baseline)} for row in records]
+
+
 def required_baseline(token: str | None) -> dict[str, str]:
     if token is None or not token.strip():
         raise TransportError("baseline_required")

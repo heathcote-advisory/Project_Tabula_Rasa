@@ -388,6 +388,12 @@ class MileageService:
             trip_id, **({"expected": expected} if expected is not None else {}),
         )
 
+    def bulk_update(self, record_ids, *, expected, changes):
+        return self._repository.bulk_update(record_ids, expected=expected, changes=changes)
+
+    def bulk_delete(self, record_ids, *, expected):
+        return self._repository.bulk_delete(record_ids, expected=expected)
+
     def preview_quickbooks_mileage(
         self,
         rows: Iterable[Mapping[str, Any]],

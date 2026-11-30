@@ -1,6 +1,6 @@
 from fastapi import APIRouter, Request
 
-from ..baselines import required_baseline
+from ..baselines import required_baseline, selection_baselines
 from ..errors import ERROR_RESPONSES
 from ..models.accounting import (
     Journal, JournalCreate, JournalList, JournalUpdate, Transaction, TransactionCreate, TransactionList, TransactionUpdate,
@@ -32,13 +32,9 @@ def list_transactions(entity_id: str, request: Request, context: Context):
         return TransactionList(items=[transaction_response(row) for row in service.list(fresh=True)])
 
 
-def transaction_selection(body):
-    return [{'id': row.id, **required_baseline(row.baseline)} for row in body.expected]
-
-
 @transactions.post('/bulk/update', response_model=MutationResult, operation_id='bulk_update_transactions')
 def bulk_update_transactions(entity_id: str, body: TransactionBulkUpdate, request: Request, context: Context):
-    expected = transaction_selection(body)
+    expected = selection_baselines(body.expected)
     with service_operation(request, context, 'transactions') as service:
         return MutationResult(**service.bulk_update(body.transaction_ids, expected=expected,
                                                    changes=body.changes.model_dump(exclude_unset=True)))
@@ -46,7 +42,7 @@ def bulk_update_transactions(entity_id: str, body: TransactionBulkUpdate, reques
 
 @transactions.post('/bulk/delete', response_model=MutationResult, operation_id='bulk_delete_transactions')
 def bulk_delete_transactions(entity_id: str, body: TransactionBulkSelection, request: Request, context: Context):
-    expected = transaction_selection(body)
+    expected = selection_baselines(body.expected)
     with service_operation(request, context, 'transactions') as service:
         return MutationResult(**service.bulk_delete(body.transaction_ids, expected=expected))
 

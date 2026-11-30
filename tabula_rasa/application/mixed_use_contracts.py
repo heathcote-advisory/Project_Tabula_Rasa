@@ -1,7 +1,7 @@
 """Source-authoritative mixed-use expense persistence contracts."""
 
 from __future__ import annotations
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from typing import Any, Protocol
 
 from tabula_rasa.transaction import TransactionReferences
@@ -37,6 +37,12 @@ class MixedUseRepository(Protocol):
         build: BuildMixedUse,
     ) -> dict[str, Any]: ...
     def delete(self, source_id: str, *, expected: ExpectedRecord | None) -> None: ...
+    def bulk_update(
+        self, source_ids: Sequence[str], *, expected: Sequence[ExpectedRecord], changes: Mapping[str, Any],
+    ) -> dict[str, str]: ...
+
+    def bulk_delete(self, source_ids: Sequence[str], *, expected: Sequence[ExpectedRecord]) -> dict[str, str]: ...
+
     def link_receipt(
         self,
         source_id: str,

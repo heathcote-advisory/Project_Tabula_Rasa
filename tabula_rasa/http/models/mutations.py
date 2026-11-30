@@ -11,6 +11,15 @@ class ProtectedMutation(DTO):
     baseline: str = Field(max_length=4096)
 
 
+class LoadedSelectionRecord(ProtectedMutation):
+    id: str
+
+
+class RecordBulkSelection(DTO):
+    record_ids: list[str]
+    expected: list[LoadedSelectionRecord]
+
+
 class MutationResult(DTO):
     status: str
     count: str | None = None

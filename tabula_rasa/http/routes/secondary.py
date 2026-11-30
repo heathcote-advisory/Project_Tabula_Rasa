@@ -8,14 +8,14 @@ from fastapi import APIRouter, Request
 from tabula_rasa.errors import StorageValidationError
 from tabula_rasa.mixed_use import MixedUseAllocationError
 from tabula_rasa.application.receipt_context import mixed_use_receipt_service
-from ..baselines import required_baseline
+from ..baselines import required_baseline, selection_baselines
 from ..errors import ERROR_RESPONSES
-from ..models.mutations import MutationResult, ProtectedMutation
+from ..models.mutations import MutationResult, ProtectedMutation, RecordBulkSelection
 from ..models.documents import DocumentList, document_response
 from ..models.secondary import (
     Allocation, AllocationRequest, Asset, AssetCreate, AssetDetail, AssetList, AssetOverride,
     AssetPost, AssetPostResult, AssetTypes, AssetUpdate, MixedUse, MixedUseCreate, MixedUseList,
-    MixedUseUpdate, MixedUseDocumentLink, Recurring, RecurringCreate, RecurringDetail, RecurringList, RecurringUpdate,
+    MixedUseBulkUpdate, MixedUseUpdate, MixedUseDocumentLink, Recurring, RecurringCreate, RecurringDetail, RecurringList, RecurringUpdate,
     ExpenseRecurringConversion,
     ReconcileRequest, ReconcileResult, asset_detail_response, asset_response, mixed_response,
     occurrence_response, recurring_response,
@@ -46,6 +46,21 @@ def preview_allocation(entity_id: str, body: AllocationRequest, request: Request
 def create_mixed_use(entity_id: str, body: MixedUseCreate, request: Request, context: Context):
     with service_operation(request, context, 'mixed_use') as service:
         return mixed_response(service.create(**body.model_dump()))
+
+
+@router.post('/mixed-use/bulk/update', response_model=MutationResult, operation_id='bulk_update_mixed_use')
+def bulk_update_mixed_use(entity_id: str, body: MixedUseBulkUpdate, request: Request, context: Context):
+    expected = selection_baselines(body.expected)
+    with service_operation(request, context, 'mixed_use') as service:
+        return MutationResult(**service.bulk_update(body.record_ids, expected=expected,
+                                                   changes=body.changes.model_dump(exclude_unset=True)))
+
+
+@router.post('/mixed-use/bulk/delete', response_model=MutationResult, operation_id='bulk_delete_mixed_use')
+def bulk_delete_mixed_use(entity_id: str, body: RecordBulkSelection, request: Request, context: Context):
+    expected = selection_baselines(body.expected)
+    with service_operation(request, context, 'mixed_use') as service:
+        return MutationResult(**service.bulk_delete(body.record_ids, expected=expected))
 
 
 @router.get('/mixed-use/{record_id}', response_model=MixedUse, operation_id='get_mixed_use')

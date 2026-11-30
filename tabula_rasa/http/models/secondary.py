@@ -7,7 +7,8 @@ from pydantic import Field, model_serializer
 from tabula_rasa.reference_data import normalize_tag_ids
 from .accounts import DecimalString
 from .common import DTO
-from .mutations import ProtectedMutation
+from .mutations import ProtectedMutation, RecordBulkSelection
+from .accounting import TransactionBulkChanges
 
 
 class ExpenseFields(DTO):
@@ -51,6 +52,10 @@ class MixedUseList(DTO):
 
 class MixedUseUpdate(ProtectedMutation):
     changes: MixedUseChanges
+
+
+class MixedUseBulkUpdate(RecordBulkSelection):
+    changes: TransactionBulkChanges
 
 
 class MixedUseDocumentLink(ProtectedMutation):

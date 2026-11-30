@@ -14,8 +14,11 @@ import { useProtectedMutation } from '../concurrency/mutations';
 import { useLoadedRecord } from '../concurrency/useLoadedRecord';
 import { MileageFields } from './MileageFields';
 import { mileageLoaded, mileagePayload, type MileageDraft } from './mileageForm';
-import { mileageCsvCell } from './mileageCsv';
-import { downloadBlob } from '../../components/downloadBlob';
+import { downloadCsv } from '../../components/downloadCsv';
+import { MileageBulkActions } from './MileageBulkActions';
+import { mileageTotal } from './mileageTotal';
+import { RecordBulkMode } from '../workflows/RecordBulkActions';
+import { useRecordBulk } from '../workflows/useRecordBulk';
 import { localDate } from '../../components/localDate';
 
 const tripLabel = (row: Schemas['Mileage']) => `${row.trip_date} · ${row.destination} · ${row.miles} miles`;
@@ -36,11 +39,15 @@ export function MileagePage() {
   const rows = (trips.data?.items ?? []).filter(row => (!start || row.trip_date >= start) && (!end || row.trip_date <= end)
     && (!tagIds.length || row.tag_ids.some(id => tagIds.includes(id)))
     && [row.id, row.destination, row.start_location, row.business_purpose, row.vehicle, row.notes, ...row.tag_ids.map(id => names.get(id) ?? id)].some(value => value.toLocaleLowerCase().includes(search.trim().toLocaleLowerCase())));
-  function download() {
+  const bulk = useRecordBulk({ rows: trips.isError ? [] : rows, revision: JSON.stringify([trips.dataUpdatedAt, trips.isError, tags.dataUpdatedAt]), refresh: trips.refetch,
+    scope: JSON.stringify([session.cache_scope, session.entity.id, search, start, end, tagIds]) });
+  const canWrite = session.capabilities.includes('bookkeeping:write');
+  const bulkActive = canWrite && bulk.active;
+  function download(selected = rows) {
     const data = [['ID', 'Date', 'Miles', 'From', 'Destination', 'Business purpose', 'Vehicle', 'Tags', 'Notes'],
-      ...rows.map(row => [row.id, row.trip_date, row.miles, row.start_location, row.destination, row.business_purpose,
+      ...selected.map(row => [row.id, row.trip_date, row.miles, row.start_location, row.destination, row.business_purpose,
         row.vehicle, row.tag_ids.map(id => names.get(id) ?? id).join('; '), row.notes])];
-    downloadBlob(new Blob([data.map(row => row.map(mileageCsvCell).join(',')).join('\r\n')], { type: 'text/csv;charset=utf-8' }), 'tabula-rasa-mileage.csv');
+    downloadCsv(data, 'tabula-rasa-mileage.csv');
   }
   return <><PageHeader title="Mileage" description="Record business travel and review your mileage log." />
     <FilterPanel name="mileage" title="View & edit mileage log" label="Mileage filters" summary={[
@@ -56,16 +63,21 @@ export function MileagePage() {
         </select><p id="mileage-tag-hint" className="fieldHint">Use Ctrl or Command with click, or Shift with arrow keys, to select multiple tags.</p>
           <p id="mileage-tag-selection" className="fieldHint">Selected: {tagIds.length ? tagIds.map(id => names.get(id) ?? id).join(', ') : 'All tags'}</p></Field>}
     </div><ActionButton onClick={() => { setSearch(''); setStart(''); setEnd(''); setTagIds([]); }}>Clear filters</ActionButton></FilterPanel>
+    {canWrite && <div className="actions tableToolbar"><RecordBulkMode bulk={bulk} /></div>}
+    {bulkActive && <MileageBulkActions key={JSON.stringify(bulk.ids)} bulk={bulk} tags={tags.data?.items ?? []}
+      loadingTags={tags.isPending} tagsError={tags.error ?? undefined} download={download} />}
     {trips.isPending ? <LoadingState label="Loading mileage…" /> : trips.isError ? <ErrorNotice error={trips.error} operation="read" onReview={() => void trips.refetch()} /> : <>
-      <p role="status">Trips: {rows.length} · Business miles: {(rows.reduce((sum, row) => sum + Math.round(Number(row.miles) * 10), 0) / 10).toFixed(1)}</p>
-      <div className="actions tableToolbar"><ActionButton disabled={!rows.length} onClick={download}>Download filtered mileage CSV</ActionButton></div>
+      <p role="status">Trips: {rows.length} · Business miles: {mileageTotal(rows)}</p>
+      <div className="actions tableToolbar"><ActionButton disabled={!rows.length} onClick={() => download()}>Download filtered mileage CSV</ActionButton></div>
       {!rows.length ? <EmptyState title="No mileage trips">Add a trip or adjust the filters.</EmptyState> :
         <TableRegion label="Mileage log"><table><caption>Business mileage</caption>
-          <thead><tr>{['Date', 'Miles', 'From', 'Destination', 'Business purpose', 'Vehicle', 'Tags', 'Notes', 'Actions'].map(label => <th key={label} scope="col" className={label === 'Miles' ? 'amount' : label === 'Actions' ? 'tableActions' : undefined}>{label}</th>)}</tr></thead>
+          <thead><tr>{['Date', 'Miles', 'From', 'Destination', 'Business purpose', 'Vehicle', 'Tags', 'Notes', bulkActive ? 'Select' : 'Actions'].map(label => <th key={label} scope="col" className={label === 'Miles' ? 'amount' : label === 'Actions' ? 'tableActions' : undefined}>{label}</th>)}</tr></thead>
           <tbody>{rows.map(row => <tr key={row.id}><th scope="row">{row.trip_date}</th><td className="amount">{row.miles}</td><td className="tableText">{row.start_location}</td>
             <td className="tableText">{row.destination}</td><td className="tableText">{row.business_purpose}</td><td className="tableText">{row.vehicle}</td><td className="tableText">{row.tag_ids.map(id => names.get(id) ?? id).join(', ')}</td><td className="tableText">{row.notes}</td>
-            <td className="tableActions"><div className="rowActions"><ActionButton aria-label={(session.capabilities.includes('bookkeeping:write') ? 'Edit ' : 'View ') + tripLabel(row)} onClick={() => navigate('/mileage/' + encodeURIComponent(row.id), { state: { mileageContext: { scope: JSON.stringify([session.cache_scope, session.entity.id]), search, start, end, tagIds } } })}>
-              {session.capabilities.includes('bookkeeping:write') ? 'Edit' : 'View'}</ActionButton></div></td></tr>)}</tbody>
+            <td className="tableActions">{bulkActive
+              ? <input type="checkbox" aria-label={'Select ' + tripLabel(row)} checked={bulk.ids.includes(row.id)} disabled={bulk.locked} onChange={() => bulk.toggle(row.id)} />
+              : <div className="rowActions"><ActionButton aria-label={(session.capabilities.includes('bookkeeping:write') ? 'Edit ' : 'View ') + tripLabel(row)} onClick={() => navigate('/mileage/' + encodeURIComponent(row.id), { state: { mileageContext: { scope: JSON.stringify([session.cache_scope, session.entity.id]), search, start, end, tagIds } } })}>
+              {session.capabilities.includes('bookkeeping:write') ? 'Edit' : 'View'}</ActionButton></div>}</td></tr>)}</tbody>
         </table></TableRegion>}
     </>}
   </>;

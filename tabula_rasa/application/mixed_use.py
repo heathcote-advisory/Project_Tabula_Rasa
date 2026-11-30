@@ -111,6 +111,12 @@ class MixedUseService:
             expected=expected_source or expected,
         )
 
+    def bulk_update(self, record_ids, *, expected, changes):
+        return self._repository.bulk_update(record_ids, expected=expected, changes=changes)
+
+    def bulk_delete(self, record_ids, *, expected):
+        return self._repository.bulk_delete(record_ids, expected=expected)
+
     def link_receipt(self, source_id, *, reference, expected_source=None):
         return self._repository.link_receipt(
             source_id, reference=reference, expected=expected_source

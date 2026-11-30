@@ -1,7 +1,7 @@
 """Persistence-neutral capabilities for the profile's mileage workflow."""
 
-from collections.abc import Callable, Sequence
-from typing import Protocol, TYPE_CHECKING
+from collections.abc import Callable, Mapping, Sequence
+from typing import Any, Protocol, TYPE_CHECKING
 
 from .contracts import ExpectedRecord
 
@@ -39,5 +39,11 @@ class MileageRepository(Protocol):
     ) -> "MileageTrip": ...
 
     def delete_trip(self, trip_id: str, *, expected: ExpectedRecord | None = None) -> None: ...
+
+    def bulk_update(
+        self, trip_ids: Sequence[str], *, expected: Sequence[ExpectedRecord], changes: Mapping[str, Any],
+    ) -> dict[str, str]: ...
+
+    def bulk_delete(self, trip_ids: Sequence[str], *, expected: Sequence[ExpectedRecord]) -> dict[str, str]: ...
 
     def import_trips(self, prepare: PrepareImport) -> Sequence["MileageTrip"]: ...
