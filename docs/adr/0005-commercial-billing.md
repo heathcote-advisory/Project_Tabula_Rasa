@@ -93,11 +93,19 @@ active owner or admin of that business approves it. When one person holds both
 authorities, that person can perform both steps. The approval records the
 approver and time against the exact request. It carries no charge consent.
 Payer authority is checked separately at the account boundary. The payer
-or a current owner or admin of the business may independently request an
-unlink. The repository records the first pending request against the exact
-current account and business. Those same authorities can read its status.
-The status contains the request time and omits the other party's identity.
-Effective timing, settlement and payer transfer remain separate decisions.
+or a current owner or admin of the business can independently unlink it.
+Coverage from that payer ends immediately. The business keeps its records
+and memberships and gets its own free allowance with editing within role
+permissions and up to three seats under the usual ordering. The link ID
+identifies the exact link the actor authorized. A retry returns the original
+completion timestamp after checking current authority. Relinking requires
+fresh approval.
+
+The former payer receives a prorated refund for the unused part of the paid
+term attributable to that business and its paid capacity. The next renewal
+excludes that capacity. Refund calculation and execution depend on approved
+prices and provider integration. Direct payer transfer remains a separate
+decision.
 
 Revision `0029_account_subscriptions` moves the dormant billing records from
 `0027_billing_storage` to payer accounts and retains immutable plan versions,

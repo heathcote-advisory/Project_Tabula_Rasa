@@ -48,13 +48,16 @@ class PostgresBillingAccess:
                 return BusinessBillingAccess(access.entity_id, "beta", granted)
             subscription = self.subscriptions.for_organization(organization_id)
             if subscription is None:
-                return BusinessBillingAccess(access.entity_id, "no_subscription", granted)
-
-            state = subscription.terms.effective_state(as_of=as_of)
-            if state == "free":
                 limits = self.accounts.free_limits_for_organization(organization_id)
-                if limits is None:
-                    raise IdentityError("unavailable")
+                state = "free" if limits is not None else "no_subscription"
+            else:
+                state = subscription.terms.effective_state(as_of=as_of)
+                limits = None
+                if state == "free":
+                    limits = self.accounts.free_limits_for_organization(organization_id)
+                    if limits is None:
+                        raise IdentityError("unavailable")
+            if limits is not None:
                 if user_id not in limits.seated_user_ids:
                     granted = frozenset()
                 elif not limits.editable:

@@ -119,17 +119,22 @@ def test_dormant_tables_deny_runtime_and_protect_immutable_records(database):
         connection.execute(text("INSERT INTO billing_customers (billing_account_id) VALUES ('account')"))
         connection.execute(text("""INSERT INTO billing_account_links (organization_id, billing_account_id)
             VALUES (:org, 'account')"""), {"org": alpha})
+        connection.execute(text("""INSERT INTO billing_unlinks
+            (link_id, organization_id, billing_account_id, unlinked_by)
+            VALUES (gen_random_uuid(), :org, 'account', :payer)"""), {"org": alpha, "payer": alice.id})
         for table in ("billing_plan_versions", "billing_event_receipts", "billing_subscription_history"):
             _assert_rejected(connection, f"DELETE FROM {table}", "23514")
             _assert_rejected(connection, f"TRUNCATE {table} CASCADE", "23514")
         connection.exec_driver_sql(f'CREATE ROLE "{role}" NOLOGIN')
         connection.exec_driver_sql(f'GRANT USAGE ON SCHEMA public TO "{role}"')
-        relation_list = ", ".join((*BILLING_TABLES, "billing_accounts", "billing_account_links", "billing_link_requests"))
+        relation_list = ", ".join((*BILLING_TABLES, "billing_accounts", "billing_account_links",
+                                   "billing_link_requests", "billing_unlinks"))
         connection.exec_driver_sql(f'GRANT SELECT, INSERT, UPDATE, DELETE ON {relation_list} TO "{role}"')
         connection.exec_driver_sql(f'SET LOCAL ROLE "{role}"')
         assert connection.scalar(text("SELECT count(*) FROM billing_customers")) == 0
         assert connection.scalar(text("SELECT count(*) FROM billing_accounts")) == 0
         assert connection.scalar(text("SELECT count(*) FROM billing_account_links")) == 0
+        assert connection.scalar(text("SELECT count(*) FROM billing_unlinks")) == 0
         _assert_rejected(
             connection, "INSERT INTO billing_customers (billing_account_id) VALUES ('account')", "42501",
         )

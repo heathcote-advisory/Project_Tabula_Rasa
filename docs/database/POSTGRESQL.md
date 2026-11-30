@@ -910,9 +910,15 @@ owner or admin. The new table uses default-deny row-level security. The
 migration requires no additional runtime grants.
 
 Forward revision `0030_billing_unlink_requests` adds the initiating principal
-and timestamp of a pending unlink to the existing account link row. The payer
-or a current business owner or admin may create the request. Repeated
-authorized requests preserve the initial actor and timestamp. The link
-continues to determine coverage and business ordering until the approved
-effective-unlink workflow applies the request. Migration adds no runtime
-grants, and existing links start with both request fields empty.
+and timestamp of a pending unlink to the existing account link row.
+
+Forward revision `0031_billing_unlinks` assigns stable IDs to existing links
+and creates private unlink history with default-deny row-level security and
+no new runtime grants. It preserves existing links and any pending metadata
+until a freshly authorized unlink. The unlink transaction removes the exact
+active link, records the actor and effective timestamp, and retires that
+account's link request for the business. The access projection uses unlink
+history to give a detached business the standalone free allowance until it
+relinks. A linked payer account without a subscription uses the same free
+limits across its current links. A retry targets the old link ID and returns
+the completed receipt only after checking the caller's authority.
