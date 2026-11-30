@@ -11,9 +11,12 @@ owns provider verification.
 
 The labeled business selector lists only current server-authorized business names.
 It is one flat list across independent backing organizations, with each business's
-specific Owner, Admin, Editor, Accountant or Read-only role. **My Businesses**
-also offers **Open business**, using the same discard confirmation and authorized
-selection as the sidebar. There is no organization/workspace selector.
+specific Owner, Admin, Editor, Accountant or Read-only role. Active businesses
+appear first in the selector and **My Businesses**. Businesses in the read-only
+closure recovery period appear below them until closure is cancelled or access
+expires. **My Businesses** also offers **Open business**, using the same discard
+confirmation and authorized selection as the sidebar. There is no
+organization/workspace selector.
 The business name and role come from server claims; backing organization names are
 not product labels. Same-name choices in the selector and My Businesses append the
 full stable business reference. Switch confirmation identifies its target reference;
