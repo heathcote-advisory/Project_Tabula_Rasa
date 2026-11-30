@@ -75,7 +75,7 @@ export function AssetsPage() {
   const session = useEntity();
   return <><PageHeader title="Assets" description="Business-use fixed assets and quarterly straight-line depreciation."
     actions={session.capabilities.includes('bookkeeping:write') && <Link className="button" to="/assets/new">Add asset</Link>} />
-    <RecordList resource="assets" title="Asset register" list={api.assets} label={row => row.name} canEdit={() => false} editor={() => null}
+    <RecordList resource="assets" title="Asset register" list={api.assets} label={row => row.name}
       detailsTarget={row => '/assets/' + encodeURIComponent(row.id)} columns={[{ title: 'Type', className: 'tableText', render: row => row.asset_type },
         { title: 'Status', render: row => row.status }, { title: 'Cost basis', className: 'amount', render: row => row.cost_basis }, { title: 'Salvage', className: 'amount', render: row => row.salvage_value },
         { title: 'Life (quarters)', className: 'numeric', render: row => row.useful_life_quarters }, { title: 'ID', className: 'tableText', render: row => row.id }]} />

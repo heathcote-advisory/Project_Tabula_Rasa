@@ -1,9 +1,8 @@
 import { createBrowserRouter, createMemoryRouter, Navigate } from 'react-router-dom';
 import { AuthorizedShell } from './AuthorizedShell';
-import { navigation } from './navigation';
-import { Accounts, PlannedPage, MissingPage, RouteError } from '../features/foundation/Pages';
+import { Accounts, MissingPage, RouteError } from '../features/foundation/Pages';
 import { ReferencesPage } from '../features/concurrency/ReferenceEditors';
-import { BookkeepingPage } from '../features/concurrency/BookkeepingEditors';
+import { JournalsPage } from '../features/concurrency/BookkeepingEditors';
 import { ManagedMergeForm } from '../features/concurrency/ManagedMergeForm';
 import { MileageDetail, MileagePage, NewMileage } from '../features/mileage/MileagePage';
 import { ReceiptsPage, MixedUseReceiptsPage } from '../features/documents/ReceiptsPage';
@@ -55,7 +54,7 @@ const routes = [
     ...(['accounts', 'categories', 'payees', 'tags'] as const).map(resource => ({ path: resource + '/new', element: <ReferenceCreator key={resource} resource={resource} /> })),
     ...(['transactions', 'journals'] as const).map(resource => ({ path: resource + '/new', element: <EntryCreator key={resource} resource={resource} /> })),
     ...(['categories', 'payees', 'tags'] as const).map(resource => ({ path: resource, element: <ReferencesPage resource={resource} /> })),
-    { path: 'journals', element: <BookkeepingPage resource="journals" /> },
+    { path: 'journals', element: <JournalsPage /> },
     { path: 'mileage', element: <MileagePage /> },
     { path: 'mileage/new', element: <NewMileage /> },
     { path: 'mileage/vehicles', element: <ReferencesPage resource="vehicles" /> },
@@ -64,9 +63,6 @@ const routes = [
     { path: 'transactions/:recordId/receipts', element: <ReceiptsPage /> },
     { path: 'transactions/:recordId/recurring', element: <ExpenseToRecurring /> },
     ...(['payees', 'tags'] as const).map(resource => ({ path: resource + '/merge', element: <><PageHeader title={'Merge ' + resource} description="Move references into one retained active record for this business." /><ManagedMergeForm key={resource} resource={resource} /></> })),
-    ...navigation.filter(([path]) => !['/', '/accounts', '/categories', '/transactions', '/mileage', '/reports', '/assets', '/data'].includes(path)).map(([path, name]) => ({
-      path: path.slice(1), element: <PlannedPage title={name} />,
-    })),
     { path: '*', element: <MissingPage /> },
   ],
 }];

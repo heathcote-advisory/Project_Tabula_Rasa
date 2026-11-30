@@ -245,30 +245,6 @@ class _ReceiptOperationsMixin:
         }
         return uploaded
 
-
-    def find_receipt_by_identity(
-        self,
-        *,
-        profile_key: str,
-        folder_id: str,
-        receipt_id: str,
-        content: bytes,
-    ) -> dict[str, Any] | None:
-        """Find an uncertain receipt without creating another Drive file."""
-        folder_id = self._valid_folder_id(folder_id)
-        if not RECEIPT_ID_PATTERN.fullmatch(str(receipt_id)):
-            raise GoogleDriveAccessError("Receipt identity is invalid.")
-        content_sha256 = hashlib.sha256(content).hexdigest()
-        identity_query = _receipt_identity_query(
-            profile_key=profile_key,
-            folder_id=folder_id,
-            receipt_id=receipt_id,
-            content_sha256=content_sha256,
-        )
-        matches = self._list(identity_query, page_size=2)
-        return dict(matches[0]) if matches else None
-
-
     def list_profile_receipts(
         self,
         *,

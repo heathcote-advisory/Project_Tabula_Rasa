@@ -11,15 +11,6 @@ import type { Account } from '../../api/client';
 import { AccountEditor } from '../concurrency/ReferenceEditors';
 import { ActionButton, PageHeader, TableRegion } from '../../components/VisualPrimitives';
 
-export function Dashboard() {
-  const session = useEntity();
-  return <><p className="eyebrow">Your business</p><h1>Dashboard</h1>
-    <p className="lead">A clear view of {session.entity.name}.</p>
-    <section className="surface"><h2>Start with your accounts</h2>
-      <p>Review the accounts connected to this business.</p><Link to="/accounts" className="button">View accounts</Link>
-    </section></>;
-}
-
 export function Accounts() {
   const session = useEntity();
   const [selected, setSelected] = useState<Account>();
@@ -43,12 +34,6 @@ export function Accounts() {
           <td>{account.active ? 'Active' : 'Inactive'}</td><td className="tableActions"><div className="rowActions">{session.capabilities.includes('bookkeeping:write') &&
             <ActionButton aria-label={'Edit ' + account.name} onClick={() => setSelected(structuredClone(account))}>Edit</ActionButton>}</div></td></tr>)}</tbody></table></TableRegion>}
   </>;
-}
-
-export function PlannedPage({ title }: { title: string }) {
-  return <><PageHeader title={title} /><EmptyState title="Not available in this technical alpha">
-    {title === 'Data & backup' ? 'Import and backup controls are not available on this commercial page. Mileage CSV is available from Mileage.' : 'This workflow is not available for this business.'}
-  </EmptyState></>;
 }
 
 export function MissingPage() {

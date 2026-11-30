@@ -1,5 +1,5 @@
-import { QueryClient, queryOptions, useMutation, useQueryClient } from '@tanstack/react-query';
-import { api, ApiError, type AccountCreate, type Session } from './client';
+import { QueryClient, queryOptions } from '@tanstack/react-query';
+import { api, ApiError, type Session } from './client';
 
 export const resourceKey = (session: Session, resource: string) =>
   ['private', session.cache_scope, session.entity.id, resource] as const;
@@ -20,12 +20,3 @@ export const accountQuery = (session: Session) => queryOptions({
   queryKey: resourceKey(session, 'accounts'),
   queryFn: ({ signal }) => api.accounts(session, signal),
 });
-
-export function useCreateAccount(session: Session) {
-  const cache = useQueryClient();
-  return useMutation({
-    mutationFn: (body: AccountCreate) => api.createAccount(session, body),
-    retry: false,
-    onSettled: () => cache.invalidateQueries({ queryKey: resourceKey(session, 'accounts') }),
-  });
-}

@@ -1,4 +1,4 @@
-"""Side-effect-free data presentation helpers shared by ledger pages."""
+"""Shared ledger row formatting for financial exports."""
 
 from __future__ import annotations
 
@@ -8,11 +8,6 @@ from decimal import Decimal
 import pandas as pd
 
 from tabula_rasa.hierarchy import hierarchy_paths
-from tabula_rasa.ledger_reporting import account_balances
-
-
-def money(value: float) -> str:
-    return f"${value:,.2f}"
 
 
 def transaction_type_label(value: object, transaction: Mapping[str, object]) -> str:
@@ -123,25 +118,4 @@ def ledger_frame(
     return pd.DataFrame(
         rows,
         columns=columns,
-    )
-
-
-def balances_frame(
-    accounts: list[dict], transactions: list[dict], *, journals=(),
-) -> pd.DataFrame:
-    rows = account_balances(accounts, transactions, journals=journals)
-    account_paths = hierarchy_paths(accounts)
-    return pd.DataFrame(
-        [
-            {
-                "ID": account["id"],
-                "Account": account_paths.get(account["id"], account["name"]),
-                "Type": account["type"],
-                "Classification": account["classification"],
-                "Active": account["active"],
-                "Balance": account["balance"],
-            }
-            for account in rows
-        ],
-        columns=["ID", "Account", "Type", "Classification", "Active", "Balance"],
     )
