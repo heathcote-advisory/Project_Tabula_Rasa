@@ -504,59 +504,20 @@ $env:TABULA_RASA_ALLOW_DRIVE_RECOVERY_STAGING_DRILL = 'approved'
 python -m pytest tests/postgres/test_drive_document_recovery.py::test_real_drive_staging_exact_byte_backup_and_isolated_restore -q -s
 ```
 
-Run from the approved hosted staging environment to establish hosted evidence. Fresh
-synthetic folders are required for another run; retained artifacts need separate exact
-cleanup approval. [receipt recovery
-evidence](https://github.com/Roklion/Project_Tabula_Rasa/issues/338) records approved
+Run from an approved isolated staging executor to establish new hosted evidence.
+Use fresh synthetic folders for each run and retain any required evidence under
+approved operator custody. Cleanup of retained artifacts requires separate
+approval for the specific targets. [Receipt recovery
+evidence](https://github.com/heathcote-advisory/Project_Tabula_Rasa/issues/338) records approved
 hosted drill results; [operational readiness
 verification](../operations/AUDIT_RECOVERY.md) tracks stage-specific remaining evidence.
 A previous drill never authorizes a new run. Synthetic tests do not establish an actual
 NAS schedule, managed PITR, continuous RPO, full-service RTO or commercial operator
 acceptance.
 
-### Dedicated hosted recovery runner
-
-The manual `Isolated hosted Drive recovery drill` Actions workflow runs the same
-test on a GitHub-hosted Linux runner with a disposable PostgreSQL 18 service on
-the job's private container network. It does not deploy an application or inherit
-the database credentials of any permanent hosted environment. The selected full source
-SHA must belong to `main` history; workflow publication on the default branch is
-required before manual dispatch. Approval/publication alone is not drill evidence.
-
-Provision a separate GitHub environment named `receipt-recovery-drill`, restricted
-to the default branch `main` (not tags). Only this environment receives
-`DRIVE_RECOVERY_STAGING_BINDING`, the approved private JSON for four fresh empty
-synthetic receipt folders, and `DRIVE_RECOVERY_ARCHIVE_KEY`, a Fernet key whose
-independent copy remains in approved operator custody. Existing environment
-secrets, saved profile bindings and Google grants must not be changed. GitHub
-becomes an additional custodian of these copied credentials; folder selection
-does not narrow the underlying Google grant's provider-enforced permissions.
-
-The helper freshly checks actual account identity, private folder ownership,
-write capability, managed profile bindings and complete folder emptiness before
-running the exact opt-in test. It retains generated grant-envelope keys privately,
-verifies archived bytes offline after success, and emits sanitized status only.
-Provider/test tracebacks and private inputs are not printed. Failures retain
-available private artifacts encrypted and do not delete source or target files.
-Python optimization is refused so validation assertions remain active. The test
-has an eight-minute subprocess timeout within the twenty-minute job budget,
-leaving time to encrypt available evidence and upload it on test failure. Private
-diagnostics retain only exception categories and frame locations; exception
-messages, locals and raw pytest output are excluded. Runner termination or a
-provider/preflight failure can still prevent complete evidence capture.
-
-Only sanitized evidence and a Fernet-authenticated encrypted archive are uploaded.
-The archive includes private binding/grant material, canonical manifests and
-receipt bytes; its encryption key is never an artifact. Verify downloaded
-ciphertext and recovered archive hashes before relying on this copy. Actions
-artifact retention is requested for 30 days, subject to repository limits; retrieve
-the encrypted generation to approved durable custody before expiration. Ephemeral
-runner storage and expiring Actions artifacts are not long-term retention,
-scheduled protection or proof of alternate-operator/off-device recoverability.
-
 Current delivery results and unresolved work belong to the owning issues:
 
-- [receipt recovery evidence](https://github.com/Roklion/Project_Tabula_Rasa/issues/338): selected-Drive
+- [receipt recovery evidence](https://github.com/heathcote-advisory/Project_Tabula_Rasa/issues/338): selected-Drive
   backup/offline verification and isolated hosted DB-plus-byte drill evidence.
 - [operational readiness verification](../operations/AUDIT_RECOVERY.md): actual
   provider capacity/access/retention, scheduled/off-device/alternate-operator
