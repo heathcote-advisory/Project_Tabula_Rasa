@@ -181,11 +181,3 @@ CI/image promotion, real-provider receipt/persistence checks, selected hosted wo
 checks, compatible rollback/re-promotion, manual devices/accessibility, actual provider limits and
 sanitized acceptance handoff to live owner cutover. This implementation supplies no
 hosted evidence, live owner migration or customer activation.
-
-Reuse map: inspected `composition._document_store`, `MigratedProfileServices`,
-`create_app.runtime_factory`, `EntityDocumentStore`, GoogleDriveClient/OAuth/folders,
-ReceiptService and PostgreSQL composition/metadata, deployment packaging and
-technical-alpha validation gates. Extracted the small existing Drive composition owner
-for both legacy/migrated and hosted synthetic use. New logic is explicit target-bound
-TOML loading and read-only preflight; no parallel credential, retry, state, storage or
-authority framework.

@@ -227,17 +227,10 @@ Local regression coverage uses synthetic services and a fake exporter:
 python -m pytest tests/http/test_observability.py tests/http/test_transport.py tests/http/test_authorization.py
 ```
 
-The fixed-alpha observability smoke command and the dedicated one-off staging
-job-probe workflow are retired. Use the normal deployment smoke for readiness
-and release verification, and the authorized named-user and job procedures below
-for any new telemetry exercise. Earlier collector/delivery evidence remains in
-its owning operational discussion; removing a probe does not remove normal
-application or worker telemetry. Never add a public fault endpoint or run a
-worker merely to recreate an already accepted evidence record.
-
-For named-user staging, reuse named-user authentication and identity security testing's
-approved synthetic identity sessions and exercise a denied capability/cross-entity
-request plus an allowed read; this alpha-only CLI deliberately refuses named mode.
+Use the [deployment smoke](DEPLOYMENT.md) for readiness and release verification.
+For a named-user staging exercise, use the approved synthetic identity sessions from
+[security testing](../identity/SECURITY_TESTING.md). Exercise a denied capability or
+cross-entity request and an allowed read.
 Verify login success, provider-denied login, unavailable callback, logout and revoke
 with their existing tests/runbook. privileged support operations must emit
 `privileged_denied` for future backup/restore/admin capability failures, using only

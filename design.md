@@ -583,14 +583,11 @@ documents the mileage log, receipt links and recovery workflows.
 Named identity supplies authenticated identity/membership context selection,
 [Secondary workflows](docs/browser/RECURRING_AND_ASSETS.md) delivers recurring, mixed-use and asset workflows.
 [Browser quality](docs/browser/TESTING.md)
-documents the automated browser baseline. [Technical alpha](docs/browser/RELEASE_VALIDATION.md)
-defines the release/routing matrix and outstanding hosted receipt configuration,
-staging, rollback and manual-device gates; no internal workflow is retired.
-The default hosted synthetic runtime can bind the existing receipt UI through
-the explicit server-only [Drive file configuration](docs/storage/STAGING_RECEIPTS.md).
-Absent configuration retains the availability screen; invalid supplied bindings
-stop startup. No credential controls or Google authorization routes are added to
-the commercial browser.
+documents the automated browser baseline. [Release validation](docs/browser/RELEASE_VALIDATION.md)
+covers hosted workflows and rollback. [Visual review](docs/browser/VISUAL_REVIEW.md)
+covers physical devices and accessibility. Browser receipt connections follow the selected
+business and role. The separate restricted-alpha fixture uses [server-configured synthetic
+receipt storage](docs/storage/STAGING_RECEIPTS.md).
 
 ## Commercial first-use setup
 

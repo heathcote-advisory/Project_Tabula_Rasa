@@ -125,8 +125,5 @@ checkouts may skip browser cases. Fixtures own UUID test databases and ephemeral
 loopback servers. These tests do not establish hosted activation or wider
 cross-browser/device certification.
 
-Reuse map: inspected foundation DTOs/handlers, client/cache/form helpers,
-reference/accounting/mileage services, PostgreSQL adapters and internal UI behavior.
-Reused baseline encoding, transactional checks, domain rules and scoped state.
-Added transport adapters, declared domain fields and one form lifecycle; no parallel
-bookkeeping, retry, identity, persistence or concurrency implementation.
+Transport adapters pass the form's loaded baseline to the shared domain and
+PostgreSQL mutation checks.

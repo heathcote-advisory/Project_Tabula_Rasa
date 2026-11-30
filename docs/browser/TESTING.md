@@ -112,22 +112,13 @@ Server-declared, unambiguous top-level field errors connect `aria-invalid` and
 errors remain in the shared alert. Drafts, stable create identities and original
 protected baselines remain owned by the existing form/service implementations.
 
-## Alpha acceptance and remaining coverage
+## Manual and hosted acceptance
 
-The repeatable automated gate above uses disposable databases and synthetic providers.
-It does not certify a deployed service or actual-device behavior. [Technical
-alpha](RELEASE_VALIDATION.md) defines the retained core workflow matrix and links its
-completed historical acceptance and approved screen-reader exclusion. The hosted
-synthetic runner is retired; [named-user hosted rollout](../identity/HOSTED_ROLLOUT.md)
-retains real-provider, rollback and manual browser/accessibility acceptance. Recurring/mixed-use,
-assets and mileage have their own supported workflow guides; Existing-workflow ports are
-documented in [Workflow ports](IMPORTS_EXPORTS_AND_INTEGRATIONS.md).
-
-For each new release's accepted scope, record actual browser/device versions,
-touch/keyboard, zoom/reflow, focus and accessibility observations or explicit
-approved exclusions. Managed engines/emulation do not prove physical-device
-behavior or comprehensive WCAG conformance. Keep material findings in a linked
-issue; do not weaken axe rules to hide them.
+Use [release validation](RELEASE_VALIDATION.md) for the hosted workflow matrix and
+[visual review](VISUAL_REVIEW.md) for physical-device, keyboard, zoom and accessibility
+observations. Record the selected browser and device versions, results and approved
+exclusions in the owning release discussion. Keep material findings in linked issues
+and retain the axe rules.
 
 ## Evidence and review boundaries
 

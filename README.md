@@ -32,16 +32,9 @@ activation, encrypted grant custody and existing entity claims.
 
 ## Documentation
 
-Start with the [documentation index](docs/README.md), organized by application
-and technical component:
-
-- [Application use and internal setup](docs/README.md#application-use-and-internal-setup).
-- [Browser application and HTTP API](docs/README.md#browser-application-and-http-api).
-- [Identity and authorization](docs/README.md#identity-and-authorization).
-- [Accounting and database](docs/README.md#accounting-and-database).
-- [Document storage](docs/README.md#document-storage).
-- [Deployment and operations](docs/README.md#deployment-and-operations).
-- [Development and architecture decisions](docs/README.md#development-and-architecture-decisions).
+The [documentation index](docs/README.md) links the user guide, application and API
+specifications, accounting and storage contracts, deployment runbooks and development
+guides.
 
 ## Repository layout
 
@@ -59,9 +52,9 @@ tokens, exported Streamlit Secrets, backups, receipts, or private ledger data.
 The ignored local profile file is plaintext and must remain on a protected,
 non-synchronized filesystem.
 
-The application password currently grants access to every configured business
-profile. Use separate deployments or implement profile-level authorization when
-different users must be restricted to different businesses.
+The [local operator password](docs/SETUP.md#local-profile-administration) grants access
+to configured local profiles. In the hosted app, [named-user authorization](docs/identity/AUTHORIZATION.md)
+scopes access by business membership.
 
 ## Development checks
 

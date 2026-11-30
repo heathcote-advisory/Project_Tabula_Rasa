@@ -26,7 +26,7 @@ supports profile administration. Sheets tools support source migration, archive 
   [imports, exports and integrations](browser/IMPORTS_EXPORTS_AND_INTEGRATIONS.md).
 - [UI components](browser/UI_COMPONENTS.md), [browser testing](browser/TESTING.md),
   [visual and accessibility review](browser/VISUAL_REVIEW.md), and
-  [release validation and Streamlit transition](browser/RELEASE_VALIDATION.md).
+  [hosted release validation](browser/RELEASE_VALIDATION.md).
 
 ## Identity and authorization
 
@@ -34,6 +34,7 @@ supports profile administration. Sheets tools support source migration, archive 
   [authentication and sessions](identity/AUTHENTICATION.md).
 - [Server authorization](identity/AUTHORIZATION.md) and
   [business switching, membership and onboarding](identity/WORKSPACES.md).
+- [Business tenancy](identity/BUSINESS_TENANCY.md).
 - [External connections and existing entity claims](identity/CONNECTIONS_AND_CLAIMS.md).
 - [Customer Google Drive connections](identity/GOOGLE_DRIVE.md).
 - [Hosted rollout](identity/HOSTED_ROLLOUT.md) and
@@ -70,6 +71,9 @@ supports profile administration. Sheets tools support source migration, archive 
   [controlled incident drills](operations/INCIDENT_DRILLS.md), and
   [secret custody/rotation](operations/SECRETS.md).
 - [Resource inventory and approved retirement](operations/RESOURCE_RETIREMENT.md).
+
+- [Beta admission](operations/BETA_ADMISSION.md), [customer lifecycle](operations/CUSTOMER_LIFECYCLE.md),
+  [feedback](operations/BETA_FEEDBACK.md) and [legal readiness](legal/READINESS.md).
 
 ## Development and architecture decisions
 

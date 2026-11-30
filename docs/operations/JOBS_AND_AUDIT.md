@@ -233,14 +233,7 @@ preserves application import resolution without adding legacy UI/Sheets packages
 After fixing a reported cause, use the existing explicit job recovery procedure;
 the monitor never cancels or recreates jobs to suppress an alert.
 
-### Retired one-off staging probe
-
-The dedicated staging ledger-read probe workflow and launcher are retired.
-Normal queue/worker commands, recurring monitoring and sanitized job telemetry
-remain supported. Retain the earlier probe's durable history and collector
-acceptance evidence. A future job exercise requires its own explicit synthetic
-target/window approval and the existing worker/incident procedures; source
-cleanup does not run a worker, delete history or change installed NAS tasks.
+### Worker telemetry
 
 The explicit `tick` command composes the shared sanitized telemetry sink using the
 existing `TABULA_RASA_ENVIRONMENT`, image `TABULA_RASA_RELEASE_ID` and optional
