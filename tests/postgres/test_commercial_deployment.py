@@ -143,13 +143,13 @@ def test_bound_multi_revision_rollout_uses_the_same_contract(empty_database, tmp
     from tabula_rasa.deployment import schema_migration
     from tabula_rasa.infrastructure.postgres import migrations
 
-    source, target = "0021_customer_lifecycle", "0031_future"
+    source, target = "0021_customer_lifecycle", "0032_future"
     root = tmp_path / "migrations"
     copytree(migrations.MIGRATION_ROOT, root)
-    (root / "versions/0031_future.py").write_text(
+    (root / "versions/0032_future.py").write_text(
         """from alembic import op
-revision = "0031_future"
-down_revision = "0030_billing_unlink_requests"
+revision = "0032_future"
+down_revision = "0031_billing_unlinks"
 rollout = {
     "mode": "maintenance",
     "data": "Adds a nullable note without backfill.",
@@ -164,9 +164,10 @@ def upgrade():
     monkeypatch.setattr(schema_migration, "open_bound_neon_database", lambda _: empty_database)
     assert [step.revision for step in schema_migration.rollout_path(source, target)] == [
         "0022_drive_recovery_binding", "0023_business_currency", "0024_mileage_vehicles", "0025_enrollment_drive_setup", "0026_customer_policies",
-        "0027_billing_storage", "0028_billing_account_links", "0029_account_subscriptions", "0030_billing_unlink_requests", target,
+        "0027_billing_storage", "0028_billing_account_links", "0029_account_subscriptions",
+        "0030_billing_unlink_requests", "0031_billing_unlinks", target,
     ]
-    assert [step.revision for step in schema_migration.rollout_path("0030_billing_unlink_requests", target)] == [target]
+    assert [step.revision for step in schema_migration.rollout_path("0031_billing_unlinks", target)] == [target]
     runtime = "window_" + uuid4().hex
     with empty_database.engine.begin() as connection:
         command.upgrade(migrations.migration_config(connection), source)
