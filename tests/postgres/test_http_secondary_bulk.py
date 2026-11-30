@@ -61,6 +61,26 @@ def test_mileage_updates_only_requested_fields_and_deletes_the_fresh_selection(d
     assert not beta.mileage.list_trips()
 
 
+def test_mixed_use_bulk_assigns_payee_to_selected_sources_and_existing_projections(database, commercial):
+    alpha, _, (client, _), ids = commercial
+    first = alpha.mixed_use.create(**mixed(source_id='one', payee_id=ids['payees']))
+    second = alpha.mixed_use.create(**mixed(source_id='two', payee_id=''))
+    unselected = alpha.mixed_use.create(**mixed(source_id='untouched', payee_id=ids['payees']))
+    payee = alpha.payees.create('Replacement vendor')
+
+    edited = batch(client, 'mixed-use', 'update', [first, second], changes={'payee_id': payee['id']})
+
+    assert edited.status_code == 200, edited.text
+    assert edited.json()['count'] == '2'
+    projections = {row['id']: row for row in alpha.transactions.list() if row['source_type'] == 'mixed_use_expense'}
+    assert set(projections) == {row['linked_transaction_id'] for row in (first, second, unselected)}
+    for original in (first, second, unselected):
+        current = alpha.mixed_use.get(original['id'])
+        expected_payee = original['payee_id'] if original is unselected else payee['id']
+        assert current['linked_transaction_id'] == original['linked_transaction_id']
+        assert current['payee_id'] == projections[original['linked_transaction_id']]['payee_id'] == expected_payee
+
+
 def test_mixed_use_updates_existing_projections_and_retains_receipt_links(database, commercial):
     alpha, _, (client, _), ids = commercial
     with database.transaction() as connection:
