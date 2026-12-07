@@ -21,7 +21,7 @@ def combine_ledger_entries(transactions, journals):
                 Decimal("0"),
             )),
             "account_id": "", "to_account_id": "", "category_id": "",
-            "payee": "", "tag_ids": [], "tags": [], "receipt_references": "[]",
+            "payee": "",
         })
     return sorted(entries, key=lambda row: (
         str(row["txn_date"]), str(row.get("created_at", "")), str(row["id"]),

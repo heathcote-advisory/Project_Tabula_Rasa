@@ -118,8 +118,10 @@ like other bookkeeping mutations.
 
 ## Transaction receipts
 
-Choose **Receipts** on a saved ordinary transaction; its accessible name includes
-the full record description. The page shows linked files, filename/size/type/integrity inspection and same-origin downloads. Receipt
+Choose **Receipts** on a saved ordinary transaction or on the journal's parent
+row. Receipts and supporting documents attach to the whole journal. The parent
+row shows the attachment count. The page shows linked files, filename, size, type,
+integrity information and same-origin downloads. Receipt
 actions for source-owned mixed-use/depreciation rows remain with their respective
 source workflows; this slice does not provide a generic bypass for those rows.
 
@@ -161,7 +163,7 @@ files again; an uncertain upload may have stored bytes despite its failed respon
 
 **Remove …** requires acknowledgement and removes only the relationship. The
 file remains downloadable and can be linked again from **Unreferenced receipts**,
-including to another eligible transaction. Failed links do not commit misleading
+including to another eligible transaction or journal. Failed links do not commit misleading
 database metadata, and failed removes retain the relationship. There is no byte
 deletion endpoint or simulated rollback of uploaded files.
 
@@ -177,15 +179,16 @@ profile keys or open URLs:
 - `GET .../documents/{document_id}/content` resolves the ID in the authorized
   business and downloads bytes through DocumentStore, with attachment disposition,
   `nosniff` and private `no-store` caching.
-- `GET .../transactions/{record_id}/receipts` lists linked metadata;
-  `POST` at that path accepts only `document_id` to link;
+- `GET .../transactions/{record_id}/receipts` and
+  `GET .../journals/{record_id}/receipts` list linked metadata.
+  `POST` at either path accepts `document_id` to link.
   `DELETE .../receipts/{document_id}` unlinks it.
 
 All routes use the existing server context, capabilities and unsafe-request
 Origin/CSRF checks. IDs do not grant access. Ordinary receipt link/unlink contracts
 are not loaded-baseline commands; their repository already performs fresh scoped
-target/reference checks. They advance the affected transaction baseline, so a
-previously loaded transaction editor cannot overwrite changed receipt links.
+target/reference checks. They advance the affected transaction or journal baseline,
+so a previously loaded editor detects changed receipt links.
 No document-metadata edit surface or new concurrency bypass is introduced.
 Provider errors are translated to safe typed responses without raw exceptions,
 filenames, content or credentials in logs/errors.

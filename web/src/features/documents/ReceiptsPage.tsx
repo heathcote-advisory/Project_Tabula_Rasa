@@ -25,9 +25,9 @@ function recoverySummary(items: PendingReceipt[]) {
   ].filter(Boolean).join(' ');
 }
 
-export function ReceiptsPage() {
+export function ReceiptsPage({ journal = false }: { journal?: boolean } = {}) {
   const { recordId = '' } = useParams();
-  return <ReceiptWorkflow key={recordId} recordId={recordId} />;
+  return <ReceiptWorkflow key={recordId} recordId={recordId} journal={journal} />;
 }
 
 export function MixedUseReceiptsPage() {
@@ -44,7 +44,9 @@ function MixedUseReceiptOwner({ recordId }: { recordId: string }) {
   return <ReceiptWorkflow recordId={recordId} initialSource={query.data} />;
 }
 
-function ReceiptWorkflow({ recordId, initialSource }: { recordId: string; initialSource?: Schemas['MixedUse'] }) {
+function ReceiptWorkflow({ recordId, initialSource, journal = false }: {
+  recordId: string; initialSource?: Schemas['MixedUse']; journal?: boolean;
+}) {
   const session = useEntity();
   const [source, setSource] = useState(initialSource);
   const sourceMetadata = useRef(initialSource);
@@ -52,6 +54,8 @@ function ReceiptWorkflow({ recordId, initialSource }: { recordId: string; initia
   const [review, setReview] = useState(false);
   const [reloading, setReloading] = useState(false);
   const mixed = initialSource !== undefined;
+  const owner = mixed ? 'source' : journal ? 'journal' : 'transaction';
+  const title = mixed ? 'Mixed-use receipts' : journal ? 'Journal receipts and supporting documents' : 'Receipts';
   const back = mixed ? '/mixed-use/' + encodeURIComponent(recordId) : '/transactions';
   const backLabel = mixed ? 'Back to mixed-use expense' : 'Back to transactions';
   const transport = useRef<AbortController | null>(null);
@@ -67,11 +71,11 @@ function ReceiptWorkflow({ recordId, initialSource }: { recordId: string; initia
   const [failure, setFailure] = useState<unknown>();
   const [message, setMessage] = useState('');
   const [remove, setRemove] = useState<Schemas['Document']>();
-  const linked = useQuery({ queryKey: [...resourceKey(session, 'documents'), mixed ? 'mixed-use' : 'transaction', recordId],
-    queryFn: ({ signal }) => mixed ? api.mixedUseDocuments(session, recordId, signal) : api.transactionDocuments(session, recordId, signal) });
+  const linked = useQuery({ queryKey: [...resourceKey(session, 'documents'), owner, recordId],
+    queryFn: ({ signal }) => (mixed ? api.mixedUseDocuments : journal ? api.journalDocuments : api.transactionDocuments)(session, recordId, signal) });
   const inventory = useQuery({ queryKey: [...resourceKey(session, 'documents'), 'unreferenced'],
     queryFn: ({ signal }) => api.unreferencedDocuments(session, signal), enabled: linked.isSuccess });
-  const transaction = useQuery({ queryKey: resourceKey(session, 'transactions'), queryFn: ({ signal }) => api.transactions(session, signal), enabled: !mixed });
+  const transaction = useQuery({ queryKey: resourceKey(session, 'transactions'), queryFn: ({ signal }) => api.transactions(session, signal), enabled: !mixed && !journal });
   const row = transaction.data?.items.find(item => item.id === recordId);
   const writable = session.capabilities.includes('bookkeeping:write');
   const blocked = busy || reloading || review || reviewRequired;
@@ -88,14 +92,14 @@ function ReceiptWorkflow({ recordId, initialSource }: { recordId: string; initia
       const expected = sourceMetadata.current;
       if (!expected?.baseline) throw new ApiError('baseline_required');
       sourceChanged(await api.linkMixedUseDocument(session, recordId, { baseline: expected.baseline, document_id: documentId }));
-    } else await api.linkDocument(session, recordId, documentId);
+    } else await (journal ? api.linkJournalDocument : api.linkDocument)(session, recordId, documentId);
   }
   async function unlink(documentId: string) {
     if (mixed) {
       const expected = sourceMetadata.current;
       if (!expected?.baseline) throw new ApiError('baseline_required');
       sourceChanged(await api.unlinkMixedUseDocument(session, recordId, documentId, expected.baseline));
-    } else await api.unlinkDocument(session, recordId, documentId);
+    } else await (journal ? api.unlinkJournalDocument : api.unlinkDocument)(session, recordId, documentId);
   }
   async function reloadSource() {
     setReloading(true);
@@ -182,15 +186,15 @@ function ReceiptWorkflow({ recordId, initialSource }: { recordId: string; initia
         onClick={event => { event.preventDefault(); void download(doc); }}>Download</a></>;
   }
   if (linked.isPending) return <LoadingState label="Loading receipts…" />;
-  if (linked.isError) return <><PageHeader title={mixed ? 'Mixed-use receipts' : 'Receipts'} actions={<Link className="button action-secondary" to={back}>{backLabel}</Link>} />
+  if (linked.isError) return <><PageHeader title={title} actions={<Link className="button action-secondary" to={back}>{backLabel}</Link>} />
     <section className="surface"><SectionHeader title="Receipts unavailable" description="Receipt storage must be configured for this business before receipts are available." />
       <ErrorNotice error={linked.error} operation="read" onReview={() => void linked.refetch()} /></section></>;
-  return <><PageHeader title={mixed ? 'Mixed-use receipts' : 'Receipts'} description={source ? `${source.txn_date} · ${source.description || 'Mixed-use expense'} · Total ${source.total_expense} · Allocated ${source.allocated_amount}` : row ? `${row.txn_date} · ${row.description || row.kind} · ${row.amount}` : 'Saved transaction'}
+  return <><PageHeader title={title} description={source ? `${source.txn_date} · ${source.description || 'Mixed-use expense'} · Total ${source.total_expense} · Allocated ${source.allocated_amount}` : row ? `${row.txn_date} · ${row.description || row.kind} · ${row.amount}` : journal ? undefined : 'Saved transaction'}
     actions={<Link className="button action-secondary" to={back}>{backLabel}</Link>} />
     {source && <p>Receipts belong to source {source.id}. The linked ledger projection uses the same references.
       {source.recurring_schedule_id && ' This occurrence owns its receipts; the recurring template has none.'}</p>}
     <UnsavedChanges dirty={unresolved.length > 0 || busy} />
-    {!writable && <p className="notice neutral">Read-only access: inspect and download receipts for this {mixed ? 'source' : 'transaction'}.</p>}
+    {!writable && <p className="notice neutral">Read-only access: inspect and download receipts for this {owner}.</p>}
     {mixed && writable && <><button type="button" disabled={busy || reloading} onClick={() => setReview(true)}>Review latest source</button>
       {reviewRequired && failure === undefined && <Notice severity="warning" title="Receipt source needs review" urgent>
         <p>The source changed or is unavailable. Review the latest saved source before changing receipt references. Pending files are retained.</p>
@@ -214,7 +218,7 @@ function ReceiptWorkflow({ recordId, initialSource }: { recordId: string; initia
         Remove the reference to {remove.filename}? The stored file remains available in Unreferenced receipts.
       </ConfirmationDialog>}
     </section>
-    {writable && <section className="surface editor"><SectionHeader title="Attach receipts" description={`PDF, PNG, JPG, JPEG, WEBP or HEIC; up to 20 MB per file, 200 MB per batch and 100 receipts per ${mixed ? 'source' : 'transaction'}.`} />
+    {writable && <section className="surface editor"><SectionHeader title="Attach receipts" description={`PDF, PNG, JPG, JPEG, WEBP or HEIC; up to 20 MB per file, 200 MB per batch and 100 receipts per ${owner}.`} />
       <FilePicker id="receipt-files" label="Receipt files" multiple accept=".pdf,.png,.jpg,.jpeg,.webp,.heic" disabled={blocked || unresolved.length > 0}
         resetAfterSelection onFiles={filesSelected} />
       {!!pending.length && <ul className="receiptQueue" aria-label="Selected receipts">{pending.map(item => <li key={item.id}><p>{item.file.name}: {item.linked ? 'Attached' : item.document ? 'Uploaded; link pending' : 'Upload pending'}</p>

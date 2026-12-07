@@ -13,7 +13,7 @@ from tabula_rasa.application.identity import IdentityError
 from tabula_rasa.application.workspaces import WorkspaceService
 from tabula_rasa.infrastructure.postgres.business_tenancy import tenancy_inventory
 from tabula_rasa.infrastructure.postgres.control_plane import PostgresIdentityRepository
-from tabula_rasa.infrastructure.postgres.migrations import current_revision, migration_config, upgrade
+from tabula_rasa.infrastructure.postgres.migrations import current_revision, migration_config, upgrade, head_revision
 from tabula_rasa.infrastructure.postgres.runtime import DatabaseError
 from tabula_rasa.infrastructure.postgres.workspaces import PostgresWorkspaceRepository
 from tests.postgres._support import entity
@@ -112,7 +112,7 @@ def test_forward_upgrade_preserves_sessions_invitations_defaults_and_receipt_rep
     assert [item.entity_id for item in sessions.identity.allowed_entities(recipient.user_id)] == [business['entity_id']]
     assert other['organization_id'] != business['organization_id']
     with database.transaction(read_only=True) as connection:
-        assert current_revision(connection) == '0031_billing_unlinks'
+        assert current_revision(connection) == head_revision()
 
 
 def test_upgrade_preserves_two_claimed_ledgers_provenance_documents_and_provider_bindings(empty_database, monkeypatch):

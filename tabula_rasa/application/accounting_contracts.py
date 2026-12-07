@@ -52,6 +52,9 @@ class JournalEntry(TypedDict):
     created_at: str
     updated_at: str
     postings: list[JournalPosting]
+    reference: NotRequired[str]
+    tag_ids: NotRequired[list[str]]
+    tags: NotRequired[list[str]]
     total_debits: NotRequired[str]
     total_credits: NotRequired[str]
     baseline: NotRequired[str]
@@ -117,6 +120,7 @@ class TransactionRepository(Protocol):
         *,
         expected: Sequence[ExpectedRecord],
         changes: Mapping[str, Any],
+        journal_ids: Sequence[str] = (),
     ) -> dict[str, str]: ...
 
     def bulk_delete(
@@ -124,6 +128,7 @@ class TransactionRepository(Protocol):
         transaction_ids: Sequence[str],
         *,
         expected: Sequence[ExpectedRecord],
+        journal_ids: Sequence[str] = (),
     ) -> dict[str, str]: ...
 
 
@@ -148,6 +153,9 @@ class JournalRepository(Protocol):
         txn_date: str,
         description: str,
         postings: Sequence[Mapping[str, Any]],
+        reference: str = "",
+        tag_ids: Sequence[str] = (),
+        create_payee: Callable | None = None,
     ) -> JournalEntry: ...
 
     def update(
@@ -158,6 +166,9 @@ class JournalRepository(Protocol):
         txn_date: str | None = None,
         description: str | None = None,
         postings: Sequence[Mapping[str, Any]] | None = None,
+        reference: str | None = None,
+        tag_ids: Sequence[str] | None = None,
+        create_payee: Callable | None = None,
     ) -> JournalEntry: ...
 
     def delete(self, entry_id: str, *, expected: ExpectedRecord) -> None: ...

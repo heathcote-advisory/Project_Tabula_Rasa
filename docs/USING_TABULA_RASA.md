@@ -35,7 +35,11 @@ provenance. Descriptions use compact previews: hover for full text, or focus and
 press Enter/Space (tap on touch) to open it. IDs stay searchable and included in CSVs
 while hidden from standard Transactions and Mileage columns. Debit/Credit appear for
 displayed journals; receipt counts use a paperclip. Top Back controls retain dirty-form
-confirmation, and Mileage restores the originating filtered log. Confirmed bulk Category/Payee/Tag updates and deletion use loaded baselines.
+confirmation, and Mileage restores the originating filtered log. Journals have
+entry-level Reference and Tags, optional inline payees on postings, and a copy
+action. Confirmed bulk tag changes and deletion can include whole journals and
+ordinary transactions. Eligible transaction-only selections also support bulk
+Category and Payee changes. All bulk writes use loaded baselines.
 
 If another client changes a loaded record, save/delete is refused and the draft stays
 visible. Choose Review latest record, then Keep draft or Discard draft and reload;
@@ -77,8 +81,8 @@ and [Maps setup](GOOGLE_MAPS.md) define provider requirements.
 
 ## Receipts
 
-When a business has an authorized DocumentStore, ordinary saved transactions and
-mixed-use source details offer attachment, inspection/download, unreferenced-file
+When a business has an authorized DocumentStore, ordinary saved transactions,
+whole journals and mixed-use source details offer attachment, inspection/download, unreferenced-file
 recovery and confirmed unlink. Unlink preserves document bytes. Upload/link errors
 preserve confirmed work and provide retry for unresolved files; do not re-upload a
 confirmed receipt just because linking failed. Loaded-source conflicts require review

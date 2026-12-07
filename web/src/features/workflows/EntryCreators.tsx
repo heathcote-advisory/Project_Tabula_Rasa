@@ -1,4 +1,5 @@
-import { Notice } from '../../components/States';
+import { useState } from 'react';
+import { Notice, SuccessNotice } from '../../components/States';
 import { useNavigate } from 'react-router-dom';
 import { api, type Schemas } from '../../api/client';
 import { useEntity } from '../../app/context';
@@ -7,7 +8,7 @@ import { useReferenceChoices } from '../concurrency/useReferenceChoices';
 import { CreateEditor } from './CreateEditor';
 import { journalTotals } from './journalDraft';
 import { localDate } from '../../components/localDate';
-import { PageHeader } from '../../components/VisualPrimitives';
+import { ActionButton, PageHeader } from '../../components/VisualPrimitives';
 
 export function EntryCreator({ resource }: { resource: 'transactions' | 'journals' }) {
   const session = useEntity();
@@ -25,10 +26,23 @@ export function EntryCreator({ resource }: { resource: 'transactions' | 'journal
     create={(values, transaction_id) => api.createTransaction(session, { ...values, transaction_id, copied_from_transaction_id: '',
       to_account_id: values.kind === 'Transfer' ? values.to_account_id : '', category_id: values.kind === 'Transfer' ? '' : values.category_id })}
     fields={form => <TransactionFields form={form} creating />} /></>;
-  return <><PageHeader title="Add journal" /><CreateEditor<Schemas['JournalChanges']> title="Save journal" onClose={close}
-    initial={() => ({ txn_date: localDate(), description: '', postings: ['Debit', 'Credit'].map(side => ({
-      id: crypto.randomUUID(), target_type: 'account', target_id: '', side, amount: '', payee_id: '', description: '' })) })}
+  return <><PageHeader title="Add journal" /><JournalCreateEditor onClose={close} /></>;
+}
+
+export function JournalCreateEditor({ draft, onClose }: { draft?: Schemas['JournalChanges']; onClose: () => void }) {
+  const session = useEntity();
+  const choices = useReferenceChoices(session);
+  const [copied, setCopied] = useState(false);
+  if (copied) return <><SuccessNotice>Journal copied.</SuccessNotice>
+    <ActionButton onClick={onClose}>Back to records</ActionButton></>;
+  return <CreateEditor<Schemas['JournalChanges']> title={draft ? 'Save journal copy' : 'Save journal'} onClose={onClose} prefilledDraft={Boolean(draft)}
+    initial={() => draft ?? ({ txn_date: localDate(), description: '', reference: '', tag_ids: [], postings: ['Debit', 'Credit'].map(side => ({
+      id: crypto.randomUUID(), target_type: 'account', target_id: '', side, amount: '', payee_id: '', new_payee_name: '', description: '' })) })}
     canSubmit={values => !choices.pending && !choices.error && journalTotals(values.postings).balanced}
-    create={(values, entry_id) => api.createJournal(session, { ...values, entry_id })}
-    fields={form => <JournalFields form={form} creating />} /></>;
+    create={async (values, entry_id) => {
+      const created = await api.createJournal(session, { ...values, entry_id });
+      if (draft) setCopied(true);
+      return created;
+    }}
+    fields={form => <JournalFields form={form} creating={!draft} />} />;
 }

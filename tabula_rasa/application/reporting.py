@@ -46,6 +46,7 @@ def calculation_records(snapshot: LedgerSnapshot) -> tuple[list[dict], ...]:
         {
             "id": row.id, "txn_date": row.date.isoformat(),
             "created_at": row.created_at,
+            "tag_ids": row.tag_ids,
             "postings": [asdict(posting) for posting in row.postings],
         }
         for row in snapshot.journals

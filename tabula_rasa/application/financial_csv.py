@@ -13,7 +13,7 @@ from tabula_rasa.ledger_records import flatten_ledger_entries, ledger_summary_fr
 
 JOURNAL_COLUMNS = [
     "Entry ID", "Date", "Memo", "Posting ID", "Position", "Account type",
-    "Account ID", "Account", "Debit", "Credit", "Payee", "Description",
+    "Account ID", "Account", "Debit", "Credit", "Payee", "Description", "Reference", "Tags",
 ]
 
 
@@ -51,6 +51,7 @@ def prepare_financial_csv_exports(*, transactions, journals, accounts, categorie
                 "Debit": line["amount"] if line["side"] == "Debit" else "",
                 "Credit": line["amount"] if line["side"] == "Credit" else "",
                 "Payee": line.get("payee", ""), "Description": line["description"],
+                "Reference": entry.get("reference", ""), "Tags": ", ".join(entry.get("tags", ())),
             }
             writer.writerow({key: value if key in {"Debit", "Credit", "Position"}
                              else spreadsheet_text(value) for key, value in row.items()})

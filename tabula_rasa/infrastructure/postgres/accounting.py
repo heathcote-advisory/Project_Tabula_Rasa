@@ -11,7 +11,7 @@ from tabula_rasa.journal import prepare_journal_postings
 from tabula_rasa.ledger_validation import decode_receipt_references, iso_date
 from tabula_rasa.reference_data import as_bool, clean_text, normalize_tag_ids
 from tabula_rasa.transaction import (
-    RECURRING_FIELDS, TransactionReferences, prepare_bulk_transaction_changes,
+    RECURRING_FIELDS, TransactionReferences, prepare_bulk_reference_changes,
     prepare_transaction, reject_derived_transaction, validate_transaction_update,
 )
 from .reference_data import reference_record
@@ -84,6 +84,20 @@ class _AccountingRepository(EntityRepository):
                 'payee_id': line.get('payee_id') or None, 'description': line.get('description', ''),
             })
 
+    def tag_fields(self, connection, identity, *, source=None):
+        table, owner = ('mixed_use_tags', 'source_id') if source else ('entry_tags', 'entry_id')
+        labels = connection.execute(text(
+            f'SELECT t.id,t.name FROM {table} l JOIN tags t ON t.entity_id=l.entity_id AND t.id=l.tag_id '
+            f'WHERE l.entity_id=:scope AND l.{owner}=:id ORDER BY t.id'
+        ), {'scope': self.entity_id, 'id': source or identity}).all()
+        return {'tag_ids': [item.id for item in labels], 'tags': [item.name for item in labels]}
+
+    def write_tags(self, connection, identity, tag_ids):
+        connection.execute(text('DELETE FROM entry_tags WHERE entity_id=:scope AND entry_id=:id'),
+                           {'scope': self.entity_id, 'id': identity})
+        for tag_id in normalize_tag_ids(tag_ids):
+            insert(connection, 'entry_tags', {'entity_id': self.entity_id, 'entry_id': identity, 'tag_id': tag_id})
+
 
 class PostgresTransactionRepository(_AccountingRepository):
     projection = 'simple'
@@ -103,13 +117,7 @@ class PostgresTransactionRepository(_AccountingRepository):
         result['payee'] = connection.scalar(text('SELECT name FROM payees WHERE entity_id=:scope AND id=:id'),
                                             {'scope': self.entity_id, 'id': row['payee_id']}) or ''
         source = row['mixed_use_source_id']
-        tag_table, tag_owner = ('mixed_use_tags', 'source_id') if source else ('entry_tags', 'entry_id')
-        labels = connection.execute(text(
-            f'SELECT t.id,t.name FROM {tag_table} l JOIN tags t ON t.entity_id=l.entity_id AND t.id=l.tag_id '
-            f'WHERE l.entity_id=:scope AND l.{tag_owner}=:id ORDER BY t.id'
-        ), {'scope': self.entity_id, 'id': source or row['id']}).all()
-        result['tag_ids'] = [item.id for item in labels]
-        result['tags'] = [item.name for item in labels]
+        result.update(self.tag_fields(connection, row['id'], source=source))
         result['source_type'] = 'mixed_use_expense' if source else 'depreciation' if row['depreciation_asset_id'] else ''
         result['source_id'] = source or row['depreciation_asset_id'] or ''
         result.update(occurrence_fields(connection, self.entity_id, entry_id=row['id'], source_id=source))
@@ -190,10 +198,7 @@ class PostgresTransactionRepository(_AccountingRepository):
         else:
             replace(connection, 'entries', self.entity_id, identity, values)
         self.write_lines(connection, identity, accounting_postings([prepared]))
-        connection.execute(text('DELETE FROM entry_tags WHERE entity_id=:scope AND entry_id=:id'),
-                           {'scope': self.entity_id, 'id': identity})
-        for tag_id in normalize_tag_ids(prepared['tag_ids']):
-            insert(connection, 'entry_tags', {'entity_id': self.entity_id, 'entry_id': identity, 'tag_id': tag_id})
+        self.write_tags(connection, identity, prepared['tag_ids'])
         if owner is None:
             self.write_receipts(connection, identity, prepared['receipt_references'])
         # Detail triggers advance the root after its INSERT/UPDATE RETURNING.
@@ -280,37 +285,51 @@ class PostgresTransactionRepository(_AccountingRepository):
             self.check_expected(row, 'entries', expected, current)
             self.delete_entry(connection, transaction_id)
 
-    def selection(self, connection, identities, expected):
-        by_id = selected_baselines(identities, expected)
+    def selection(self, connection, transaction_ids, journal_ids, expected):
+        journal_ids = [clean_text(identity, 'Journal ID', required=True) for identity in journal_ids]
+        by_id = selected_baselines([*transaction_ids, *journal_ids], expected)
+        journal_ids = set(journal_ids)
         selected = []
+        journals = PostgresJournalRepository(self.database, self.entity_id)
         lock_aggregates(connection, [self.key('entries', identity) for identity in by_id])
         for identity in by_id:
-            row = self.entry(connection, identity)
-            current = self.project(connection, row)
-            reject_derived_transaction(current)
-            self.check_expected(row, 'entries', by_id[identity], current)
+            repository = journals if identity in journal_ids else self
+            row = repository.entry(connection, identity)
+            current = repository.project(connection, row)
+            if repository is self:
+                reject_derived_transaction(current)
+                self.check_expected(row, 'entries', by_id[identity], current)
+            else:
+                journals.check_expected(row, 'entries', by_id[identity], current,
+                                        required_fields=journals.expected_fields)
             selected.append(current)
         return selected
 
-    def bulk_update(self, transaction_ids, *, expected, changes):
+    def bulk_update(self, transaction_ids, *, expected, changes, journal_ids=()):
         transaction_ids = list(transaction_ids)
+        journal_ids = list(journal_ids)
+        if journal_ids and changes.keys() - {'tag_ids'}:
+            raise StorageValidationError('Selections containing journals support only tag changes.')
         with self.operation() as connection:
-            references = self.references(connection, lock=True, entry_ids=transaction_ids)
-            selected = self.selection(connection, transaction_ids, expected)
-            changes = prepare_bulk_transaction_changes(changes, selected, categories=references.categories,
-                                                       payees=references.payees, tags=references.tags)
+            references = self.references(connection, lock=True, entry_ids=[*transaction_ids, *journal_ids])
+            selected = self.selection(connection, transaction_ids, journal_ids, expected)
+            changes = prepare_bulk_reference_changes(changes, selected, categories=references.categories,
+                                                     payees=references.payees, tags=references.tags)
             count = 0
             for current in selected:
                 if not any(current.get(key) != value for key, value in changes.items()):
                     continue
-                prepared = self.prepare({**current, **changes}, references, current['id'], current=current)
-                self.write(connection, current['id'], prepared)
+                if changes.keys() == {'tag_ids'}:
+                    self.write_tags(connection, current['id'], changes['tag_ids'])
+                else:
+                    prepared = self.prepare({**current, **changes}, references, current['id'], current=current)
+                    self.write(connection, current['id'], prepared)
                 count += 1
         return {'status': 'fully_applied', 'count': str(count)}
 
-    def bulk_delete(self, transaction_ids, *, expected):
+    def bulk_delete(self, transaction_ids, *, expected, journal_ids=()):
         with self.operation() as connection:
-            selected = self.selection(connection, transaction_ids, expected)
+            selected = self.selection(connection, transaction_ids, journal_ids, expected)
             for current in selected:
                 self.delete_entry(connection, current['id'])
         return {'status': 'fully_applied', 'count': str(len(selected))}
@@ -318,10 +337,11 @@ class PostgresTransactionRepository(_AccountingRepository):
 
 class PostgresJournalRepository(_AccountingRepository):
     projection = 'journal'
-    expected_fields = ('id', 'txn_date', 'description', 'created_at', 'updated_at', 'postings')
+    expected_fields = ('id', 'txn_date', 'description', 'reference', 'tag_ids', 'created_at', 'updated_at', 'postings')
 
     def project(self, connection, row):
-        result = record(row, 'entries', ('id', 'description', 'created_at', 'updated_at'))
+        result = record(row, 'entries', ('id', 'description', 'reference', 'created_at', 'updated_at'))
+        result.update(self.tag_fields(connection, row['id']))
         result['txn_date'] = row['txn_date'].isoformat()
         postings = []
         for line in self.lines(connection, row['id']):
@@ -344,17 +364,28 @@ class PostgresJournalRepository(_AccountingRepository):
         with self.operation(read_only=True) as connection:
             return self.project(connection, self.entry(connection, entry_id))
 
-    def create(self, *, entry_id, txn_date, description, postings):
+    def prepare_tags(self, tag_ids, references, current):
+        return prepare_bulk_reference_changes(
+            {'tag_ids': tag_ids}, [current], categories=references.categories,
+            payees=references.payees, tags=references.tags,
+        )['tag_ids']
+
+    def create(self, *, entry_id, txn_date, description, postings, reference='', tag_ids=(), create_payee=None):
         identity = clean_text(entry_id, 'Journal ID', required=True)
         with self.operation() as connection:
             refs = self.references(connection, lock=True)
-            lines = prepare_journal_postings(identity, postings, accounts=refs.accounts, categories=refs.categories, payees=refs.payees)
+            tags = self.prepare_tags(tag_ids, refs, {})
+            lines = prepare_journal_postings(identity, postings, accounts=refs.accounts, categories=refs.categories,
+                                             payees=refs.payees, create_payee=create_payee)
             insert(connection, 'entries', new_object(self.entity_id, id=identity, projection_kind='journal',
-                         txn_date=iso_date(txn_date), description=clean_text(description, 'Description')))
+                         txn_date=iso_date(txn_date), description=clean_text(description, 'Description'),
+                         reference=clean_text(reference, 'Reference')))
             self.write_lines(connection, identity, lines)
+            self.write_tags(connection, identity, tags)
             return self.project(connection, self.entry(connection, identity))
 
-    def update(self, entry_id, *, expected, txn_date=None, description=None, postings=None):
+    def update(self, entry_id, *, expected, txn_date=None, description=None, postings=None,
+               reference=None, tag_ids=None, create_payee=None):
         if not expected:
             raise StorageValidationError('Journal mutations require a loaded record baseline.')
         with self.operation() as connection:
@@ -362,13 +393,18 @@ class PostgresJournalRepository(_AccountingRepository):
             row = self.entry(connection, entry_id, lock=True)
             current = self.project(connection, row)
             self.check_expected(row, 'entries', expected, current, required_fields=self.expected_fields)
+            tags = self.prepare_tags(tag_ids, refs, current) if tag_ids is not None else current['tag_ids']
             lines = prepare_journal_postings(entry_id, postings if postings is not None else current['postings'],
-                                            accounts=refs.accounts, categories=refs.categories, payees=refs.payees, original_entry=current)
+                                            accounts=refs.accounts, categories=refs.categories, payees=refs.payees,
+                                            original_entry=current, create_payee=create_payee)
             replace(connection, 'entries', self.entity_id, entry_id, {
                 'txn_date': iso_date(txn_date if txn_date is not None else current['txn_date']),
                 'description': clean_text(description if description is not None else current['description'], 'Description'),
+                'reference': clean_text(reference, 'Reference') if reference is not None else current['reference'],
             })
             self.write_lines(connection, entry_id, lines)
+            if tags != current['tag_ids']:
+                self.write_tags(connection, entry_id, tags)
             return self.project(connection, self.entry(connection, entry_id))
 
     def delete(self, entry_id, *, expected):

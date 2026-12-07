@@ -1,5 +1,6 @@
 """Canonical document IDs and same-origin bytes, independent of byte providers."""
 
+from contextlib import contextmanager
 from urllib.parse import quote
 
 from fastapi import APIRouter, Query, Request
@@ -13,6 +14,15 @@ from ..models.mutations import MutationResult
 from .services import Context, service_operation
 
 router = APIRouter(prefix='/api/v1/entities/{entity_id}', tags=['Documents'], responses=ERROR_RESPONSES)
+
+
+@contextmanager
+def journal_receipts(request, context):
+    with service_operation(request, context, 'receipts') as service:
+        bind = getattr(service.repository, 'for_journal', None)
+        if bind is None:
+            raise TransportError('unavailable')
+        yield service.with_repository(bind())
 
 
 @router.get('/documents', response_model=DocumentList, operation_id='unreferenced_documents')
@@ -71,5 +81,26 @@ def link_document(entity_id: str, record_id: str, body: DocumentLink, request: R
 @router.delete('/transactions/{record_id}/receipts/{document_id}', response_model=MutationResult, operation_id='unlink_document')
 def unlink_document(entity_id: str, record_id: str, document_id: str, request: Request, context: Context):
     with service_operation(request, context, 'receipts') as service:
+        service.unlink_document(record_id, document_id)
+        return MutationResult(status='fully_applied')
+
+
+@router.get('/journals/{record_id}/receipts', response_model=DocumentList, operation_id='journal_documents')
+def journal_documents(entity_id: str, record_id: str, request: Request, context: Context):
+    with journal_receipts(request, context) as service:
+        return DocumentList(items=[document_response(doc) for doc in service.references(record_id, fresh=True)])
+
+
+@router.post('/journals/{record_id}/receipts', response_model=MutationResult, operation_id='link_journal_document')
+def link_journal_document(entity_id: str, record_id: str, body: DocumentLink, request: Request, context: Context):
+    with journal_receipts(request, context) as service:
+        service.link_document(record_id, body.document_id)
+        return MutationResult(status='fully_applied')
+
+
+@router.delete('/journals/{record_id}/receipts/{document_id}', response_model=MutationResult,
+               operation_id='unlink_journal_document')
+def unlink_journal_document(entity_id: str, record_id: str, document_id: str, request: Request, context: Context):
+    with journal_receipts(request, context) as service:
         service.unlink_document(record_id, document_id)
         return MutationResult(status='fully_applied')

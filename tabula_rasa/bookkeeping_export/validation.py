@@ -46,7 +46,6 @@ def _validate(domains, indexes):
         lines[posting["entry_id"]].append(posting)
     tags = defaultdict(set)
     for row in domains["entry_tags"]:
-        require(entries[row["entry_id"]]["projection_kind"] == "simple")
         tags[("entry", row["entry_id"])].add(row["tag_id"])
     for row in domains["mixed_use_tags"]:
         tags[("source", row["source_id"])].add(row["tag_id"])
@@ -56,7 +55,7 @@ def _validate(domains, indexes):
         require(sum((Decimal(row["amount"]) * (1 if row["side"] == "Debit" else -1) for row in postings), Decimal(0)) == 0)
         require(entry["projection_kind"] in {"simple", "journal"})
         if entry["projection_kind"] == "journal":
-            require(entry["simple_kind"] is None and entry["payee_id"] is None and entry["reference"] == ""
+            require(entry["simple_kind"] is None and entry["payee_id"] is None
                     and entry["mixed_use_source_id"] is None and entry["depreciation_asset_id"] is None)
             require(all(Decimal(row["amount"]) > 0 for row in postings))
             continue
@@ -183,7 +182,7 @@ def _validate(domains, indexes):
         require((row["entry_id"] is None) != (row["mixed_use_source_id"] is None), "relationship")
         if row["entry_id"]:
             entry = entries[row["entry_id"]]
-            require(entry["projection_kind"] == "simple" and entry["mixed_use_source_id"] is None
+            require(entry["mixed_use_source_id"] is None
                     and entry["depreciation_asset_id"] is None, "relationship")
         link_positions[(row["entry_id"], row["mixed_use_source_id"])].append(row["position"])
     for positions in link_positions.values():

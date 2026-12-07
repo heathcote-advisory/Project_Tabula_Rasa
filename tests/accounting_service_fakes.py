@@ -100,7 +100,8 @@ class Transactions:
             raise StorageConflictError("Selection changed")
         return [self._current(identity, by_id[identity]) for identity in identities]
 
-    def bulk_update(self, transaction_ids, *, expected, changes):
+    def bulk_update(self, transaction_ids, *, expected, changes, journal_ids=()):
+        assert not journal_ids
         self._call()
         current = self._selection(transaction_ids, expected)
         normalized = prepare_bulk_transaction_changes(
@@ -114,7 +115,8 @@ class Transactions:
             self.records[record["id"]].update(normalized)
         return {"status": "fully_applied", "count": str(len(current))}
 
-    def bulk_delete(self, transaction_ids, *, expected):
+    def bulk_delete(self, transaction_ids, *, expected, journal_ids=()):
+        assert not journal_ids
         self._call()
         current = self._selection(transaction_ids, expected)
         for record in current:
@@ -155,7 +157,7 @@ class Journals:
         self._call()
         return self._current(entry_id, None)
 
-    def _prepare(self, entry_id, postings, original=None):
+    def _prepare(self, entry_id, postings, original=None, create_payee=None):
         prepared = prepare_journal_postings(
             entry_id,
             postings,
@@ -163,6 +165,7 @@ class Journals:
             categories=self.references.categories,
             payees=self.references.payees.records,
             original_entry=original,
+            create_payee=create_payee,
         )
         other_ids = {
             posting["id"]
@@ -174,14 +177,16 @@ class Journals:
             raise StorageConflictError("Posting ID already exists")
         return prepared
 
-    def create(self, *, entry_id, txn_date, description, postings):
+    def create(self, *, entry_id, txn_date, description, postings, reference='', tag_ids=(), create_payee=None):
         self._call()
         existing = self.records.get(entry_id)
-        prepared = self._prepare(entry_id, postings, existing)
+        prepared = self._prepare(entry_id, postings, existing, create_payee)
         record = {
             "id": entry_id,
             "txn_date": txn_date,
             "description": description,
+            "reference": reference,
+            "tag_ids": list(tag_ids),
             "postings": prepared,
             "created_at": "test",
             "updated_at": "test",
@@ -192,17 +197,22 @@ class Journals:
         return deepcopy(record)
 
     def update(
-        self, entry_id, *, expected, txn_date=None, description=None, postings=None
+        self, entry_id, *, expected, txn_date=None, description=None, postings=None,
+        reference=None, tag_ids=None, create_payee=None,
     ):
         self._call()
         current = self._current(entry_id, expected)
         current["postings"] = self._prepare(
-            entry_id, current["postings"] if postings is None else postings, current
+            entry_id, current["postings"] if postings is None else postings, current, create_payee
         )
         if txn_date is not None:
             current["txn_date"] = txn_date
         if description is not None:
             current["description"] = description
+        if reference is not None:
+            current["reference"] = reference
+        if tag_ids is not None:
+            current["tag_ids"] = list(tag_ids)
         self.records[entry_id] = current
         return deepcopy(current)
 

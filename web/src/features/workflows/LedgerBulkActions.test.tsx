@@ -19,14 +19,18 @@ const row: Schemas['Transaction'] = { id: 'one', txn_date: '2026-10-05', kind: '
 const ledger: Schemas['LedgerItem'] = { id: 'one', record_id: 'one', entry_type: 'transaction', txn_date: row.txn_date,
   kind: row.kind, amount: row.amount, account: 'Cash', to_account: '', category: 'Office', payee: 'Vendor', tags: ['Job'],
   description: 'Memo', reference: '', receipt_count: 0, postings: [], source_type: '', recurring_schedule_id: '' };
+const journal: Schemas['Journal'] = { id: 'journal', txn_date: row.txn_date, reference: 'ADJ-1', description: 'Adjustment',
+  tag_ids: ['tag'], postings: [], created_at: 'now', updated_at: 'now', baseline: 'journal-baseline' };
+const journalLedger: Schemas['LedgerItem'] = { ...ledger, id: 'journal:journal', record_id: journal.id,
+  entry_type: 'journal', kind: 'Journal', description: journal.description };
 
-function setup(selected = [ledger], loaded = [row]) {
-  const onApplied = vi.fn(); const onCopy = vi.fn();
+function setup(selected = [ledger], transactions = [row], journals: Schemas['Journal'][] = []) {
+  const onApplied = vi.fn(); const onCopy = vi.fn(); const onJournalCopy = vi.fn();
   const router = createMemoryRouter([{ path: '/', element: <ScopeBoundary session={session}>
-    <LedgerBulkActions selected={selected} loaded={loaded} onApplied={onApplied} onCopy={onCopy} />
+    <LedgerBulkActions selected={selected} loaded={{ transactions, journals }} onApplied={onApplied} onCopy={onCopy} onJournalCopy={onJournalCopy} />
   </ScopeBoundary> }]);
   render(<RouterProvider router={router} />);
-  return { onApplied, onCopy };
+  return { onApplied, onCopy, onJournalCopy };
 }
 beforeEach(() => vi.restoreAllMocks());
 
@@ -57,7 +61,7 @@ it('preserves a rejected stale selection without retrying or replacing its basel
 
 it('requires acknowledgement and shows the complete count and total before permanent deletion', async () => {
   const remove = vi.spyOn(api, 'bulkDeleteTransactions').mockResolvedValue({ status: 'fully_applied', count: '2' });
-  setup([ledger, { ...ledger, id: 'two', record_id: 'two' }], [row, { ...row, id: 'two', amount: '2.50', baseline: 'second-baseline' }]);
+  setup([ledger, { ...ledger, id: 'two', record_id: 'two', amount: '2.50' }], [row, { ...row, id: 'two', amount: '2.50', baseline: 'second-baseline' }]);
   await userEvent.click(screen.getByRole('button', { name: 'Permanently delete selected' }));
   const confirm = screen.getByRole('button', { name: 'Confirm permanent deletion' });
   expect(confirm).toBeDisabled();
@@ -94,7 +98,7 @@ it.each(['update', 'delete'] as const)('locks the preserved selection after an u
   expect(write.mock.calls[0][1].expected).toEqual([{ id: 'one', baseline: 'original-baseline' }]);
 });
 
-it('blocks the whole journal/projection selection and only copies exactly one ordinary record', async () => {
+it('copies exactly one ordinary record', async () => {
   const prepare = vi.spyOn(api, 'prepareTransactionCopy').mockResolvedValue({ txn_date: row.txn_date, kind: row.kind,
     amount: row.amount, account_id: row.account_id, to_account_id: '', category_id: row.category_id,
     payee_id: '', tag_ids: [], description: 'Memo. Copy From one', reference: '', new_payee_name: '', new_tag_name: '' });
@@ -102,6 +106,32 @@ it('blocks the whole journal/projection selection and only copies exactly one or
   await userEvent.click(screen.getByRole('button', { name: 'Copy transaction' }));
   await waitFor(() => expect(onCopy).toHaveBeenCalledOnce());
   expect(prepare).toHaveBeenCalledWith(session, 'one', 'original-baseline');
+});
+
+it('confirms a mixed tag replacement with both original baselines', async () => {
+  const update = vi.spyOn(api, 'bulkUpdateTransactions').mockResolvedValue({ status: 'fully_applied', count: '2' });
+  setup([ledger, journalLedger], [row], [journal]);
+  expect(screen.queryByLabelText('Payee / customer')).not.toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'Copy journal' })).toBeDisabled();
+  await userEvent.click(screen.getByRole('button', { name: 'Clear all Tags' }));
+  await userEvent.click(screen.getByRole('button', { name: 'Review selected changes' }));
+  expect(update).not.toHaveBeenCalled();
+  await userEvent.click(screen.getByRole('button', { name: 'Confirm selected changes' }));
+  await waitFor(() => expect(update).toHaveBeenCalledWith(session, {
+    transaction_ids: ['one'], journal_ids: ['journal'],
+    expected: [{ id: 'one', baseline: row.baseline }, { id: 'journal', baseline: journal.baseline }],
+    changes: { tag_ids: [] },
+  }));
+});
+
+it('prepares a journal copy from the loaded journal baseline', async () => {
+  const draft = { txn_date: journal.txn_date, description: journal.description, reference: journal.reference,
+    tag_ids: journal.tag_ids, postings: journal.postings };
+  const prepare = vi.spyOn(api, 'prepareJournalCopy').mockResolvedValue(draft);
+  const { onJournalCopy } = setup([journalLedger], [], [journal]);
+  await userEvent.click(screen.getByRole('button', { name: 'Copy journal' }));
+  await waitFor(() => expect(onJournalCopy).toHaveBeenCalledWith(draft));
+  expect(prepare).toHaveBeenCalledWith(session, journal.id, journal.baseline);
 });
 
 it.each(['journal', 'mixed_use_expense', 'depreciation'])('never mutates the ordinary subset when selection includes %s', async protectedKind => {

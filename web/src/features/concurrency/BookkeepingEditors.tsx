@@ -73,7 +73,8 @@ export function TransactionEditor({ row, onClose }: { row: Schemas['Transaction'
 }
 
 function journalLoaded(row: Schemas['Journal']) {
-  const values: Schemas['JournalChanges'] = { txn_date: row.txn_date, description: row.description, postings: row.postings };
+  const values: Schemas['JournalChanges'] = { txn_date: row.txn_date, description: row.description,
+    reference: row.reference ?? '', tag_ids: row.tag_ids ?? [], postings: row.postings };
   return { values, metadata: metadata(row) };
 }
 
@@ -85,22 +86,30 @@ export function JournalFields({ form, creating = false }: { form: UseFormReturn<
   if (choices.pending) return <LoadingState label="Loading choices…" />;
   if (choices.error) return <ErrorNotice operation="read" error={choices.error} />;
   return <><FormSection title="Journal details"><TextField form={form} name="txn_date" label="Date" type="date" />
-    <div className="formSpan"><TextField form={form} name="description" label="Description / memo" multiline /></div></FormSection>
+    <TextField form={form} name="reference" label="Reference" />
+    <div className="formSpan"><TextField form={form} name="description" label="Description / memo" multiline /></div>
+    <SelectField form={form} name="tag_ids" label="Tags"
+      options={activeChoices(choices.tags, creating ? [] : form.formState.defaultValues?.tag_ids ?? [])} multiple /></FormSection>
     {lines.fields.map((line, index) => {
       const original = creating ? undefined : form.formState.defaultValues?.postings?.find(posting => posting?.id === line.id);
       const accounts = activeChoices(choices.accounts, [original?.target_type === 'account' ? original.target_id : undefined]);
       const payees = activeChoices(choices.payees, creating ? [] : [original?.payee_id]);
+      const payee = `postings.${index}.payee_id` as const;
+      const newPayee = `postings.${index}.new_payee_name` as const;
       return <div className="posting" key={line.formKey}>
       <FormSection title={'Posting ' + (index + 1)}><SelectField form={form} name={`postings.${index}.target_type`} label="Account or category" options={options(['account', 'category'])}
         onChange={() => form.setValue(`postings.${index}.target_id`, '', { shouldDirty: true })} />
       <SelectField form={form} name={`postings.${index}.target_id`} label="Target" options={[{ id: '', name: 'Choose target' }, ...(form.watch(`postings.${index}.target_type`) === 'account' ? accounts : choices.categories)]} />
       <SelectField form={form} name={`postings.${index}.side`} label="Side" options={options(['Debit', 'Credit'])} />
       <TextField form={form} name={`postings.${index}.amount`} label="Amount" inputMode="decimal" />
-      <SelectField form={form} name={`postings.${index}.payee_id`} label="Payee / customer" options={[blank, ...payees]} />
+      <SelectField form={form} name={payee} label="Payee / customer" options={[blank, ...payees]}
+        onChange={() => { if (form.getValues(payee)) form.setValue(newPayee, '', { shouldDirty: true }); }} />
+      <TextField form={form} name={newPayee} label="New payee name (optional)"
+        onChange={() => { if (form.getValues(newPayee)?.trim()) form.setValue(payee, '', { shouldDirty: true }); }} />
       <TextField form={form} name={`postings.${index}.description`} label="Description" multiline /></FormSection>
       <div className="actions"><ActionButton disabled={lines.fields.length <= 2} onClick={() => lines.remove(index)}>Remove posting {index + 1}</ActionButton></div>
     </div>; })}
-    <div className="actions"><ActionButton onClick={() => lines.append({ id: crypto.randomUUID(), target_type: 'account', target_id: '', side: 'Debit', amount: '0.00', payee_id: '', description: '' })}>Add posting</ActionButton></div>
+    <div className="actions"><ActionButton onClick={() => lines.append({ id: crypto.randomUUID(), target_type: 'account', target_id: '', side: 'Debit', amount: '0.00', payee_id: '', new_payee_name: '', description: '' })}>Add posting</ActionButton></div>
     <div role="status"><dl className="journalTotals"><div><dt>Total Debits:</dt>{' '}<dd>{totals.debit}</dd></div>
       <div><dt>Total Credits:</dt>{' '}<dd>{totals.credit}</dd></div><div><dt>Difference:</dt>{' '}<dd>{totals.difference}</dd></div></dl></div>
     {totals.entriesValid && !totals.balanced

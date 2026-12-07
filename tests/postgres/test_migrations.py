@@ -9,7 +9,7 @@ from tabula_rasa.infrastructure.postgres.runtime import DatabaseError
 def test_zero_to_head_repeated_upgrade_and_explicit_downgrade(empty_database):
     assert empty_database.health() == {"connected": True, "revision": None}
     upgrade(empty_database)
-    assert empty_database.health()["revision"] == head_revision() == "0031_billing_unlinks"
+    assert empty_database.health()["revision"] == head_revision() == "0032_journal_parity"
     with empty_database.transaction() as connection:
         entity(connection)
     upgrade(empty_database)
@@ -20,6 +20,24 @@ def test_zero_to_head_repeated_upgrade_and_explicit_downgrade(empty_database):
     with pytest.raises(ValueError, match="forward"):
         downgrade(empty_database, "base", allow_destructive=True)
     assert empty_database.health()["revision"] == head_revision()
+
+
+def test_journal_parity_upgrade_preserves_existing_untagged_journals(empty_database):
+    from alembic import command
+    from tabula_rasa.infrastructure.postgres.migrations import migration_config
+    from tests.postgres.core_support import journal_lines, seed_core
+
+    with empty_database.engine.begin() as connection:
+        command.upgrade(migration_config(connection), "0031_billing_unlinks")
+    alpha, beta = seed_core(empty_database)
+    journal = alpha.journals.create(entry_id='journal', txn_date='2026-10-01', postings=journal_lines())
+    other = beta.journals.create(entry_id='journal', txn_date='2026-10-01', postings=journal_lines())
+    upgrade(empty_database)
+    assert alpha.journals.get('journal') == journal and beta.journals.get('journal') == other
+    tag = alpha.tags.create('Adjustment')
+    updated = alpha.journals.update('journal', expected=journal, reference='ADJ-1', tag_ids=[tag['id']])
+    assert updated['reference'] == 'ADJ-1' and updated['tag_ids'] == [tag['id']]
+    assert updated['postings'] == journal['postings'] and beta.journals.get('journal') == other
 
 
 @pytest.mark.parametrize('base_revision', ['0010_workspace_lifecycle', '0009_external_connections', '0010_onboarding_routes', '0013_accounting_controls', '0014_document_locations', '0017_customer_exports'])
@@ -41,7 +59,7 @@ def test_onboarding_forward_upgrade_preserves_pending_login_and_existing_ledger(
     assert sessions.consume_login(invite_raw, invite.state) == invite
     with empty_database.transaction(read_only=True) as connection:
         assert connection.scalar(text('SELECT count(*) FROM business_entities')) == 1
-        assert current_revision(connection) == '0031_billing_unlinks'
+        assert current_revision(connection) == head_revision()
         assert {'workspace_invitations', 'workspace_bootstraps', 'external_connections', 'drive_oauth_requests', 'legacy_entity_claims'} <= set(inspect(connection).get_table_names())
 
 
@@ -58,7 +76,7 @@ def test_workspace_upgrade_extends_published_connections_revision(empty_database
         assert 'workspace_bootstraps' not in inspect(connection).get_table_names()
     upgrade(empty_database)
     with empty_database.transaction(read_only=True) as connection:
-        assert current_revision(connection) == '0031_billing_unlinks'
+        assert current_revision(connection) == head_revision()
         assert dict(connection.execute(text('SELECT * FROM business_entities')).mappings().one()) == original
         assert {'external_connections', 'drive_oauth_requests', 'legacy_entity_claims', 'document_locations', 'workspace_bootstraps',
                 'workspace_invitations'} <= set(inspect(connection).get_table_names())

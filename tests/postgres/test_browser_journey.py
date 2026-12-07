@@ -42,6 +42,41 @@ def test_staging_journey_and_preserved_other_entity(commercial, commercial_serve
     assert all(profile == 'alpha' for profile, _ in document_store.files)
 
 
+def test_journal_metadata_search_filter_and_copy_in_browser(commercial, commercial_server, native_browser):
+    alpha, beta, _, ids = commercial
+    source = alpha.journals.get(ids['journals'])
+    with native_browser('chromium') as browser:
+        with browser.new_context(base_url=commercial_server, viewport={'width': 1440, 'height': 1000}) as context:
+            page = context.new_page()
+            page.goto('/transactions')
+            parent = page.get_by_role('row').filter(has=page.get_by_role('rowheader', name='Journal', exact=True))
+            parent.get_by_role('button', name=re.compile(r'^Edit ')).click()
+            page.get_by_label('Reference', exact=True).fill('Adjustment ref 2026')
+            page.get_by_label('Tags', exact=True).select_option(ids['tags'])
+            page.get_by_label('New payee name (optional)', exact=True).first.fill('Journal vendor')
+            page.get_by_role('button', name='Save changes', exact=True).click()
+            expect(page.get_by_text('Changes saved.', exact=True)).to_be_visible()
+            page.get_by_role('button', name='Back to records', exact=True).click()
+            page.get_by_label('Tags', exact=True).select_option(ids['tags'])
+            page.get_by_label('Search transactions', exact=True).fill('adjustment ref 2026')
+            expect(page.get_by_text('1 matching entries', exact=True)).to_be_visible()
+            expect(parent.get_by_text('Job', exact=True)).to_be_visible()
+            expect(page.get_by_role('rowheader', name='↳ Posting', exact=True)).to_have_count(2)
+            expect(page.get_by_role('link', name=re.compile(r'^Receipts for '))).to_have_count(1)
+            page.get_by_role('button', name='Bulk actions', exact=True).click()
+            expect(page.get_by_role('button', name='Leave Bulk mode', exact=True)).to_be_visible()
+            parent.get_by_role('checkbox').check()
+            page.get_by_role('button', name='Copy journal', exact=True).click()
+            expect(page.get_by_label('Reference', exact=True)).to_have_value('Adjustment ref 2026')
+            expect(page.get_by_label('Payee / customer', exact=True).first.locator('option:checked')).to_have_text('Journal vendor')
+            page.get_by_role('button', name='Save journal copy', exact=True).click()
+            expect(page.get_by_text('Journal copied.', exact=True)).to_be_visible()
+    original, copy = sorted(alpha.journals.list(), key=lambda row: row['id'] != source['id'])
+    assert copy['tag_ids'] == original['tag_ids'] == [ids['tags']]
+    assert {line['id'] for line in copy['postings']}.isdisjoint(line['id'] for line in original['postings'])
+    assert not beta.journals.list()
+
+
 @pytest.mark.parametrize('references', ['delayed', 'unavailable'])
 def test_journal_delete_waits_for_reference_fields(commercial, commercial_server, references, native_browser):
     alpha, beta, _, _ = commercial
