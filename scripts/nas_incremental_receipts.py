@@ -305,12 +305,15 @@ def materialize(config, folder, business_position, identity, output):
     scope = scoped_key(config, enrollment)
     index = generation_index(config, folder)
     point = index['businesses'][scope]
-    manifest = json.loads(decrypt(config, folder / (scope + '.age'), identity))
-    if (manifest['format'] != FORMAT or manifest['binding_sha256'] != config['binding_sha256']
-            or manifest['generation'] != folder.name or manifest['enrollment'] != enrollment):
-        raise nas.BackupError('archive_integrity')
-    artifact = manifest['bookkeeping']
-    documents = documents_for(enrollment, artifact)
+    try:
+        manifest = json.loads(decrypt(config, folder / (scope + '.age'), identity))
+        if (manifest['format'] != FORMAT or manifest['binding_sha256'] != config['binding_sha256']
+                or manifest['generation'] != folder.name or manifest['enrollment'] != enrollment):
+            raise nas.BackupError('archive_integrity')
+        artifact = manifest['bookkeeping']
+        documents = documents_for(enrollment, artifact)
+    except (ValueError, TypeError, KeyError):
+        raise nas.BackupError('archive_integrity') from None
     if set(point['objects']) != {object_key(scope, doc) for doc in documents}:
         raise nas.BackupError('archive_integrity')
     pending = Path(tempfile.mkdtemp(prefix='.receipt-restore-', dir=parent))

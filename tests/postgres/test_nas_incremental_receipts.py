@@ -295,3 +295,25 @@ def test_interrupted_capture_reuses_published_checkpoint(nas_receipts, monkeypat
     assert len(downloads) == 5 and downloads[0] not in downloads[2:]
     assert first.read_bytes() == ciphertext
     assert len(list(config()['object_root'].glob('*/*/data.age'))) == 4
+
+
+@pytest.mark.parametrize('content', [b'{', b'null', b'{}'])
+def test_materialize_rejects_invalid_encrypted_manifest(nas_receipts, tmp_path, capsys, content):
+    config, path, _, identity, _, _, _, _, run = nas_receipts
+    selected = config()
+    generation = run()['generation']
+    folder = runner.generation_folder(selected, generation)
+    scope = incremental.scoped_key(selected, selected['entities'][0])
+    ciphertext = folder / (scope + '.age')
+    with runner.private_files():
+        index = incremental.generation_index(selected, folder)
+        ciphertext.unlink()
+        index['businesses'][scope]['manifest'] = incremental.encrypt(
+            selected, selected['recipients_file'], ciphertext, content)
+        runner.nas.write_json(folder / 'manifest.json', index)
+
+    output = tmp_path / 'recovered'
+    assert runner.main(['materialize', '--config', str(path), '--generation', generation,
+                        '--business-position', '1', '--identity-file', str(identity), '--output', str(output)]) == 1
+    assert json.loads(capsys.readouterr().out)['code'] == 'archive_integrity'
+    assert not output.exists()
