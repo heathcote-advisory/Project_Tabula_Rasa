@@ -264,6 +264,8 @@ def main():
     environ = os.environ
 
     def emit(event):
+        if event["status"] == "preflight_check":
+            print(f"Schema release preflight: {event['check']}", flush=True)
         with open(environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as output:
             print(json.dumps(event, sort_keys=True), file=output)
 

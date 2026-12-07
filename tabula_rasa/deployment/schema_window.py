@@ -274,6 +274,7 @@ def run(environ, *, read=release.api, metadata=release.image_metadata, verify=re
         "access_mode": "named_user", "rollback_from": None,
     }
     emit({**evidence, "status": "preflight_started"})
+    emit({"status": "preflight_check", "check": "release_and_writer_policy"})
     if candidate["release"] == previous["release"]:
         raise release.ReleaseError("The forward schema transition has no reviewed maintenance path.")
     worker_fence = None
@@ -296,14 +297,23 @@ def run(environ, *, read=release.api, metadata=release.image_metadata, verify=re
         if environment == "production":
             evidence.update(staging_evidence(image, candidate, preflight_env, read=read))
             production_target(preflight_env, read=read)
+    emit({"status": "preflight_check", "check": "render_job_queue"})
     verify_no_jobs(read, service, token)
+    emit({"status": "preflight_check", "check": "bound_database_inspection"})
     check_database(image, candidate, source, runtime_role, environ, apply=False)
-    smoke(private_origin, previous["release"])
+    emit({"status": "preflight_check", "check": "serving_release_smoke"})
+    try:
+        smoke(private_origin, previous["release"])
+    except NamedSmokeError as error:
+        raise release.ReleaseError(f"Preflight named-user smoke failed. {error}") from None
     if automatic:
         # Prove retained history before downtime. Refresh the point after drain
         # so it also covers writes committed during shutdown.
+        emit({"status": "preflight_check", "check": "recovery_checkpoint"})
         checkpoint(image, candidate, source, runtime_role, environ)
+        emit({"status": "preflight_check", "check": "release_revalidation"})
         evidence.update(revalidate())
+        emit({"status": "preflight_check", "check": "live_image_recheck"})
         if release.live_image(service, token, repository, read=read, metadata=metadata) != (previous_image, previous):
             raise release.ReleaseError("The live release changed during maintenance preflight.")
     elif approval(environ, now())[0] is None:
