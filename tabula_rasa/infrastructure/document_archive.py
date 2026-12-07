@@ -116,6 +116,12 @@ class DocumentArchive:
         raise DocumentValidationError('Recovery archive retirement requires a separate approved operation.')
 
 
+def archive_binding(entity_id, store_kind, scope_key, artifact):
+    return dict(format='tabula-rasa-receipt-bytes', version=1, entity_id=entity_id,
+                store_kind=store_kind, scope_key=scope_key,
+                content_sha256=artifact['manifest']['content_sha256'])
+
+
 def archive_documents(repository, source, path, artifact, *, dry_run=True, progress=None, before_publish=None):
     """Freeze writers. Resume exact verified files; publish completion metadata last."""
     entity_id = repository.entity_id
@@ -127,9 +133,7 @@ def archive_documents(repository, source, path, artifact, *, dry_run=True, progr
         raise DocumentValidationError('Receipt metadata or source binding changed. Freeze writers and re-plan backup.')
     validate_document_inventory(documents, source, entity_id)
     root = None if dry_run else _root(path, create=True)
-    binding = dict(format='tabula-rasa-receipt-bytes', version=1, entity_id=entity_id,
-                   store_kind=repository.store_kind, scope_key=source.scope_key,
-                   content_sha256=artifact['manifest']['content_sha256'])
+    binding = archive_binding(entity_id, repository.store_kind, source.scope_key, artifact)
     if root is not None:
         binding_path = _file(root, 'binding.json')
         if binding_path.exists():

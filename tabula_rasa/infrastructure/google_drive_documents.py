@@ -7,7 +7,7 @@ from collections.abc import Callable, Mapping
 from typing import Any
 
 from tabula_rasa.application.documents import (
-    DocumentError, DocumentReference, DocumentUpload, ReceiptInventory,
+    DocumentError, DocumentReference, DocumentUpload, DocumentValidationError, ReceiptInventory,
 )
 from tabula_rasa.google_drive import GoogleDriveError
 from tabula_rasa.receipt_manifest import ReceiptManifestError, receipt_reference_from_drive_file
@@ -97,6 +97,17 @@ class GoogleDriveDocumentStore:
         except (GoogleDriveError, ReceiptManifestError) as error:
             raise DocumentError(str(error)) from error
         return document_from_receipt_reference(profile_key, reference)
+
+    def fetch_bounded(self, profile_key: str, expected: DocumentReference) -> bytes:
+        document = self.metadata(profile_key, expected.storage_key)
+        actual, canonical = document.metadata, expected.metadata
+        if (document.storage_key != expected.storage_key or actual.document_id != canonical.document_id
+                or actual.byte_size != canonical.byte_size or actual.sha256 != canonical.sha256):
+            raise DocumentValidationError("Drive receipt identity or integrity metadata differs from the canonical receipt.")
+        try:
+            return self._client(profile_key).download_file(expected.storage_key, max_bytes=canonical.byte_size)
+        except GoogleDriveError as error:
+            raise DocumentError(str(error)) from error
 
     def fetch(self, profile_key: str, storage_key: str) -> bytes:
         document = self.metadata(profile_key, storage_key)

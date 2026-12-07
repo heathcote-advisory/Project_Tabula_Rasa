@@ -29,6 +29,34 @@ def _same_recovery_point(expected, current, *, promoted):
     return stable(original['documents']) == stable(restored['documents'])
 
 
+def drive_connection(database, payload, *, operation):
+    entity = payload['entity_id']
+    with database.transaction(read_only=True) as connection:
+        row = connection.execute(text("""SELECT * FROM external_connections
+            WHERE entity_id=:entity AND provider='google_drive'"""), {'entity': entity}).mappings().first()
+        managed = connection.scalar(text("SELECT EXISTS(SELECT 1 FROM external_connections WHERE entity_id=:entity AND provider='s3')"),
+                                    {'entity': entity})
+    if (managed or row is None or row['organization_id'] != payload['organization_id']
+            or row['profile_key'] != payload['profile_key']):
+        raise DocumentValidationError('The selected entity requires its exact Drive connection ownership.')
+    if operation != 'restore' and (row['store_scope_key'] != payload['scope_key']
+            or operation != 'verify-archive' and row['status'] != 'connected'):
+        raise DocumentValidationError('The source Drive connection is unavailable or differently bound.')
+    return row
+
+
+def current_drive_grant(secrets, row, environment):
+    entity = row['entity_id']
+    if secrets is None:
+        raise DocumentValidationError('Current-grant backup requires protected connection custody.')
+    current_grant = secrets.get(row['secret_ref'], environment=environment,
+        organization_id=row['organization_id'], entity_id=entity, provider='google_drive')
+    if (current_grant.get('profile_key') != row['profile_key']
+            or current_grant.get('scope_key') != row['store_scope_key']):
+        raise DocumentValidationError('Current grant differs from the selected Drive binding.')
+    return current_grant
+
+
 def execute_drive(database, secrets, payload, *, operation, environment, revision=0, apply=False,
                   expected_plan=None, approval_sha256=None, archive_path=None,
                   source_database_sha256=None, target_database_sha256=None, progress=None):
@@ -51,32 +79,15 @@ def execute_drive(database, secrets, payload, *, operation, environment, revisio
         raise DocumentValidationError('Restore requires separate source and destination database/Drive bindings.')
     exporter = create_postgres_export_service(database, entity)
     current = exporter.export()
-    with database.transaction(read_only=True) as connection:
-        row = connection.execute(text("""SELECT * FROM external_connections
-            WHERE entity_id=:entity AND provider='google_drive'"""), {'entity': entity}).mappings().first()
-        managed = connection.scalar(text("SELECT EXISTS(SELECT 1 FROM external_connections WHERE entity_id=:entity AND provider='s3')"),
-                                    {'entity': entity})
-    if (managed or row is None or row['organization_id'] != payload['organization_id']
-            or row['profile_key'] != payload['profile_key']):
-        raise DocumentValidationError('The selected entity requires its exact Drive connection ownership.')
+    row = drive_connection(database, payload, operation=operation)
     already_restored = operation == 'restore' and row['store_scope_key'] == payload['scope_key']
     if operation == 'restore' and not already_restored and row['revision'] != revision:
         raise DocumentValidationError('The Drive connection revision changed. Inspect and re-plan recovery.')
-    if operation != 'restore' and (row['store_scope_key'] != payload['scope_key']
-            or operation != 'verify-archive' and row['status'] != 'connected'):
-        raise DocumentValidationError('The source Drive connection is unavailable or differently bound.')
     if archive is not None and not _same_recovery_point(archive.artifact, current, promoted=already_restored):
         raise DocumentValidationError('The database and receipt archive are different recovery points.')
     use_current_grant = operation == 'backup' and payload['google_drive_oauth'] == payload['google_drive'] == {}
     if use_current_grant:
-        if secrets is None:
-            raise DocumentValidationError('Current-grant backup requires protected connection custody.')
-        current_grant = secrets.get(row['secret_ref'], environment=environment,
-            organization_id=row['organization_id'], entity_id=entity, provider='google_drive')
-        if (current_grant.get('profile_key') != row['profile_key']
-                or current_grant.get('scope_key') != row['store_scope_key']):
-            raise DocumentValidationError('Current grant differs from the selected Drive binding.')
-        payload = current_grant
+        payload = current_drive_grant(secrets, row, environment)
     plan = digest({'database_sha256': fingerprint, 'payload_sha256': digest(payload), 'operation': operation,
         'revision': revision, 'current_sha256': current['manifest']['content_sha256'],
         'archive_sha256': archive.artifact['manifest']['content_sha256'] if archive else None,

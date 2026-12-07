@@ -46,5 +46,11 @@ class EntityDocumentStore:
     def fetch(self, entity_id, storage_key):
         return self.store.fetch(self._scope(entity_id), storage_key)
 
+    def fetch_bounded(self, entity_id, expected):
+        profile_key = self._scope(entity_id)
+        if expected.profile_key != entity_id:
+            raise DocumentValidationError("Document storage belongs to a different business entity.")
+        return self.store.fetch_bounded(profile_key, replace(expected, profile_key=profile_key))
+
     def delete(self, entity_id, storage_key):
         return self.store.delete(self._scope(entity_id), storage_key)

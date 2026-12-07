@@ -11,6 +11,37 @@ from tabula_rasa.google_drive import (
 
 from ._support import FakeResponse, DriveSession, drive_error, drive_settings, oauth_config
 
+@pytest.mark.parametrize('chunks, succeeds', [([b'ex', b'act'], True), ([b'ex', b'tra!'], False)])
+def test_bounded_download_streams_and_closes_on_size_mismatch(monkeypatch, chunks, succeeds):
+    from contextlib import contextmanager
+
+    client = GoogleDriveClient(oauth_config(), drive_settings())
+    closed = []
+
+    @contextmanager
+    def response():
+        class Stream:
+            def iter_content(self, *, chunk_size):
+                assert chunk_size == 6
+                yield from chunks
+        try:
+            yield Stream()
+        finally:
+            closed.append(True)
+
+    def request(_method, _url, **options):
+        assert options['stream'] is True
+        return response()
+
+    monkeypatch.setattr(client, '_request', request)
+    if succeeds:
+        assert client.download_file('synthetic-id', max_bytes=5) == b'exact'
+    else:
+        with pytest.raises(GoogleDriveAccessError, match='exceeded the expected size'):
+            client.download_file('synthetic-id', max_bytes=5)
+    assert closed == [True]
+
+
 class TestGoogleDriveReceipts:
     def test_download_outage_recovers_without_reusing_another_profile(self):
         north_bytes, south_bytes = b'north receipt', b'south receipt'

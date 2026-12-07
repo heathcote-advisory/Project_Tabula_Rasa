@@ -23,13 +23,20 @@ _RATE_LIMIT_REASONS = ("rateLimitExceeded", "userRateLimitExceeded")
 _QUOTA_LIMIT_REASONS = ("dailyLimitExceeded", "storageQuotaExceeded")
 
 
-def _forbidden_reason(response: requests.Response) -> str:
+def _forbidden_reason(response: requests.Response, *, streamed: bool = False) -> str:
     """Read a consistent reason from a small Drive error envelope."""
-    if len(response.content) > 16_384:
-        return ""
     try:
-        payload = response.json()
-    except (ValueError, RecursionError):
+        if streamed:
+            chunks = response.iter_content(chunk_size=16_385)
+            first = next(chunks, b"")
+            if len(first) > 16_384 or next(chunks, b""):
+                return ""
+            payload = json.loads(first)
+        else:
+            if len(response.content) > 16_384:
+                return ""
+            payload = response.json()
+    except (ValueError, RecursionError, requests.RequestException):
         return ""
     error = payload.get("error") if isinstance(payload, dict) else None
     entries = error.get("errors") if isinstance(error, dict) else None
@@ -188,11 +195,14 @@ class _DriveClientCore:
                 continue
             if response.status_code in expected:
                 return response
+            reason = (_forbidden_reason(response, streamed=bool(kwargs.get("stream")))
+                      if response.status_code == 403 else "")
+            if kwargs.get("stream"):
+                response.close()
             if response.status_code == 401 and not refreshed_after_unauthorized:
                 self._refresh()
                 refreshed_after_unauthorized = True
                 continue
-            reason = _forbidden_reason(response) if response.status_code == 403 else ""
             if reason in _QUOTA_LIMIT_REASONS:
                 raise GoogleDriveAccessError(
                     "Google Drive has reached a quota or storage limit."
@@ -373,11 +383,25 @@ class _DriveClientCore:
         )
 
 
-    def download_file(self, file_id: str) -> bytes:
-        """Download an authorized file for validation or recovery."""
+    def download_file(self, file_id: str, *, max_bytes: int | None = None) -> bytes:
+        """Download an authorized file, optionally stopping at a canonical size limit."""
+        if max_bytes is not None and (type(max_bytes) is not int or max_bytes <= 0):
+            raise ValueError("Expected a positive download bound.")
         response = self._request(
             "GET",
             f"{DRIVE_API_ROOT}/files/{file_id}",
             params={"alt": "media", "supportsAllDrives": "true"},
+            **({"stream": True} if max_bytes is not None else {}),
         )
-        return response.content
+        if max_bytes is None:
+            return response.content
+        content = bytearray()
+        try:
+            with response as stream:
+                for chunk in stream.iter_content(chunk_size=min(65536, max_bytes + 1)):
+                    if len(content) + len(chunk) > max_bytes:
+                        raise GoogleDriveAccessError("Receipt download exceeded the expected size.")
+                    content.extend(chunk)
+        except requests.RequestException as exc:
+            raise GoogleDriveAccessError("Receipt download was interrupted.", retryable=True) from exc
+        return bytes(content)

@@ -206,6 +206,31 @@ def test_failed_slot_is_consumed_preserves_prior_success_and_manual_retry_allowe
     assert runner.backup(config, path)['status'] == 'complete'
 
 
+@pytest.mark.parametrize('error', [KeyboardInterrupt(), SystemExit(130)])
+def test_incremental_interrupt_propagates_and_releases_locks(configured, monkeypatch, error):
+    path, raw, _ = configured
+    del raw['temporary_directory'], raw['max_documents']
+    private_json(path, {**raw, 'format': 2})
+    config = runner.load_config(path)
+    root = config['root']
+    root.mkdir(parents=True, mode=0o700)
+    private_json(root / 'status.json', {'result': 'complete', 'last_success': 'prior'})
+
+    def interrupt(*args, **kwargs):
+        raise error
+
+    monkeypatch.setattr(runner.nas, 'command', interrupt)
+    with pytest.raises(type(error)) as raised:
+        runner.backup(config, path)
+
+    assert raised.value is error
+    state = runner.nas.read_state(root)
+    assert state['result'] == 'failed'
+    assert state['last_success'] == 'prior'
+    assert not (root / '.lock').exists()
+    assert not (config['object_root'] / '.lock').exists()
+
+
 def test_overlap_capacity_and_missing_or_running_state_fail_closed(configured, monkeypatch):
     path, _, config = configured
     config['root'].mkdir(parents=True)
