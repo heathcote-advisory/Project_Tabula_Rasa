@@ -57,6 +57,27 @@ def test_selection_uses_only_the_live_release_artifact_and_defers_late_staging()
     assert f"name={name}" in github.call_args.args[0]
 
 
+def test_cli_logs_preflight_check_without_unexpected_exception_details(monkeypatch, tmp_path, capsys):
+    summary = tmp_path / "summary.md"
+    monkeypatch.setenv("GITHUB_STEP_SUMMARY", str(summary))
+    monkeypatch.setattr("sys.argv", ["automatic_release"])
+
+    def fail_preflight(environ, *, emit):
+        emit({"status": "preflight_check", "check": "recovery_checkpoint"})
+        raise RuntimeError("private fixture payload")
+
+    monkeypatch.setattr(automatic_release, "run", fail_preflight)
+
+    with pytest.raises(SystemExit) as stopped:
+        automatic_release.main()
+
+    assert str(stopped.value) == "Automatic release blocked. Inspect the last release phase privately."
+    assert capsys.readouterr().out == "Schema release preflight: recovery_checkpoint\n"
+    assert summary.read_text(encoding="utf-8").splitlines() == [
+        '{"check": "recovery_checkpoint", "status": "preflight_check"}',
+    ]
+
+
 def test_production_enablement_has_no_provider_side_effects():
     provider = Mock()
     result = automatic_release.run({**ENV, "TABULA_RASA_ENVIRONMENT": "production"},

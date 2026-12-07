@@ -143,8 +143,10 @@ its process URL is absent: an explicitly injected URL is mandatory here.
 
 ### Scheduled schema window failure
 
-Use the failed GitHub Actions phase and any Render deployment ID from the
-summary. Page the release operator through the configured workflow failure
+Use the last `preflight_check` marker or later release phase in the GitHub
+Actions summary and any Render deployment ID to locate the failure. Automatic
+promotion also prints the preflight check name to the step log before each
+check. Page the release operator through the configured workflow failure
 notification. A runner cancellation or timeout after the ingress phase needs
 the same investigation. Pause new promotions and keep external writers
 stopped. Privately verify Render maintenance, suspension, instances and live

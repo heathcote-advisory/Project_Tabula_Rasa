@@ -8,6 +8,7 @@ import pytest
 import yaml
 
 from tabula_rasa.deployment import release, schema_window
+from tabula_rasa.deployment.smoke import NamedSmokeError
 from tabula_rasa.migration.model import digest
 
 
@@ -295,6 +296,27 @@ def test_preflight_refuses_invalid_inputs_without_downtime(staging, monkeypatch,
     with pytest.raises(release.ReleaseError):
         staging.run(environ=environ)
     assert not staging.actions and not staging.maintenance
+
+
+@pytest.mark.parametrize(
+    ("error", "expected_error", "diagnostic"),
+    [
+        (NamedSmokeError("Public HTTP probe request failed."), release.ReleaseError,
+         "Preflight named-user smoke failed. Public HTTP probe request failed."),
+        (RuntimeError("private fixture payload"), RuntimeError, "private fixture payload"),
+    ],
+)
+def test_preflight_reports_serving_smoke_failure_before_downtime(staging, error, expected_error, diagnostic):
+    staging.smoke = Mock(side_effect=error)
+
+    with pytest.raises(expected_error) as stopped:
+        staging.run()
+
+    assert str(stopped.value) == diagnostic
+    assert staging.emit.call_args.args[0] == {"status": "preflight_check", "check": "serving_release_smoke"}
+    assert "private fixture payload" not in str(staging.emit.call_args_list)
+    assert staging.actions == ["inspect"]
+    assert staging.live_image == PRIOR_IMAGE and staging.schema == PRIOR["schema"]
 
 
 def test_compatible_release_and_preflight_delay_skip_without_downtime(staging):
