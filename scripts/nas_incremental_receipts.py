@@ -264,7 +264,7 @@ def capture(config, partial, database, secrets, *, previous, seed_map, started_a
             'downloaded_bytes': downloaded}
 
 
-def generation_index(config, folder, *, verify_objects=False):
+def generation_index(config, folder, *, verify_objects=False, business_scope=None):
     try:
         nas.protected(folder.parent, directory=True)
         nas.protected(folder, directory=True)
@@ -274,7 +274,10 @@ def generation_index(config, folder, *, verify_objects=False):
                 or index['generation'] != folder.name
                 or set(index['businesses']) != {scoped_key(config, row) for row in config['entities']}):
             raise ValueError
-        for scope, point in index['businesses'].items():
+        businesses = index['businesses']
+        if business_scope is not None:
+            businesses = {business_scope: businesses[business_scope]}
+        for scope, point in businesses.items():
             check_cipher(folder / (scope + '.age'), point['manifest'])
             if verify_objects:
                 for key, expected in point['objects'].items():
@@ -303,7 +306,7 @@ def materialize(config, folder, business_position, identity, output):
     identity = nas.protected(identity)
     enrollment = config['entities'][business_position - 1]
     scope = scoped_key(config, enrollment)
-    index = generation_index(config, folder)
+    index = generation_index(config, folder, business_scope=scope)
     point = index['businesses'][scope]
     try:
         manifest = json.loads(decrypt(config, folder / (scope + '.age'), identity))

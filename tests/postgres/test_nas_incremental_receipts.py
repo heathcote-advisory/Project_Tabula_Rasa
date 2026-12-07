@@ -297,6 +297,22 @@ def test_interrupted_capture_reuses_published_checkpoint(nas_receipts, monkeypat
     assert len(list(config()['object_root'].glob('*/*/data.age'))) == 4
 
 
+def test_materialize_recovers_intact_business_when_other_manifest_is_missing(nas_receipts, tmp_path):
+    config, _, _, identity, _, _, _, _, run = nas_receipts
+    selected = config()
+    generation = run()['generation']
+    folder = runner.generation_folder(selected, generation)
+    missing_scope = incremental.scoped_key(selected, selected['entities'][1])
+    (folder / (missing_scope + '.age')).unlink()
+
+    with pytest.raises(runner.nas.BackupError, match='archive_integrity'):
+        runner.verify_generation(selected, generation)
+    assert materialize(selected, generation, 1, identity, tmp_path / 'intact')['documents'] == 2
+    with pytest.raises(runner.nas.BackupError, match='archive_integrity'):
+        materialize(selected, generation, 2, identity, tmp_path / 'missing')
+    assert not (tmp_path / 'missing').exists()
+
+
 @pytest.mark.parametrize('content', [b'{', b'null', b'{}'])
 def test_materialize_rejects_invalid_encrypted_manifest(nas_receipts, tmp_path, capsys, content):
     config, path, _, identity, _, _, _, _, run = nas_receipts

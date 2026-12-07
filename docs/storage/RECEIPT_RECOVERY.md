@@ -462,8 +462,10 @@ python -m scripts.nas_receipt_backup materialize --config /private/incremental.j
 
 This verifies the selected manifest, authenticates decryption and verifies
 every restored receipt's canonical size and SHA-256 before publishing the
-existing-format archive. Use its `bookkeeping.json` to identify the matching DB
-point, then use [isolated Drive and PostgreSQL restore](#isolated-drive-and-postgresql-restore)
+existing-format archive. You can recover a business with intact data even if
+another business's manifest is missing or damaged. Whole-generation verification
+checks all enrolled businesses. Use the archive's `bookkeeping.json` to identify
+the matching DB point, then use [isolated Drive and PostgreSQL restore](#isolated-drive-and-postgresql-restore)
 to confirm exact bytes and links. Repeat for each business. Keep age identities
 out of capture and status jobs.
 
