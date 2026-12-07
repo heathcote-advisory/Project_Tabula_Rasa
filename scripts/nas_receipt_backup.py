@@ -4,6 +4,7 @@ Run with python -m scripts.nas_receipt_backup. Private configuration and output
 stay outside Git. Status needs neither a database nor a Google grant.
 """
 import argparse
+from contextlib import nullcontext
 from datetime import timedelta
 import hashlib
 import json
@@ -26,6 +27,9 @@ def load_config(path):
     required = {'environment', 'database_sha256', 'storage', 'storage_marker', 'recipients_file',
                 'approval_sha256', 'entities', 'schedule', 'minimum_free_bytes', 'max_capture_bytes',
                 'max_documents', 'timeout_seconds', 'delay_seconds', 'temporary_directory'}
+    incremental = type(raw.get('format')) is int and raw['format'] == 2
+    if incremental:
+        required = required - {'max_documents', 'temporary_directory'} | {'format'}
     if set(raw) != required or raw['environment'] != 'production':
         raise ValueError('Exact production receipt configuration required.')
     for key in ('database_sha256', 'approval_sha256'):
@@ -36,7 +40,7 @@ def load_config(path):
         raise ValueError('Explicit receipt cadence required.')
     for key, maximum in [('minimum_free_bytes', 10**15), ('max_capture_bytes', 10**12),
                          ('max_documents', 100000), ('timeout_seconds', 7200), ('delay_seconds', 60)]:
-        if type(raw[key]) is not int or not 1 <= raw[key] <= maximum:
+        if key in required and (type(raw[key]) is not int or not 1 <= raw[key] <= maximum):
             raise ValueError('Invalid workload limit.')
     entities = raw['entities']
     if not isinstance(entities, list) or not 1 <= len(entities) <= 20:
@@ -54,9 +58,6 @@ def load_config(path):
         if len({row[key] for row in entities}) != len(entities):
             raise ValueError('Distinct entities and folders required.')
     storage = private_directory(raw['storage'])
-    temporary = private_directory(raw['temporary_directory']).resolve()
-    if (temporary.is_relative_to(storage.resolve()) or storage.resolve().is_relative_to(temporary)):
-        raise ValueError('Temporary memory storage must be separate from archives.')
     marker = nas.protected(storage / '.receipt-backup-marker')
     if marker.read_text(encoding='utf-8').strip() != raw['storage_marker']:
         raise ValueError('Storage mount differs.')
@@ -64,10 +65,17 @@ def load_config(path):
     # Changing enrollment, cadence, approval or recipients cannot inherit old health.
     recipients_sha256 = nas.digest(recipients)
     binding = sha({**raw, 'recipients_sha256': recipients_sha256})
-    return {**raw, 'recipients_sha256': recipients_sha256, 'storage': storage,
-            'recipients_file': recipients, 'binding_sha256': binding,
-            'temporary_directory': temporary,
-            'root': storage / 'receipt-bytes' / 'production' / raw['database_sha256'] / binding}
+    config = {**raw, 'recipients_sha256': recipients_sha256, 'storage': storage,
+              'recipients_file': recipients, 'binding_sha256': binding}
+    root = storage / 'receipt-bytes' / 'production' / raw['database_sha256']
+    if incremental:
+        return {**config, 'root': root / 'incremental' / 'points' / binding,
+                'object_root': root / 'incremental' / 'objects'}
+    temporary = private_directory(raw['temporary_directory']).resolve()
+    if temporary.is_relative_to(storage.resolve()) or storage.resolve().is_relative_to(temporary):
+        raise ValueError('Temporary memory storage must be separate from archives.')
+    return {**config, 'temporary_directory': temporary, 'root': root / binding}
+
 
 
 def selector(row):
@@ -76,7 +84,7 @@ def selector(row):
 
 
 def capacity(config):
-    # Only ciphertext reaches persistent storage. Plaintext and tar use tmpfs.
+    # Reserve space for the batch and metadata, without counting retained history.
     free = shutil.disk_usage(config['storage']).free
     if free < config['minimum_free_bytes'] + config['max_capture_bytes'] + 64 * 1024**2:
         raise nas.BackupError('storage')
@@ -110,10 +118,18 @@ def slot(config, now):
     return nas.latest_slot(now, twice_daily=config['schedule'] == 'twice_daily')
 
 
-def verify_generation(config, generation):
+def generation_folder(config, generation):
     if not re.fullmatch(r'\d{8}T\d{12}Z-[a-f0-9]{32}', generation):
         raise nas.BackupError('integrity')
-    folder = config['root'] / 'complete' / generation
+    return config['root'] / 'complete' / generation
+
+
+def verify_generation(config, generation, *, verify_objects=True):
+    folder = generation_folder(config, generation)
+    if config.get('format') == 2:
+        from scripts.nas_incremental_receipts import generation_index
+
+        return generation_index(config, folder, verify_objects=verify_objects)
     manifest = json.loads(nas.protected(folder / 'manifest.json').read_text(encoding='utf-8'))
     archive = nas.protected(folder / 'receipts.tar.age')
     if (manifest.get('binding_sha256') != config['binding_sha256']
@@ -135,8 +151,12 @@ def health(config, now, *, lock_held=False):
             stale = True
         result.update(status='stale' if stale else 'healthy', last_success=manifest['completed_at'],
                       backup_age_seconds=int((now-captured).total_seconds()))
-    if state.get('result') in {'running', 'failed'}:
+    if state.get('result') in {'running', 'failed', 'progress'}:
         result['status'] = state['result']
+        if state.get('code'):
+            result['code'] = state['code']
+        if state['result'] == 'progress':
+            result['processed_bytes'] = state['processed_bytes']
         if state['result'] == 'running' and now-nas.parse_time(state['started_at']) > nas.GRACE:
             result['status'] = 'overdue'
     if not lock_held and (config['root'] / '.lock').exists() != (state.get('result') == 'running'):
@@ -274,16 +294,49 @@ def encrypt(config, partial, started_at):
         raise ValueError('Unsafe transient directory.')
     shutil.rmtree(work)
 
-def backup(config, config_path, *, scheduled=False):
+def capture_incremental(config, partial, attempt, seed_map_path):
+    from scripts import nas_incremental_receipts as incremental
+    from tabula_rasa.infrastructure.connection_secrets import ConnectionSecrets
+    from tabula_rasa.infrastructure.postgres.identity import database_identity
+
+    previous = attempt.get('last_success')
+    points = verify_generation(config, previous, verify_objects=False)['businesses'] if previous else {}
+    seed_map = {}
+    if seed_map_path is not None:
+        seed_map = incremental.read_json(seed_map_path)
+        if (not isinstance(seed_map, dict) or set(seed_map) - {row['entity_id'] for row in config['entities']}
+                or any(not isinstance(value, str) or not Path(value).is_absolute() for value in seed_map.values())):
+            raise nas.BackupError('configuration')
+        seed_map = {entity: private_directory(path) for entity, path in seed_map.items()}
+    database = open_database()
+    try:
+        if database_identity(database) != config['database_sha256']:
+            raise nas.BackupError('source_binding')
+        secrets = ConnectionSecrets.from_environment(dict(os.environ))
+        result = incremental.capture(config, partial, database, secrets, previous=points, seed_map=seed_map,
+                                     started_at=attempt['capture_started_at'])
+        nas.write_json(partial / 'capture-result.json', result)
+    finally:
+        database.dispose()
+
+
+def backup(config, config_path, *, scheduled=False, seed_map=None):
     root = config['root']
     root.mkdir(parents=True, exist_ok=True, mode=0o700)
-    with nas.guard(root):
+    incremental = config.get('format') == 2
+    if incremental:
+        config['object_root'].mkdir(parents=True, exist_ok=True, mode=0o700)
+        nas.protected(config['object_root'], directory=True)
+    object_guard = nas.guard(config['object_root']) if incremental else nullcontext()
+    with object_guard, nas.guard(root):
         now = nas.instant()
         state = nas.read_state(root)
         current_slot = nas.stamp(slot(config, now))
         if scheduled and (state.get('attempted_slot') == current_slot or
-                state.get('last_success') and nas.parse_time(verify_generation(config, state['last_success'])['capture_started_at']) >= slot(config, now)):
+                state.get('last_success') and nas.parse_time(verify_generation(config, state['last_success'], verify_objects=False)['capture_started_at']) >= slot(config, now)):
             return {'status': 'no_attempt', 'health': health(config, now, lock_held=True)['status']}
+        state.pop('code', None)
+        state.pop('processed_bytes', None)
         state.update(result='running', attempted_slot=current_slot, started_at=nas.stamp(now))
         nas.write_json(root / 'status.json', state)
         for parent in (root, *root.parents):
@@ -295,26 +348,73 @@ def backup(config, config_path, *, scheduled=False):
         try:
             capacity(config)
             partial.mkdir(parents=True, mode=0o700)
-            nas.write_json(partial / 'attempt.json', {'binding_sha256': config['binding_sha256'],
-                'capture_started_at': state['started_at']})
-            nas.command([sys.executable, '-m', 'scripts.nas_receipt_backup', '_capture',
-                         '--config', str(config_path), '--generation', generation],
-                        dict(os.environ), 'source', timeout=config['timeout_seconds'],
+            attempt = {'binding_sha256': config['binding_sha256'], 'capture_started_at': state['started_at']}
+            if incremental:
+                attempt['last_success'] = state.get('last_success')
+            nas.write_json(partial / 'attempt.json', attempt)
+            command = [sys.executable, '-m', 'scripts.nas_receipt_backup', '_capture',
+                       '--config', str(config_path), '--generation', generation]
+            if seed_map is not None:
+                command.extend(['--seed-map', str(seed_map)])
+            nas.command(command, dict(os.environ), 'source', timeout=config['timeout_seconds'],
                         failure_status=partial / 'capture-process.json')
-            encrypt(config, partial, state['started_at'])
+            capture_result = {}
+            manifest = None
+            if incremental:
+                from scripts.nas_incremental_receipts import generation_index, read_json
+
+                if load_config(config_path)['binding_sha256'] != config['binding_sha256']:
+                    raise nas.BackupError('source_binding')
+                capture_result = read_json(partial / 'capture-result.json')
+                if capture_result['status'] == 'progress':
+                    state.update(result='progress', code=capture_result['code'],
+                                 processed_bytes=capture_result['processed_bytes'])
+                    shutil.rmtree(partial)
+                    nas.write_json(root / 'status.json', state)
+                    return capture_result
+                manifest = generation_index(config, partial)
+            else:
+                encrypt(config, partial, state['started_at'])
             complete = root / 'complete'
             complete.mkdir(exist_ok=True, mode=0o700)
             partial.rename(complete / generation)
-            manifest = verify_generation(config, generation)
+            if manifest is None:
+                manifest = verify_generation(config, generation)
             for directory in (complete / generation, complete, partial.parent, root):
                 nas.sync_directory(directory)
             state.update(result='complete', last_success=generation, completed_at=manifest['completed_at'])
             nas.write_json(root / 'status.json', state)
-            return {'status': 'complete', 'generation': generation}
-        except BaseException:
+            return {**capture_result, 'status': 'complete', 'generation': generation}
+        except BaseException as error:
             state.update(result='failed')
+            if incremental:
+                from scripts.nas_incremental_receipts import CODES
+
+                code = str(error) if isinstance(error, nas.BackupError) else 'unavailable'
+                failure = partial / 'capture-failure.json'
+                if code == 'source' and failure.is_file():
+                    try:
+                        child = json.loads(failure.read_text(encoding='utf-8'))
+                        code = child.get('code') or child.get('cause') or child.get('kind', code)
+                    except (OSError, ValueError):
+                        pass
+                state['code'] = code if code in CODES or code in nas.GUIDANCE else 'source'
+                nas.write_json(root / 'status.json', state)
+                raise nas.BackupError(state['code']) from None
             nas.write_json(root / 'status.json', state)
             raise
+
+
+def run_batches(config, config_path, seed_map, batches):
+    """Resume budget-limited batches and stop on the first complete point or failure."""
+    totals = dict(processed_bytes=0, seeded_bytes=0, downloaded_bytes=0)
+    for count in range(1, batches + 1):
+        result = backup(config, config_path, seed_map=seed_map)
+        for key in totals:
+            totals[key] += result[key]
+        if result['status'] == 'complete':
+            break
+    return {**result, **totals, 'batches': count}
 
 
 def capture_failure(error):
@@ -343,17 +443,22 @@ def capture_failure(error):
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('action', choices=['inventory', 'run', 'scheduled', 'status', 'verify', 'schema-check', '_capture'])
+    parser.add_argument('action', choices=['inventory', 'run', 'scheduled', 'status', 'verify', 'schema-check', 'materialize', '_capture'])
     parser.add_argument('--config', type=Path)
     parser.add_argument('--database-sha256')
     parser.add_argument('--output', type=Path)
     parser.add_argument('--generation')
     parser.add_argument('--schema', action='append', help='Expected database revision for schema-check. Repeat for each revision.')
+    parser.add_argument('--seed-map', type=Path)
+    parser.add_argument('--batches', type=int, help='Run up to this many bounded incremental batches.')
+    parser.add_argument('--identity-file', type=Path)
+    parser.add_argument('--business-position', type=int)
     parser.add_argument('--notify', action='store_true')
     args = parser.parse_args(argv)
     if args.action == 'schema-check':
         if not args.schema or args.notify or any(value is not None for value in (
-                args.config, args.database_sha256, args.output, args.generation)):
+                args.config, args.database_sha256, args.output, args.generation,
+                args.seed_map, args.batches, args.identity_file, args.business_position)):
             parser.error('schema-check requires --schema and accepts no backup or notification options.')
         from tabula_rasa.bookkeeping_export.schema import SUPPORTED_DATABASE_REVISIONS
 
@@ -366,8 +471,14 @@ def main(argv=None):
         parser.error('--schema is only supported by schema-check.')
     with private_files():
         try:
-            if args.notify and args.action == 'verify':
+            if args.notify and args.action in {'verify', 'materialize'}:
                 raise ValueError('Only current operating health may signal backup freshness.')
+            if args.batches is not None and (args.action != 'run' or args.batches < 1):
+                raise ValueError('A positive batch count requires a manual run.')
+            if args.seed_map is not None and args.action not in {'run', '_capture'}:
+                raise ValueError('Seeding is a manual capture operation.')
+            if args.action != 'materialize' and (args.identity_file is not None or args.business_position is not None):
+                raise ValueError('Recovery identity and business selection require materialize.')
             if args.action == 'inventory':
                 if args.notify or args.output is None or not args.output.is_absolute():
                     raise ValueError('Private inventory output required.')
@@ -385,6 +496,8 @@ def main(argv=None):
                 print(json.dumps({'status': 'inventoried', 'scope': 'sql_metadata_only'}))
                 return 0
             config = load_config(args.config)
+            if (args.seed_map is not None or args.batches is not None) and config.get('format') != 2:
+                raise ValueError('Seeding and multiple batches require the incremental format.')
             if args.action == '_capture':
                 if args.notify or not re.fullmatch(r'\d{8}T\d{12}Z-[a-f0-9]{32}', args.generation or ''):
                     raise ValueError('Invalid child invocation.')
@@ -392,22 +505,48 @@ def main(argv=None):
                 attempt = json.loads(nas.protected(partial / 'attempt.json').read_text(encoding='utf-8'))
                 if attempt['binding_sha256'] != config['binding_sha256']:
                     raise ValueError('Configuration changed.')
-                capture(config, partial)
+                if config.get('format') == 2:
+                    from scripts.nas_incremental_receipts import CODES
+
+                    try:
+                        capture_incremental(config, partial, attempt, args.seed_map)
+                    except nas.BackupError as error:
+                        if str(error) in CODES or str(error) in nas.GUIDANCE:
+                            nas.write_json(partial / 'capture-failure.json', {'code': str(error)})
+                        raise
+                else:
+                    capture(config, partial)
                 return 0
             if args.action == 'status':
                 result = health(config, nas.instant())
             elif args.action == 'verify':
                 verify_generation(config, args.generation or '')
                 result = {'status': 'verified', 'scope': 'ciphertext_checksum'}
+            elif args.action == 'materialize':
+                from scripts.nas_incremental_receipts import materialize
+
+                if (config.get('format') != 2 or args.business_position is None
+                        or args.identity_file is None or args.output is None):
+                    raise ValueError('Incremental recovery requires a business, identity and private output.')
+                result = materialize(config, generation_folder(config, args.generation or ''),
+                                     args.business_position, args.identity_file, args.output)
+            elif args.batches is not None:
+                result = run_batches(config, args.config, args.seed_map, args.batches)
             else:
-                result = backup(config, args.config, scheduled=args.action == 'scheduled')
+                result = backup(config, args.config, scheduled=args.action == 'scheduled', seed_map=args.seed_map)
         except (Exception, KeyboardInterrupt) as error:
+            codes = nas.GUIDANCE
+            if 'config' in locals() and config.get('format') == 2:
+                from scripts.nas_incremental_receipts import CODES
+
+                codes = {**nas.GUIDANCE, **CODES}
             if args.action == '_capture' and 'partial' in locals() and partial.is_dir():
-                nas.write_json(partial / 'capture-failure.json', capture_failure(error))
-            code = str(error) if isinstance(error, nas.BackupError) and str(error) in nas.GUIDANCE else 'unavailable'
-            result = {'status': 'failed', 'code': code,
-                      'action': 'Inspect protected receipt configuration, task, grants, capacity and incomplete generations; never delete source receipts.'}
-        healthy = result['status'] in {'complete', 'healthy', 'verified'} or (
+                failure = partial / 'capture-failure.json'
+                if not failure.exists():
+                    nas.write_json(failure, capture_failure(error))
+            code = str(error) if isinstance(error, nas.BackupError) and str(error) in codes else 'unavailable'
+            result = {'status': 'failed', 'code': code, 'action': codes[code]}
+        healthy = result['status'] in {'complete', 'healthy', 'verified', 'materialized'} or (
             result['status'] == 'no_attempt' and result['health'] == 'healthy')
         if args.notify:
             try:

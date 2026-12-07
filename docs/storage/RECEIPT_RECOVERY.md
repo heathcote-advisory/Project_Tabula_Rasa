@@ -79,8 +79,9 @@ sources; it does not establish unrelated-customer RPO/RTO or staging coverage.
 ## Production receipt capture runner
 
 `python -m scripts.nas_receipt_backup` provides an opt-in, production-only NAS
-runner over the existing `manage_document_storage` backup and archive verifier.
-Its presence does not establish an installed schedule or operating protection.
+runner using the canonical bookkeeping export, Drive binding and isolated restore
+workflow. It supports incremental encrypted recovery points and existing tar
+generations. Its presence does not establish an installed schedule or operating protection.
 Staging selectors and grants cannot be substituted for production bindings.
 Existing Cloud Sync mappings remain separate protection; inventory them before
 adding a second byte capture job. The PostgreSQL Wednesday/Sunday schedule is
@@ -164,7 +165,10 @@ enabling login. Keep its password and production custody settings in a protected
 NAS environment file, separate from the existing recurring-worker configuration.
 The separate age private decrypt identity does not belong in that file.
 
-Prepare a protected JSON config outside Git with exactly these fields:
+The following legacy tar configuration remains valid for existing captures and
+recovery. For incremental capture, use the [format 2 configuration](#incremental-capture-and-cutover).
+
+Prepare a protected legacy JSON config outside Git with exactly these fields:
 
 | Field | Contract |
 | --- | --- |
@@ -231,16 +235,16 @@ verifies the actual source binding, canonical columns and receipt data.
 #### Run the approved capture wrapper
 
 For the approved production wrapper, use a separate read-only protected config
-mount, writable archive mount, private bounded tmpfs at `temporary_directory`,
-no exposed ports, `--read-only --cap-drop ALL --security-opt no-new-privileges`,
+mount, writable archive mount, and, for legacy tar capture, a private bounded
+tmpfs at `temporary_directory`. Use no exposed ports, `--read-only --cap-drop ALL --security-opt no-new-privileges`,
 a CPU limit and explicit memory/PID limits. For the 512 MiB DS220j, initially
 budget at most 256 MiB for the entire receipt container (including its tmpfs),
 0.25 CPU and 64 PIDs, then measure the actual inventory/workload before enabling
-it. Begin with a small canonical-byte budget that fits twice within the tmpfs
-after its 64 MiB overhead reserve. Never enlarge limits to evade a failed
+it. For a tar capture, begin with a small canonical-byte budget that fits twice
+within the tmpfs after its 64 MiB overhead reserve. Never enlarge limits to evade a failed
 capacity check without reviewing total host load. Keep status checks free of
-database/custody credentials. Their configuration still needs a small private
-scratch directory, but they never read plaintext or require a tmpfs capture.
+database/custody credentials. Legacy status reads the legacy config including its
+scratch path. Incremental status needs only the protected config and archive mount.
 
 Check the NAS kernel's resource-controller support before relying on Docker CPU
 quotas. A host without the CFS quota controller rejects `--cpus` before container
@@ -350,6 +354,138 @@ twice-daily receipts alone does not improve the database RPO. Neither policy
 establishes a full-service RTO, off-site survival or coordinated SQL/receipt point.
 Measure duration, CPU/memory, growth and restore time against actual approved
 production configuration before claiming achieved coverage.
+
+### Incremental capture and cutover
+
+For format 2, copy the protected legacy config to a new file. Add the JSON integer
+`"format": 2`, remove `max_documents` and `temporary_directory`, and set
+`max_capture_bytes` to the approved per-run budget for new bytes, including seed
+bytes. Size the budget to admit the largest canonical receipt, within the
+application's 20 MiB per-receipt limit. Keep the exact enrolled entity,
+organization, profile and folder. Keep the same in-container archive path and
+mount marker. Use the existing CPU, memory, PID and serialization controls.
+
+Format 2 reads the complete canonical bookkeeping point for each enrolled entity,
+including unlinked canonical documents. The encrypted business manifest preserves
+document IDs, versions, filenames, Drive locators, and bookkeeping links.
+Locators are used only for new bytes and must resolve in the enrolled folder with
+the same canonical receipt identity and integrity metadata. A receipt's SHA-256
+determines the byte version. A business can reuse its own verified ciphertext
+for identical bytes. Different businesses, Drive bindings and age recipient sets
+have separate object scopes. The runner rechecks the source connection and
+canonical content before publishing a complete point.
+
+The new store is under `receipt-bytes/production/<database-digest>/incremental`
+on the existing archive mount. A private ciphertext index identifies the
+encrypted per-business manifests and the encrypted objects they reference.
+Capture and health read older ciphertext **referenced by the current point** for
+integrity. They skip bytes from historical versions outside that point. Drive
+transfer, encryption and additional object storage grow with new versions only.
+The capture writes zero plaintext receipt files, pipes one bounded receipt at a
+time to age, and holds canonical manifest metadata in memory. A no-change run
+still reads canonical metadata, verifies current ciphertext and creates new
+encrypted manifests.
+
+1. Record the existing image ID, DSM capture and health definitions, Cloud Sync
+   mappings, owner-only permissions, and legacy recovery point. Preserve the
+   legacy config, archives, and key custody. Coordinate the test and eventual
+   timer switch so two jobs do not fetch receipts concurrently. If moving the
+   host archive directory, update every DSM capture and health bind source while
+   preserving the in-container path and marker, then verify legacy status from
+   the new mount. A host rename alone does not update DSM paths.
+2. Qualify the reviewed image with `tests/tooling/nas_incremental_receipt_smoke.py`
+   on the DS220j. Use the same hardening and resource controls as the capture
+   task, with networking disabled and no production mounts, credentials or grant.
+   Mount the script at `/app/validation.py` read-only and a fresh private directory
+   on the NAS archive filesystem at `/benchmark` writable by UID 10001. Override
+   the entry point with `python` and pass `/app/validation.py`. It compares two
+   seed batches, a no-change capture, single-receipt replacements and another
+   unchanged run after adding history. Record the image ID and the reported
+   byte counts, elapsed time, peak memory and absence of plaintext receipt files.
+   Separately measure current-inventory verification time at the largest
+   expected current point and verify that capture and credential-free health
+   fit their DSM windows.
+3. Independently verify and preserve candidate NAS copies or previous generations.
+   Decrypt prior tar archives in an isolated encrypted workspace with the offline
+   identity. For Cloud Sync copies, stage read-only per-business directories
+   with matching files named `<canonical-document-id>.bin`. Match each candidate
+   to its canonical size and SHA-256, never by filename or folder alone.
+   A protected JSON seed map maps canonical entity IDs to absolute private
+   directories containing those files or a complete legacy `DocumentArchive`.
+   Mount only the selected copy or archive directories read-only. The runner
+   revalidates seed bytes against the canonical checksum before encrypting.
+   A missing candidate falls back to the enrolled Drive source. A corrupt
+   candidate stops the batch so the operator can reconcile it.
+4. Run one controlled manual batch and inspect safe byte counts. Repeat after a
+   `progress` result, which means the byte budget was reached before a complete
+   point and leaves the old freshness timestamp intact. Fully verified objects
+   survive interruption and will be reused. For a controlled manual session,
+   add `--batches 4` to allow up to four consecutive batches at the same byte
+   budget per batch. The session stops on the first complete point or failure.
+   If all batches reach the budget, it reports progress and exits nonzero.
+   Preserve the same approved seed map through the initial batches. A new policy
+   may change the health namespace
+   while retaining compatible objects. Preserve the config used for each
+   retained point so it can be verified and materialized later.
+
+   ```sh
+   python -m scripts.nas_receipt_backup run --config /private/incremental.json --seed-map /private/seed-map.json --batches 4
+   python -m scripts.nas_receipt_backup status --config /private/incremental.json
+   python -m scripts.nas_receipt_backup verify --config /private/incremental.json --generation <exact-generation>
+   ```
+
+5. Materialize and restore a full point for each enrolled business in a private
+   isolated target, then qualify an unchanged capture with zero downloads.
+   Switch capture and health together only after verifying both and verifying
+   notification delivery. The prior timer and config provide a rollback path.
+   Preserve the existing Cloud Sync mappings and retained generations.
+
+On a failed, interrupted or budget-limited run, the last-success pointer cannot
+advance. A hash or object failure requires investigating the protected
+ciphertext and recovering the exact retained copy from independently verified
+custody. Avoid replacing ciphertext referenced by another retained generation
+with newly randomized ciphertext. Confirm both the point lock and the shared
+object-store lock are abandoned before removing either after an interruption.
+Retain incomplete ciphertext for inspection. Scheduled attempts remain
+once per slot. A controlled manual `run` can resume between slots.
+
+### Incremental recovery and retention
+
+Use the retained config and age identity offline. Materialize one business at
+a time into a **new** directory whose parent is private, isolated and encrypted,
+outside the archive mount. Select the one-based business position from the
+enrollment order in that exact config.
+
+```sh
+python -m scripts.nas_receipt_backup materialize --config /private/incremental.json --generation <exact-generation> --business-position 1 --identity-file /offline/private/age-identity --output /isolated/private/recovered-receipts
+```
+
+This verifies the selected manifest, authenticates decryption and verifies
+every restored receipt's canonical size and SHA-256 before publishing the
+existing-format archive. Use its `bookkeeping.json` to identify the matching DB
+point, then use [isolated Drive and PostgreSQL restore](#isolated-drive-and-postgresql-restore)
+to confirm exact bytes and links. Repeat for each business. Keep age identities
+out of capture and status jobs.
+
+Retain every referenced object alongside its recovery indexes, encrypted
+manifests, config and decrypt custody. A receipt removed from the current
+inventory can still be referenced by earlier retained points. There is no
+automatic garbage collection. Any separately approved retirement must inventory
+references across **all** retained indexes in the object store, including
+earlier policy configs and copied recovery points, before removing objects.
+Preserve independent ciphertext replicas and test recovery from them.
+
+Incremental capture uses the canonical ledger as the inventory. It does not
+discover provider-side additions, replacements, moves or deletions for objects
+already backed up under the recorded checksum. For out-of-band changes, freeze
+receipt writes as needed, compare the selected Drive folder and exact canonical
+locators using the existing explicit `manage_document_storage backup` dry run,
+and verify discrepancies by size and SHA-256. Inspect unregistered and
+unlinked receipts through the supported receipt workflow. Reconcile changed
+bytes or moves with the canonical document and links through the owners of that
+data, or restore the prior bytes to an isolated recovery folder if the change
+was unintended. Preserve both versions and verified copies until custody and
+links are confirmed. Rerun incremental capture after reconciliation.
 
 ## Private binding and verification
 
