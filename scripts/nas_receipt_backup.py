@@ -387,7 +387,7 @@ def backup(config, config_path, *, scheduled=False, seed_map=None):
             return {**capture_result, 'status': 'complete', 'generation': generation}
         except BaseException as error:
             state.update(result='failed')
-            if incremental:
+            if incremental and isinstance(error, Exception):
                 from scripts.nas_incremental_receipts import CODES
 
                 code = str(error) if isinstance(error, nas.BackupError) else 'unavailable'
