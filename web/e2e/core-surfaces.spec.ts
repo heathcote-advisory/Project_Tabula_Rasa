@@ -64,7 +64,7 @@ test('core visual evidence with negative, zero, populated and long synthetic val
         await expect(region.getByRole('rowheader', { name: 'Expense', exact: true })).toHaveCSS('font-weight', '400');
         await expect(region.getByRole('rowheader', { name: 'Expense · Mixed-use', exact: true }).locator('.recordBadge')).toHaveText(['Expense', 'Mixed-use']);
         await expect(region.getByRole('columnheader', { name: 'Debit', exact: true })).toHaveCSS('text-align', 'right');
-        const actions = region.getByRole('link', { name: /^Receipts for/ });
+        const actions = region.getByRole('link', { name: /^Receipts for .*Synthetic ordinary entry/ });
         const actionLeft = (await actions.boundingBox())!.x;
         await region.focus();
         await page.keyboard.press('ArrowRight');
@@ -244,7 +244,9 @@ test('read-only scope retains navigation and inspection without create or edit a
   await expect(page.getByRole('link', { name: 'Add transaction', exact: true })).toHaveCount(0);
   await expect(page.getByRole('link', { name: 'Add journal', exact: true })).toHaveCount(0);
   await expect(page.getByRole('button', { name: /^Edit / })).toHaveCount(0);
-  await expect(page.getByRole('link', { name: /^Receipts for/ })).toHaveCount(1);
+  const ledger = page.getByRole('region', { name: 'Ledger', exact: true });
+  await expect(ledger.getByRole('link', { name: /^Receipts for .*Synthetic ordinary entry/ })).toHaveAttribute('href', '/transactions/ordinary/receipts');
+  await expect(ledger.getByRole('link', { name: /^Receipts for .*Complete synthetic journal/ })).toHaveAttribute('href', '/journals/entry/receipts');
   await page.goto('/mileage');
   await expect(page.getByRole('navigation', { name: 'Mileage workflows' }).getByRole('link', { name: 'Add trip' })).toHaveCount(0);
 });
