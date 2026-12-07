@@ -13,7 +13,7 @@ from tabula_rasa.application.billing_reconciliation import VerifiedSubscriptionE
 from tabula_rasa.application.identity import IdentityError
 from tabula_rasa.infrastructure.postgres.billing_access import PostgresBillingAccess
 from tabula_rasa.infrastructure.postgres.billing_accounts import PostgresBillingAccounts
-from tabula_rasa.infrastructure.postgres.migrations import migration_config, upgrade
+from tabula_rasa.infrastructure.postgres.migrations import migration_config, upgrade, head_revision
 from tests.postgres.test_billing_subscriptions import _initialize
 from tests.postgres.test_identity import setup, verified
 
@@ -197,7 +197,7 @@ def test_unlink_migration_preserves_links_prior_request_and_subscription(empty_d
         links = connection.execute(text("""SELECT organization_id, linked_at, unlink_requested_by, unlink_requested_at
             FROM billing_account_links ORDER BY organization_id""")).all()
     upgrade(empty_database)
-    assert empty_database.health()["revision"] == "0031_billing_unlinks"
+    assert empty_database.health()["revision"] == head_revision()
     with empty_database.transaction(read_only=True) as connection:
         upgraded = connection.execute(text("""SELECT organization_id, linked_at, unlink_requested_by, unlink_requested_at
             FROM billing_account_links ORDER BY organization_id""")).all()

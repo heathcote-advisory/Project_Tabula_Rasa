@@ -33,6 +33,7 @@ def journal_summary(entry: Mapping, *, preserve_amounts=False) -> dict:
         "Date": entry["txn_date"], "Type": "Journal",
         "Account": f"Multiple accounts · {len(entry['postings'])} postings",
         "Amount": Decimal(str(entry["amount"])) if preserve_amounts else float(entry["amount"]), "Description": entry.get("description", ""),
+        "Tags": ", ".join(entry.get("tags", ())), "Reference": entry.get("reference", ""),
         "ID": entry["id"],
     })
     return row

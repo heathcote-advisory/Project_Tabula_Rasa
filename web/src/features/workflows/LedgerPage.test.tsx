@@ -30,6 +30,7 @@ const initialFilters = { kind: 'All', account_ids: [], category_ids: [], tag_ids
 async function setup(beforeBulk?: () => void, enterBulk = true) {
   vi.spyOn(api, 'ledger').mockResolvedValue({ items: records });
   vi.spyOn(api, 'transactions').mockResolvedValue({ items: [first, second] });
+  vi.spyOn(api, 'journals').mockResolvedValue({ items: [] });
   const cache = createPrivateCache();
   const router = createMemoryRouter([{ path: '/', element: <QueryClientProvider client={cache}>
     <EntityContext.Provider value={session}><LedgerPage /></EntityContext.Provider>

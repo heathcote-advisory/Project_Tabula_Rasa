@@ -93,7 +93,7 @@ def assemble_application_services(
         else None
     )
     journals = (
-        JournalService(journal_repository) if journal_repository is not None else None
+        JournalService(journal_repository, payees=payees) if journal_repository is not None else None
     )
     if asset_repository is not None and journals is None:
         raise ValueError("Asset services require the journal repository.")

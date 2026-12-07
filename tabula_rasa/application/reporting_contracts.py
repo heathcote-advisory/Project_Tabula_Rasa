@@ -77,6 +77,10 @@ class LedgerJournal:
     description: str = ""
     created_at: str = ""
     updated_at: str = ""
+    reference: str = ""
+    receipt_count: int = 0
+    tag_ids: tuple[str, ...] = ()
+    tags: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)

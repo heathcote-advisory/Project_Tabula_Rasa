@@ -2,11 +2,55 @@ import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { createMemoryRouter, RouterProvider } from 'react-router-dom';
 import { expect, it, vi } from 'vitest';
-import { ApiError } from '../../api/client';
+import { api, ApiError, type Schemas } from '../../api/client';
 import { ScopeBoundary } from '../../app/ScopeBoundary';
 import { session } from '../../test/fixtures';
 import { TextField } from '../concurrency/Fields';
 import { CreateEditor } from './CreateEditor';
+import { JournalCreateEditor } from './EntryCreators';
+
+vi.mock('../concurrency/useReferenceChoices', async importOriginal => ({
+  ...await importOriginal<typeof import('../concurrency/useReferenceChoices')>(),
+  useReferenceChoices: () => ({ pending: false,
+    accounts: [{ id: 'cash', name: 'Cash', active: true }],
+    categories: [{ id: 'office', name: 'Office', kind: 'Expense' }],
+    payees: [{ id: 'vendor', name: 'Vendor', active: true }],
+    tags: [{ id: 'job', name: 'Job', active: true }, { id: 'tax', name: 'Tax', active: true }] }),
+}));
+
+it('edits journal copy metadata and creates a posting payee on save', async () => {
+  const draft: Schemas['JournalChanges'] = {
+    txn_date: '2026-10-04', description: 'Adjustment', reference: 'REF', tag_ids: ['job'],
+    postings: [
+      { id: 'copy-debit', target_type: 'category', target_id: 'office', side: 'Debit',
+        amount: '10.00', payee_id: 'vendor', new_payee_name: '', description: '' },
+      { id: 'copy-credit', target_type: 'account', target_id: 'cash', side: 'Credit',
+        amount: '10.00', payee_id: '', new_payee_name: '', description: '' },
+    ],
+  };
+  const create = vi.spyOn(api, 'createJournal').mockResolvedValue({
+    ...draft, id: 'copy', baseline: 'fresh', created_at: 'now', updated_at: 'now',
+  });
+  const router = createMemoryRouter([{ path: '/', element: <ScopeBoundary session={session}>
+    <JournalCreateEditor draft={draft} onClose={() => {}} />
+  </ScopeBoundary> }]);
+  render(<RouterProvider router={router} />);
+  await userEvent.click(screen.getByRole('button', { name: 'Back to records' }));
+  expect(screen.getByRole('alertdialog', { name: 'Discard draft' })).toBeVisible();
+  await userEvent.click(screen.getByRole('button', { name: 'Keep editing' }));
+  await userEvent.type(screen.getByLabelText('Reference'), '-COPY');
+  await userEvent.deselectOptions(screen.getByLabelText('Tags'), 'job');
+  await userEvent.selectOptions(screen.getByLabelText('Tags'), 'tax');
+  await userEvent.type(screen.getAllByLabelText('New payee name (optional)')[0], 'New Vendor');
+  expect(screen.getAllByLabelText('Payee / customer')[0]).toHaveValue('');
+  await userEvent.click(screen.getByRole('button', { name: 'Save journal copy' }));
+  expect(await screen.findByText('Journal copied.')).toBeVisible();
+  expect(create).toHaveBeenCalledWith(session, {
+    ...draft, entry_id: expect.any(String), reference: 'REF-COPY', tag_ids: ['tax'],
+    postings: [{ ...draft.postings[0], payee_id: '', new_payee_name: 'New Vendor' }, draft.postings[1]],
+  });
+  create.mockRestore();
+});
 
 it('retains a create identity and draft after uncertain failure, and advances them after confirmation', async () => {
   const create = vi.fn().mockRejectedValueOnce(new ApiError('unavailable')).mockResolvedValue(undefined);

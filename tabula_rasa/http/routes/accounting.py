@@ -3,7 +3,7 @@ from fastapi import APIRouter, Request
 from ..baselines import required_baseline, selection_baselines
 from ..errors import ERROR_RESPONSES
 from ..models.accounting import (
-    Journal, JournalCreate, JournalList, JournalUpdate, Transaction, TransactionCreate, TransactionList, TransactionUpdate,
+    Journal, JournalChanges, JournalCreate, JournalList, JournalUpdate, Transaction, TransactionCreate, TransactionList, TransactionUpdate,
     TransactionBulkSelection, TransactionBulkUpdate, TransactionChanges,
     journal_response, transaction_response,
 )
@@ -36,7 +36,7 @@ def list_transactions(entity_id: str, request: Request, context: Context):
 def bulk_update_transactions(entity_id: str, body: TransactionBulkUpdate, request: Request, context: Context):
     expected = selection_baselines(body.expected)
     with service_operation(request, context, 'transactions') as service:
-        return MutationResult(**service.bulk_update(body.transaction_ids, expected=expected,
+        return MutationResult(**service.bulk_update(body.transaction_ids, expected=expected, journal_ids=body.journal_ids,
                                                    changes=body.changes.model_dump(exclude_unset=True)))
 
 
@@ -44,7 +44,7 @@ def bulk_update_transactions(entity_id: str, body: TransactionBulkUpdate, reques
 def bulk_delete_transactions(entity_id: str, body: TransactionBulkSelection, request: Request, context: Context):
     expected = selection_baselines(body.expected)
     with service_operation(request, context, 'transactions') as service:
-        return MutationResult(**service.bulk_delete(body.transaction_ids, expected=expected))
+        return MutationResult(**service.bulk_delete(body.transaction_ids, expected=expected, journal_ids=body.journal_ids))
 
 
 @transactions.post('/{record_id}/copy-draft', response_model=TransactionChanges, operation_id='prepare_transaction_copy')
@@ -73,6 +73,13 @@ def delete_transaction(entity_id: str, record_id: str, body: ProtectedMutation, 
 def list_journals(entity_id: str, request: Request, context: Context):
     with service_operation(request, context, 'journals') as service:
         return JournalList(items=[journal_response(row) for row in service.list(fresh=True)])
+
+
+@journals.post('/{record_id}/copy-draft', response_model=JournalChanges, operation_id='prepare_journal_copy')
+def prepare_journal_copy(entity_id: str, record_id: str, body: ProtectedMutation, request: Request, context: Context):
+    expected = required_baseline(body.baseline)
+    with service_operation(request, context, 'journals') as service:
+        return JournalChanges(**service.copy_draft(record_id, expected=expected))
 
 
 @journals.patch('/{record_id}', response_model=Journal, operation_id='update_journal')

@@ -61,6 +61,7 @@ const routes = [
     { path: 'mileage/vehicles/new', element: <ReferenceCreator resource="vehicles" /> },
     { path: 'mileage/:recordId', element: <MileageDetail /> },
     { path: 'transactions/:recordId/receipts', element: <ReceiptsPage /> },
+    { path: 'journals/:recordId/receipts', element: <ReceiptsPage journal /> },
     { path: 'transactions/:recordId/recurring', element: <ExpenseToRecurring /> },
     ...(['payees', 'tags'] as const).map(resource => ({ path: resource + '/merge', element: <><PageHeader title={'Merge ' + resource} description="Move references into one retained active record for this business." /><ManagedMergeForm key={resource} resource={resource} /></> })),
     { path: '*', element: <MissingPage /> },

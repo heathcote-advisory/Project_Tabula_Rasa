@@ -6,7 +6,7 @@ from sqlalchemy import text
 
 from tabula_rasa.application.billing_policy import FreeBusinessLimits
 from tabula_rasa.infrastructure.postgres.billing_accounts import PostgresBillingAccounts
-from tabula_rasa.infrastructure.postgres.migrations import migration_config, upgrade
+from tabula_rasa.infrastructure.postgres.migrations import migration_config, upgrade, head_revision
 from tabula_rasa.infrastructure.postgres.runtime import DatabaseError
 from tests.postgres._support import entity
 from tests.postgres.test_identity import setup, verified
@@ -47,7 +47,7 @@ def test_upgrade_sets_one_join_time_without_enrolling_existing_organizations(emp
 
     upgrade(database)
     accounts = PostgresBillingAccounts(database)
-    assert database.health()["revision"] == "0031_billing_unlinks"
+    assert database.health()["revision"] == head_revision()
     assert identity.allowed_entities(alice.id) == original
     with database.engine.connect() as connection:
         after = connection.scalar(text("SELECT clock_timestamp()"))

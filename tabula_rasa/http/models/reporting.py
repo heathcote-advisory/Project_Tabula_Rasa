@@ -61,7 +61,8 @@ def ledger_response(query):
         else:
             row = entry.journal
             rows.append(LedgerItem(**common, record_id=row.id, entry_type='journal',
-                description=row.description, account=f'Multiple accounts · {len(row.postings)} postings', tags=[],
+                description=row.description, account=f'Multiple accounts · {len(row.postings)} postings',
+                tags=list(row.tags), reference=row.reference, receipt_count=row.receipt_count,
                 postings=[LedgerLine(target=(accounts if line.target_type == 'account' else categories).get(line.target_id, 'Unknown'),
                     side=line.side, amount=money(line.amount), payee=line.payee, description=line.description) for line in row.postings]))
     return LedgerList(items=rows)

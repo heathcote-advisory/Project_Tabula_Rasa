@@ -76,12 +76,17 @@ def map_legacy_document(entity_id, store_kind, store_scope_key, document):
 
 class PostgresReceiptRepository(EntityRepository):
     def __init__(self, database, entity_id, *, store_kind, store_scope_key,
-                 source_id=None, expected_source=None):
+                 source_id=None, expected_source=None, projection='simple'):
         super().__init__(database, entity_id)
         self.store_kind = clean_text(store_kind, 'Document store kind', required=True)
         self.store_scope_key = clean_text(store_scope_key, 'Document store scope', required=True)
         self.source_id = source_id
         self.expected_source = expected_source
+        self.projection = projection
+
+    def for_journal(self):
+        return type(self)(self.database, self.entity_id, store_kind=self.store_kind,
+                          store_scope_key=self.store_scope_key, projection='journal')
 
     def for_mixed_use(self, source_id, *, expected_source):
         """Bind receipt mutations to a mixed-use source without editing its projection."""
@@ -215,7 +220,7 @@ class PostgresReceiptRepository(EntityRepository):
 
     def target(self, connection, transaction_id, *, lock=False):
         row = self.get_row(connection, 'entries', transaction_id)
-        if row['projection_kind'] != 'simple' or row['depreciation_asset_id']:
+        if row['projection_kind'] != self.projection or row['depreciation_asset_id']:
             raise DocumentValidationError('This bookkeeping record does not support receipts.')
         source = row['mixed_use_source_id']
         if lock:
@@ -229,7 +234,7 @@ class PostgresReceiptRepository(EntityRepository):
                 keys.add(self.key('mixed_use_sources', source))
             locked = lock_aggregates(connection, keys)
             row = locked[self.key('entries', transaction_id)]
-            if (row['mixed_use_source_id'] != source or row['projection_kind'] != 'simple'
+            if (row['mixed_use_source_id'] != source or row['projection_kind'] != self.projection
                     or row['depreciation_asset_id']):
                 raise StorageConflictError('Receipt ownership changed; reload the record.')
             if source:

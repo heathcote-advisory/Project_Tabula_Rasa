@@ -43,7 +43,7 @@ transactions include transfers without converting them into income or expenses.
 | --- | --- |
 | Export selected | Date, Type, Account, To account, Category, Payee, Amount, Tags, Description, Receipt, Reference, ID. When journals are present, Debit and Credit follow Amount; posting amounts appear only in their side column. Empty selection returns the ordinary headings. |
 | Download transactions CSV | ID, Date, Type, Account, To account, Category, Payee, Description, Reference, Amount, Tags. No journal or mileage rows; empty ledger returns these headings. |
-| Download journal postings CSV | Entry ID, Date, Memo, Posting ID, Position, Account type, Account ID, Account, Debit, Credit, Payee, Description. One row per ordered posting; empty ledger returns these headings. |
+| Download journal postings CSV | Entry ID, Date, Memo, Posting ID, Position, Account type, Account ID, Account, Debit, Credit, Payee, Description, Reference, Tags. One row per ordered posting, with the entry's Reference and Tags repeated on each row. An empty ledger returns these headings. |
 
 Full exports retain existing leaf account/category names; selected exports retain
 hierarchical display paths, mixed-use/recurring labels and receipt indicators.
@@ -318,7 +318,7 @@ only to the selected business. No file is stored as an alternate live ledger.
 
 ## Ordinary copy and bulk actions
 
-In **Transactions**, entering Bulk mode reloads transaction baselines and then
+In **Transactions**, entering Bulk mode reloads transaction and journal baselines and then
 refreshes the visible ledger before enabling selection. A failed refresh leaves
 selection unavailable; subsequent concurrent edits still reject as stale.
 Explicitly select visible complete logical entries. Selection
@@ -331,18 +331,25 @@ references and recurring ownership are excluded. Saving uses a new stable identi
 and fresh references; later changes to the original do not rewrite the draft.
 Cancelling an untouched prefilled copy still requires confirmation.
 
-**Apply changes** permits only explicit Category, Payee and complete-set Tag
-replacement. Category requires a homogeneous Income or Expense selection; mixed kinds
-and Transfers cannot change Category. Untouched fields are omitted; clearing Payee/Tags
-requires explicitly applying the field. **Permanently delete selected** shows the
-count/amount and requires acknowledgement; receipt files survive removal of their
-references. Journals support complete-entry selected export through financial CSV
-export; generic copy/bulk mutation is disabled. Mixed-use and depreciation projections
-remain with their source owners.
+**Copy journal** requires one journal. It opens a draft with the date, memo,
+reference, tags and ordered postings, including payees and descriptions. The new
+entry and each posting receive independent IDs. Attachments stay with the source.
+Replace inactive accounts, payees or tags in the draft before saving.
 
-`POST /transactions/{record_id}/copy-draft` accepts the loaded baseline. The
-`POST /transactions/bulk/update` and `/bulk/delete` commands require the complete
-selected ID set and one loaded baseline per ID. Duplicate/missing IDs, extra or
+**Apply changes** supports tag replacement for journal-only, transaction-only
+and mixed selections. Category and Payee apply to eligible transaction-only
+selections. Category requires only Income or only Expense transactions. Untouched
+fields are omitted. Clearing Payee or Tags requires explicitly applying the
+field. **Permanently delete selected** shows the count and amount and requires
+acknowledgement. It deletes whole transactions and journals, and attached files
+remain available as unreferenced documents. Mixed-use and depreciation projections
+remain with their source owners. Selected CSV exports include the whole journal.
+
+`POST /transactions/{record_id}/copy-draft` and
+`POST /journals/{record_id}/copy-draft` accept the loaded baseline. The
+`POST /transactions/bulk/update` and `/bulk/delete` commands accept
+`transaction_ids` and optional `journal_ids` and require one loaded baseline
+per selected entry. Duplicate/missing IDs, extra or
 missing baselines, stale rows and protected sources reject the entire operation.
 PostgreSQL bulk mutations are atomic, with no silent subset application. Failed
 mutations invalidate affected cached views and preserve the complete submitted

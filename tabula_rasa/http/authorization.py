@@ -44,7 +44,7 @@ ROUTE_POLICIES = MappingProxyType({
     **{name: RoutePolicy('GET', 'read') for name in (
         'list_vehicles', 'list_accounts', 'list_categories', 'list_payees', 'list_tags',
         'list_transactions', 'list_journals', 'list_mileage', 'get_mileage',
-        'unreferenced_documents', 'download_document', 'transaction_documents',
+        'unreferenced_documents', 'download_document', 'transaction_documents', 'journal_documents',
         'query_ledger', 'report_summary', 'list_mixed_use', 'get_mixed_use',
         'list_recurring', 'get_recurring', 'asset_types', 'list_assets', 'get_asset',
         'download_transactions_csv', 'download_journal_postings_csv',
@@ -53,7 +53,7 @@ ROUTE_POLICIES = MappingProxyType({
     **{name: RoutePolicy('POST', 'write') for name in (
         'create_vehicle', 'create_account', 'deactivate_account', 'create_category', 'create_payee',
         'create_tag', 'merge_payees', 'merge_tags', 'create_transaction', 'create_journal',
-        'create_mileage', 'link_document', 'create_mixed_use', 'create_recurring',
+        'create_mileage', 'link_document', 'link_journal_document', 'create_mixed_use', 'create_recurring',
         'reconcile_recurring', 'transition_recurring', 'create_asset',
         'link_mixed_use_document', 'calculate_mileage_route',
         'bulk_update_mileage', 'bulk_delete_mileage', 'bulk_update_mixed_use', 'bulk_delete_mixed_use',
@@ -66,7 +66,7 @@ ROUTE_POLICIES = MappingProxyType({
     )},
     **{name: RoutePolicy('DELETE', 'write') for name in (
         'remove_vehicle', 'delete_category', 'remove_payee', 'remove_tag', 'delete_transaction',
-        'delete_journal', 'delete_mileage', 'unlink_document', 'delete_mixed_use', 'delete_recurring',
+        'delete_journal', 'delete_mileage', 'unlink_document', 'unlink_journal_document', 'delete_mixed_use', 'delete_recurring',
         'delete_asset',
         'unlink_mixed_use_document',
     )},
@@ -77,6 +77,7 @@ ROUTE_POLICIES = MappingProxyType({
     'prepare_selected_ledger_csv': RoutePolicy('POST', 'read'),
     'preview_allocation': RoutePolicy('POST', 'read'),
     'prepare_transaction_copy': RoutePolicy('POST', 'read'),
+    'prepare_journal_copy': RoutePolicy('POST', 'read'),
     'copy_mixed_use_draft': RoutePolicy('POST', 'read'),
     **{name: RoutePolicy('POST', 'import') for name in (
         'prepare_transaction_csv', 'preview_quickbooks_transactions', 'preview_quickbooks_mileage',

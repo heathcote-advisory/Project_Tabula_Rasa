@@ -906,3 +906,8 @@ history to give a detached business the standalone free allowance until it
 relinks. A linked payer account without a subscription uses the same free
 limits across its current links. A retry targets the old link ID and returns
 the completed receipt only after checking the caller's authority.
+
+Forward revision `0032_journal_parity` permits whole journals to use the existing
+`entries.reference`, `entry_tags`, and `document_links` relationships. It does
+not rewrite records or add posting-level attachments. Existing journal posting,
+period, correction, source-ownership, and business-scope checks still apply.

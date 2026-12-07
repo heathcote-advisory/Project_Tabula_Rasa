@@ -14,6 +14,7 @@ import { useReferenceChoices } from '../concurrency/useReferenceChoices';
 import { LedgerTable } from './LedgerTable';
 import { LedgerBulkActions } from './LedgerBulkActions';
 import { TransactionCopyEditor } from './TransactionCopyEditor';
+import { JournalCreateEditor } from './EntryCreators';
 
 type Selection = { transaction: Schemas['Transaction'] } | { journal: Schemas['Journal'] };
 const sortFields = { Date: 'txn_date', Type: 'kind', Account: 'account', Payee: 'payee', Amount: 'amount', Description: 'description', ID: 'record_id' } as const;
@@ -29,13 +30,14 @@ export function LedgerPage() {
   const [selected, setSelected] = useState<Selection>();
   const [loadingRecord, setLoadingRecord] = useState(false);
   const [failure, setFailure] = useState<unknown>();
-  const [bulkRecords, setBulkRecords] = useState<Schemas['Transaction'][]>();
+  const [bulkRecords, setBulkRecords] = useState<{ transactions: Schemas['Transaction'][]; journals: Schemas['Journal'][] }>();
   const [bulkSelection, setBulkSelection] = useState<{ scope: string; ids: string[] }>({ scope: '', ids: [] });
   const [bulkReview, setBulkReview] = useState(false);
   const [submittedSelection, setSubmittedSelection] = useState<Schemas['LedgerItem'][]>([]);
   const [bulkResult, setBulkResult] = useState<string>();
   const [ledgerRevision, setLedgerRevision] = useState(0);
   const [copy, setCopy] = useState<{ draft: Schemas['TransactionChanges']; sourceId: string }>();
+  const [journalCopy, setJournalCopy] = useState<Schemas['JournalChanges']>();
   const query = useQuery({ queryKey: [...resourceKey(session, 'ledger'), filters], queryFn: ({ signal }) => api.ledger(session, filters, signal) });
   const selectionScope = JSON.stringify([filters, search, sortField, descending]);
   // A changed view/revision discards the stored selection, so restoring a filter
@@ -54,12 +56,12 @@ export function LedgerPage() {
   async function startBulk() {
     setLoadingRecord(true); setFailure(undefined); setBulkReview(false); setBulkResult(undefined);
     try {
-      const loaded = (await api.transactions(session)).items;
+      const [transactions, journals] = await Promise.all([api.transactions(session), api.journals(session)]);
       // Refresh the displayed rows after loading baselines, before selection is
       // enabled. A later concurrent edit still fails the original baseline.
       const refreshed = await query.refetch();
       if (refreshed.isError) throw refreshed.error;
-      setBulkRecords(loaded); setBulkSelection({ scope: '', ids: [] });
+      setBulkRecords({ transactions: transactions.items, journals: journals.items }); setBulkSelection({ scope: '', ids: [] });
     }
     catch (error) { setFailure(error); }
     finally { setLoadingRecord(false); }
@@ -89,7 +91,9 @@ export function LedgerPage() {
   return <><PageHeader title="Transactions" description={<>Simple transactions and complete journals for {session.entity.name}.</>}
     actions={!loadingRecord && !selected && !copy && session.capabilities.includes('bookkeeping:write') && <>
       <Link className="button" to="/transactions/new">Add transaction</Link><Link to="/journals/new" className="button action-secondary">Add journal</Link></>} />
-    {loadingRecord ? <LoadingState label="Loading record…" /> : copy ? <TransactionCopyEditor draft={copy.draft} sourceId={copy.sourceId} onClose={() => { setCopy(undefined); setBulkRecords(undefined); setBulkSelection({ scope: '', ids: [] }); }} /> : selected ? 'transaction' in selected ? <TransactionEditor row={selected.transaction} onClose={() => setSelected(undefined)} />
+    {loadingRecord ? <LoadingState label="Loading record…" /> : copy ? <TransactionCopyEditor draft={copy.draft} sourceId={copy.sourceId} onClose={() => { setCopy(undefined); setBulkRecords(undefined); setBulkSelection({ scope: '', ids: [] }); }} />
+      : journalCopy ? <JournalCreateEditor draft={journalCopy} onClose={() => { setJournalCopy(undefined); setBulkRecords(undefined); setBulkSelection({ scope: '', ids: [] }); }} />
+      : selected ? 'transaction' in selected ? <TransactionEditor row={selected.transaction} onClose={() => setSelected(undefined)} />
       : <JournalEditor row={selected.journal} onClose={() => setSelected(undefined)} /> : <>
       <FilterPanel name="ledger" title="Filter ledger" label="Ledger filters" summary={[
         filters.start && `From ${filters.start}`, filters.end && `To ${filters.end}`, filters.kind !== 'All' && filters.kind,
@@ -121,6 +125,7 @@ export function LedgerPage() {
         selected={bulkReview ? submittedSelection : rows.filter(row => selectedIds.includes(row.id))}
         onAction={() => { if (!bulkReview) setSubmittedSelection(rows.filter(row => selectedIds.includes(row.id))); setBulkReview(true); }}
         onCopy={(draft, sourceId) => setCopy({ draft, sourceId })}
+        onJournalCopy={setJournalCopy}
         onApplied={message => { setBulkResult(message); setBulkRecords(undefined); setBulkSelection({ scope: '', ids: [] }); }} />}
       {query.isPending ? <LoadingState label="Loading ledger…" /> : query.isError ? <ErrorNotice operation="read" error={query.error} onReview={() => void query.refetch()} />
         : rows.length === 0 ? <EmptyState title="No matching entries">Add an entry or adjust the filters.</EmptyState>

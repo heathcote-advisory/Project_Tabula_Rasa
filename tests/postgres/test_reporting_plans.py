@@ -3,7 +3,7 @@
 from sqlalchemy import event, text
 
 from tabula_rasa.infrastructure.postgres.reporting import (
-    JOURNAL_POSTINGS_SQL, RECEIPT_COUNTS_SQL, SIMPLE_ENTRIES_SQL, SIMPLE_TAGS_SQL,
+    ENTRY_TAGS_SQL, JOURNAL_POSTINGS_SQL, RECEIPT_COUNTS_SQL, SIMPLE_ENTRIES_SQL,
 )
 from tests.postgres.core_support import seed_core
 
@@ -26,7 +26,7 @@ def seed_beta_ledgers(database):
                 FROM entries e CROSS JOIN (VALUES (1,'Debit'),(2,'Credit')) p(position,side)
                 WHERE e.entity_id=:scope"""), params)
             connection.execute(text("""INSERT INTO entry_tags(entity_id,entry_id,tag_id)
-                SELECT :scope,'entry-'||n,'tag' FROM generate_series(4,2000,4) n"""), params)
+                SELECT :scope,'entry-'||n,'tag' FROM generate_series(4,2200,4) n"""), params)
             connection.execute(text("""INSERT INTO documents(entity_id,id,incarnation_id,stored_filename,store_kind,storage_key)
                 SELECT :scope,'document-'||n,'document-'||n,'synthetic.pdf','synthetic','document-'||n
                 FROM generate_series(10,2000,10) n"""), params)
@@ -58,6 +58,7 @@ def test_snapshot_query_count_and_plans_at_beta_scale(database):
     assert len(statements) <= 8  # A fixed query budget, independent of entry count.
     assert sum(row.receipt_count for row in snapshot.transactions) == 200
     assert sum(bool(row.tag_ids) for row in snapshot.transactions) == 500
+    assert sum(bool(row.tag_ids) for row in snapshot.journals) == 50
     assert alpha.reporting.period_report(snapshot).totals == {'income': 22000.0, 'expenses': 0.0, 'net': 22000.0}
     assert beta.reporting.period_report(beta.reporting.read_ledger()).totals['income'] == 22000.0
 
@@ -72,7 +73,7 @@ def test_snapshot_query_count_and_plans_at_beta_scale(database):
             'ix_mixed_use_tags_reverse': '(entity_id, tag_id, source_id)',
         }.items():
             assert keys in indexes[name]
-        for sql, rows in ((SIMPLE_ENTRIES_SQL, 2000), (SIMPLE_TAGS_SQL, 500),
+        for sql, rows in ((SIMPLE_ENTRIES_SQL, 2000), (ENTRY_TAGS_SQL, 550),
                           (RECEIPT_COUNTS_SQL, 200), (JOURNAL_POSTINGS_SQL, 400)):
             plan = connection.scalar(text('EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON) ' + sql), {'scope': 'alpha'})[0]
             assert plan['Plan']['Actual Rows'] == rows

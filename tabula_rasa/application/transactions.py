@@ -192,15 +192,16 @@ class TransactionService:
         *,
         expected: Sequence[ExpectedRecord],
         changes: Mapping[str, Any],
+        journal_ids: Sequence[str] = (),
     ) -> dict[str, str]:
         return self._repository.bulk_update(
-            transaction_ids, expected=expected, changes=changes
+            transaction_ids, expected=expected, changes=changes, journal_ids=journal_ids
         )
 
     def bulk_delete(
-        self, transaction_ids: Sequence[str], *, expected: Sequence[ExpectedRecord]
+        self, transaction_ids: Sequence[str], *, expected: Sequence[ExpectedRecord], journal_ids: Sequence[str] = ()
     ) -> dict[str, str]:
-        return self._repository.bulk_delete(transaction_ids, expected=expected)
+        return self._repository.bulk_delete(transaction_ids, expected=expected, journal_ids=journal_ids)
 
     def copy_associations(self, data: Mapping[str, Any]) -> dict[str, Any]:
         """New copies retain only currently active managed associations."""

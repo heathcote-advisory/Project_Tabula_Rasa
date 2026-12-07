@@ -18,10 +18,10 @@ behavior and the expected errors for those workflows.
 | Workflow | What to verify |
 | --- | --- |
 | Business and reference setup | Verify access to the selected business and denial for a foreign business. Create two test bank accounts, income and expense categories, a payee and a tag. |
-| Transactions and journals | Create, edit and delete income, expense, transfer and balanced journal entries. Verify references and tags. Confirm unbalanced journals cannot save. |
+| Transactions and journals | Create, edit, copy and delete ordinary transactions and balanced journals. Verify reference search, tag filtering and exports retain the entire journal. Add a payee on a posting, and confirm failed saves leave no payee behind. Verify mixed selections support atomic tag changes and confirmed deletion and reject stale or locked entries. Confirm unbalanced journals cannot save. |
 | Protected mutations | Open one record in two clients. Verify stale edit/delete and missing baselines are rejected, the draft is preserved and explicit reload retrieves current values. |
 | Ledger and reports | Verify complete entries, including grouped journal postings. Reconcile report effects, confirm transfers stay outside income and expenses, and check Assets = Liabilities + Equity. At mobile width, check the ledger scrolls within its region. |
-| Receipts | Upload and attach a transaction receipt, download its exact bytes, unlink its reference, relink the retained file, verify persistence after restart and unlink the test reference. |
+| Receipts | Attach a document to a transaction and to a whole journal in separate attempts. Verify the journal shows attachment controls only on its parent row. Download the exact bytes, unlink the reference, relink the retained file, and verify persistence after restart. |
 
 ### Country and bookkeeping currency
 

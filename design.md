@@ -333,7 +333,9 @@ Read-only, Editor, Accountant and Admin do not see connection management.
 - Transactions offers separate guarded navigation to Add transaction and Add
   journal forms. Creation uses the protected editors' shared fields; journals use
   target/side/amount posting rows, stable line IDs, visible totals/difference and
-  explicit add/remove controls. Creates retain identities/drafts on failure,
+  explicit add/remove controls. Reference and Tags belong to the journal.
+  Each posting may use an existing payee or create one on save.
+  Creates retain identities/drafts on failure,
   never retry automatically and reset only after confirmed success.
 - The combined ledger offers inclusive From/To, Type, Accounts (including labeled
   Income/Expense category targets), Tags, complete-entry sorting and text
@@ -556,9 +558,10 @@ verification retain separate component contracts.
 [Commercial concurrency](docs/browser/CONCURRENCY.md) owns the loaded-baseline contract.
 **Current behavior** for mileage and receipts: Mileage has a complete manual log,
 inclusive date/any-tag filtering, scoped totals/CSV, one-way/round-trip creation
-and fresh detail routes reusing the protected editor. Ordinary saved transactions
-link to receipt management with portable metadata inspection, same-origin
+and fresh detail routes reusing the protected editor. Saved ordinary transactions
+and journals link to receipt management with portable metadata inspection, same-origin
 downloads, multi-file attachment, upload/link progress and unresolved-file retry.
+The journal parent row owns the receipt count and attachment action for the entire entry.
 Confirmed uploads survive link failures. Retry and cancellation notices distinguish
 confirmed uploads from unconfirmed selections and directs users to inspect
 unreferenced receipts before selecting unconfirmed files again.
@@ -688,11 +691,14 @@ retry or partial-batch success is shown. The shared page owns one dirty-navigati
 guard across its three independent uploader states.
 
 The commercial ledger offers explicit visible-entry selection with loaded stable
-IDs/baselines, ordinary Copy transaction and confirmed Category/Payee/Tag changes
-or eligible permanent deletion. Copy starts with a new identity, active Tags,
-exactly one source memo suffix and no receipts or recurring ownership. Journal
-selections and mixed-use/depreciation projections disable generic mutations;
-selected CSV export uses the financial CSV export contract. Filter/search/sort changes clear selection.
+IDs/baselines, Copy transaction, Copy journal, and confirmed changes or permanent
+deletion. Ordinary transaction copy starts with a new identity, active tags and
+exactly one source memo suffix. Journal copy starts with new entry and posting
+identities and retains the source memo. Copies start without attachments.
+Category and payee changes are available for eligible transaction-only selections.
+Journal-only and mixed selections support tag replacement and deletion of whole
+entries. Mixed-use and depreciation projections use their source workflows.
+Selected CSV export uses the financial CSV export contract. Filter/search/sort changes clear selection.
 Bulk mutation validates the entire selection before an atomic PostgreSQL write;
 untouched fields remain unchanged. Entering Bulk mode loads baselines and refreshes
 the displayed ledger before enabling selection; a failed refresh prevents entry.

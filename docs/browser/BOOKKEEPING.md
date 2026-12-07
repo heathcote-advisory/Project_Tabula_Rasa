@@ -157,8 +157,13 @@ destination account. New entries require the relevant setup before save is offer
 The service validates references again inside its mutation boundary and owns
 inline reference creation. Receipt bytes and attachments are documented in [Mileage and receipts](MILEAGE_AND_RECEIPTS.md).
 
+Journal details include the date, memo, optional Reference and business Tags.
+Reference and Tags appear on the journal's ledger row and in CSV exports.
+Reference search and Tags filtering return the entire matching entry.
 Journal creation starts with two posting rows. Each has a stable ID, account or category
-target, debit/credit side, amount, optional payee and memo. Explicit add and remove
+target, debit/credit side, amount, optional payee and memo. Choose a payee or enter
+a new name directly on the posting. The payee is created or reused in the same
+database transaction as the journal save. Explicit add and remove
 controls keep at least two editor rows. Changing target type clears the previous typed
 target. Debit, credit and difference feedback uses integer cents; save requires complete
 positive balanced rows. Application services remain authoritative for balancing,

@@ -65,6 +65,7 @@ class TransactionSelection(DTO):
 
 class TransactionBulkSelection(DTO):
     transaction_ids: list[str]
+    journal_ids: list[str] = Field(default_factory=list)
     expected: list[TransactionSelection]
 
 
@@ -86,11 +87,14 @@ class Posting(DTO):
     amount: DecimalString
     payee_id: str = ''
     description: str = ''
+    new_payee_name: str = ''
 
 
 class JournalChanges(DTO):
     txn_date: str
     description: str
+    reference: str = ''
+    tag_ids: list[str] = Field(default_factory=list)
     postings: list[Posting]
 
 
@@ -119,5 +123,6 @@ def transaction_response(row):
 
 
 def journal_response(row):
-    values = {name: row[name] for name in Journal.model_fields if name != 'postings'}
-    return Journal(**values, postings=[Posting(**{name: line[name] for name in Posting.model_fields}) for line in row['postings']])
+    values = {name: row[name] for name in Journal.model_fields if name != 'postings' and name in row}
+    return Journal(**values, postings=[Posting(**{name: line[name] for name in Posting.model_fields if name in line})
+                                      for line in row['postings']])

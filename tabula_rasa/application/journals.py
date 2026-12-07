@@ -5,7 +5,9 @@ from __future__ import annotations
 from collections.abc import Iterable, Mapping
 from datetime import date
 from typing import Any
+from uuid import uuid4
 
+from tabula_rasa.errors import StorageConflictError
 from tabula_rasa.journal import normalize_journal_input
 from tabula_rasa.ledger_validation import iso_date
 from tabula_rasa.reference_data import clean_text
@@ -17,8 +19,9 @@ from .contracts import ExpectedRecord
 class JournalService:
     """Normalize/balance postings; persist through the selected entry port."""
 
-    def __init__(self, repository: JournalRepository) -> None:
+    def __init__(self, repository: JournalRepository, *, payees=None) -> None:
         self._repository = repository
+        self._create_payee = payees.create if payees is not None else None
 
     def list(
         self,
@@ -44,6 +47,8 @@ class JournalService:
         entry_id: str,
         txn_date: date | str,
         description: str = "",
+        reference: str = "",
+        tag_ids=(),
         postings: Iterable[Mapping[str, Any]],
     ) -> JournalEntry:
         entry_id = clean_text(entry_id, "Journal entry ID", required=True)
@@ -52,6 +57,7 @@ class JournalService:
             txn_date=iso_date(txn_date),
             description=clean_text(description, "Journal description"),
             postings=normalize_journal_input(entry_id, postings),
+            reference=reference, tag_ids=tag_ids, create_payee=self._create_payee,
         )
 
     def update(
@@ -61,6 +67,8 @@ class JournalService:
         expected: ExpectedRecord,
         txn_date: date | str | None = None,
         description: str | None = None,
+        reference: str | None = None,
+        tag_ids=None,
         postings: Iterable[Mapping[str, Any]] | None = None,
     ) -> JournalEntry:
         entry_id = clean_text(entry_id, "Journal entry ID", required=True)
@@ -74,7 +82,23 @@ class JournalService:
             postings=normalize_journal_input(entry_id, postings)
             if postings is not None
             else None,
+            reference=reference, tag_ids=tag_ids, create_payee=self._create_payee,
         )
+
+    def copy_draft(self, entry_id: str, *, expected: ExpectedRecord) -> dict[str, Any]:
+        current = self.get(entry_id, fresh=True)
+        if expected.get("baseline") != current.get("baseline") or not expected.get("baseline"):
+            raise StorageConflictError("Journal changed since it was loaded.", code="stale")
+        return {
+            "txn_date": current["txn_date"], "description": current["description"],
+            "reference": current.get("reference", ""), "tag_ids": current.get("tag_ids", []),
+            "postings": [
+                {**{key: line[key] for key in (
+                    "target_type", "target_id", "side", "amount", "payee_id", "description",
+                )}, "id": str(uuid4())}
+                for line in current["postings"]
+            ],
+        }
 
     def delete(self, entry_id: str, *, expected: ExpectedRecord) -> None:
         return self._repository.delete(

@@ -172,6 +172,8 @@ export function createApi(fetcher: typeof fetch = (...args) => fetch(...args)) {
       '/api/v1/entities/{entity_id}/journals', listParams(s, signal)))),
     createJournal: (s: Session, body: Schemas['JournalCreate']) => safe(async () => unwrap(await client.POST(
       '/api/v1/entities/{entity_id}/journals', { ...createParams(s), body }))),
+    prepareJournalCopy: (s: Session, id: string, baseline: string) => safe(async () => unwrap(await client.POST(
+      '/api/v1/entities/{entity_id}/journals/{record_id}/copy-draft', { ...mutationParams(s, id), body: { baseline } }))),
     ledger: (s: Session, filters: { start?: string; end?: string; kind?: 'All' | 'Income' | 'Expense' | 'Transfer' | 'Journal'; account_ids?: string[]; category_ids?: string[]; tag_ids?: string[] } = {}, signal?: AbortSignal) => safe(async () => unwrap(await client.GET(
       '/api/v1/entities/{entity_id}/ledger', { ...listParams(s, signal), params: { path: { entity_id: s.entity.id }, query: filters } }))),
     reports: (s: Session, filters: { start?: string; end?: string } = {}, signal?: AbortSignal) => safe(async () => unwrap(await client.GET(
@@ -266,6 +268,14 @@ export function createApi(fetcher: typeof fetch = (...args) => fetch(...args)) {
       '/api/v1/entities/{entity_id}/documents', listParams(s, signal)))),
     transactionDocuments: (s: Session, id: string, signal?: AbortSignal) => safe(async () => unwrap(await client.GET(
       '/api/v1/entities/{entity_id}/transactions/{record_id}/receipts', { ...mutationParams(s, id), signal }))),
+    journalDocuments: (s: Session, id: string, signal?: AbortSignal) => safe(async () => unwrap(await client.GET(
+      '/api/v1/entities/{entity_id}/journals/{record_id}/receipts', { ...mutationParams(s, id), signal }))),
+    linkJournalDocument: (s: Session, id: string, document_id: string) => safe(async () => unwrap(await client.POST(
+      '/api/v1/entities/{entity_id}/journals/{record_id}/receipts', { ...mutationParams(s, id), body: { document_id } }))),
+    unlinkJournalDocument: (s: Session, id: string, document_id: string) => safe(async () => unwrap(await client.DELETE(
+      '/api/v1/entities/{entity_id}/journals/{record_id}/receipts/{document_id}', {
+        params: { path: { entity_id: s.entity.id, record_id: id, document_id } }, headers: headers(s.csrf_token),
+      }))),
     mixedUseDocuments: (s: Session, id: string, signal?: AbortSignal) => safe(async () => unwrap(await client.GET(
       '/api/v1/entities/{entity_id}/mixed-use/{record_id}/receipts', { ...mutationParams(s, id), signal }))),
     linkMixedUseDocument: (s: Session, id: string, body: Schemas['MixedUseDocumentLink']) => safe(async () => unwrap(await client.POST(

@@ -35,8 +35,11 @@ def ledger_snapshot(domains):
     for entry in sorted(domains["entries"], key=lambda row: (row["txn_date"], row["created_at"], row["id"]), reverse=True):
         postings = sorted(lines[entry["id"]], key=lambda row: row["position"])
         if entry["projection_kind"] == "journal":
+            tag_ids = tuple(sorted(tags[("entry", entry["id"])]))
             journals.append(LedgerJournal(
                 id=entry["id"], date=date.fromisoformat(entry["txn_date"]), description=entry["description"],
+                reference=entry["reference"], receipt_count=receipts[(entry["id"], None)],
+                tag_ids=tag_ids, tags=tuple(tag_names[tag] for tag in tag_ids),
                 created_at=_instant(entry["created_at"]), updated_at=_instant(entry["updated_at"]), postings=tuple(
                     LedgerPosting(id=line["id"], position=line["position"], side=line["side"], amount=Decimal(line["amount"]),
                                   target_type="account" if line["account_id"] else "category",

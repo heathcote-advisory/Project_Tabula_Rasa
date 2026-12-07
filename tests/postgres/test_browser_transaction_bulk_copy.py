@@ -11,7 +11,7 @@ from tests.postgres.test_http_baselines import commercial as commercial, snapsho
 
 
 @pytest.mark.parametrize('width', [1440, 390])
-def test_ordinary_copy_then_confirmed_bulk_update_delete_and_protected_journal(database, commercial, commercial_server, width, native_browser):
+def test_ordinary_copy_then_confirmed_bulk_update_delete_with_mixed_selection(database, commercial, commercial_server, width, native_browser):
     alpha, beta, _, _ = commercial
     with native_browser('chromium') as browser:
         page = browser.new_page(viewport={'width': width, 'height': 1000})
@@ -21,8 +21,9 @@ def test_ordinary_copy_then_confirmed_bulk_update_delete_and_protected_journal(d
         journal = page.get_by_role('checkbox', name='Select 2026-10-05 · Loaded · 12.50', exact=True)
         expense.check()
         journal.check()
-        expect(page.get_by_role('button', name='Copy transaction', exact=True)).to_be_disabled()
-        expect(page.get_by_role('button', name='Permanently delete selected', exact=True)).to_be_disabled()
+        expect(page.get_by_role('button', name='Copy journal', exact=True)).to_be_disabled()
+        expect(page.get_by_role('button', name='Permanently delete selected', exact=True)).to_be_enabled()
+        expect(page.get_by_role('checkbox', name='Apply Payee to all selected', exact=True)).to_have_count(0)
         journal.uncheck()
         page.get_by_role('button', name='Copy transaction', exact=True).click()
         expect(page.get_by_label('Description / memo', exact=True)).to_have_value('Copy From expense')

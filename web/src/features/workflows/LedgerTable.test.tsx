@@ -47,7 +47,8 @@ it('hides IDs and empty journal columns, and exposes compact descriptions and re
   expect(document.getElementById(preview.getAttribute('popovertarget')!)).toHaveTextContent('including another line');
   expect(screen.getByLabelText('2 receipt(s)')).toHaveTextContent('📎 (2)');
   expect(screen.getByRole('link', { name: /^Receipts for/ })).toHaveAttribute('href', '/transactions/ordinary/receipts');
-  const journal = { ...ordinary, entry_type: 'journal' as const, kind: 'Journal', postings: [
+  const journal = { ...ordinary, entry_type: 'journal' as const, kind: 'Journal', receipt_count: 1,
+    tags: ['Adjustment'], reference: 'REF-123', postings: [
     { target: 'Cash', payee: '', description: 'Posting', side: 'Debit', amount: '12.50' },
     { target: 'Equity', payee: '', description: '', side: 'Credit', amount: '12.50' },
   ] };
@@ -56,4 +57,9 @@ it('hides IDs and empty journal columns, and exposes compact descriptions and re
   expect(screen.getByRole('columnheader', { name: 'Debit' })).toBeVisible();
   expect(screen.getByRole('columnheader', { name: 'Credit' })).toBeVisible();
   expect(screen.getAllByRole('rowheader', { name: '↳ Posting' })).toHaveLength(2);
+  const parent = screen.getByRole('rowheader', { name: 'Journal' }).closest('tr')!;
+  expect(within(parent).getByText('Adjustment')).toBeVisible();
+  expect(within(parent).getByText('REF-123')).toBeVisible();
+  expect(within(parent).getByLabelText('1 receipt(s)')).toBeVisible();
+  expect(screen.getByRole('link', { name: /^Receipts for/ })).toHaveAttribute('href', '/journals/ordinary/receipts');
 });

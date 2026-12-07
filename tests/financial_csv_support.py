@@ -25,4 +25,6 @@ JOURNAL_COLUMNS = [
     "Credit",
     "Payee",
     "Description",
+    "Reference",
+    "Tags",
 ]

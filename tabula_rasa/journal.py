@@ -55,6 +55,7 @@ def _is_blank_placeholder(posting: Mapping[str, Any]) -> bool:
         "side",
         "amount",
         "payee_id",
+        "new_payee_name",
         "description",
     )
     return not any(_has_value(posting.get(field)) for field in meaningful_fields) and not any(
@@ -157,6 +158,9 @@ def normalize_journal_postings(
                 "description": _text(posting.get("description")),
             }
         )
+        new_payee_name = _text(posting.get("new_payee_name"))
+        if new_payee_name:
+            normalized[-1]["new_payee_name"] = new_payee_name
 
     if len(normalized) < 2:
         raise JournalValidationError(
@@ -199,6 +203,7 @@ def prepare_journal_postings(
     categories: Mapping[str, Mapping[str, Any]],
     payees: Mapping[str, Mapping[str, Any]],
     original_entry: Mapping[str, Any] | None = None,
+    create_payee=None,
 ) -> list[dict[str, Any]]:
     source_postings = list(postings)
     normalized = normalize_journal_input(entry_id, source_postings)
@@ -206,6 +211,7 @@ def prepare_journal_postings(
         str(posting.get("id", "")): posting
         for posting in (original_entry or {}).get("postings", ())
     }
+    payees = dict(payees)
     prepared: list[dict[str, Any]] = []
     for posting in normalized:
         posting_id = posting["id"]
@@ -226,6 +232,13 @@ def prepare_journal_postings(
             raise StorageValidationError("Journal category does not exist")
 
         payee_id = posting["payee_id"]
+        new_payee_name = posting.pop("new_payee_name", "")
+        if new_payee_name and not payee_id:
+            if create_payee is None:
+                raise StorageValidationError("Inline payee creation is unavailable")
+            payee = create_payee(new_payee_name)
+            payee_id = posting["payee_id"] = payee["id"]
+            payees[payee_id] = payee
         if payee_id:
             payee = payees.get(payee_id)
             if payee is None:

@@ -41,13 +41,12 @@ SIMPLE_ENTRIES_SQL = """
     ORDER BY e.txn_date DESC, e.created_at DESC, e.id DESC
 """
 
-SIMPLE_TAGS_SQL = """
+ENTRY_TAGS_SQL = """
     SELECT e.id AS entry_id, t.id, t.name
     FROM entries e
     JOIN entry_tags link ON link.entity_id=e.entity_id AND link.entry_id=e.id
     JOIN tags t ON t.entity_id=link.entity_id AND t.id=link.tag_id
-    WHERE e.entity_id=:scope AND e.projection_kind='simple'
-        AND e.mixed_use_source_id IS NULL
+    WHERE e.entity_id=:scope AND e.mixed_use_source_id IS NULL
     UNION ALL
     SELECT e.id AS entry_id, t.id, t.name
     FROM entries e
@@ -65,7 +64,7 @@ RECEIPT_COUNTS_SQL = """
 """
 
 JOURNAL_POSTINGS_SQL = """
-    SELECT e.id AS entry_id, e.txn_date, e.description AS entry_description,
+    SELECT e.id AS entry_id, e.txn_date, e.description AS entry_description, e.reference,
            e.created_at, e.updated_at, p.id, p.position, p.account_id,
            p.category_id, p.side, p.amount, p.payee_id, payee.name AS payee,
            p.description
@@ -115,19 +114,19 @@ class PostgresLedgerQueryRepository(EntityRepository):
                 'SELECT id,name,kind,parent_id FROM categories WHERE entity_id=:scope ORDER BY id'
             ), params).mappings()
         ), key=lambda row: (row.kind, row.name.casefold())))
-        transactions = self._transactions(connection, params)
-        journals = self._journals(connection, params)
-        return LedgerSnapshot(accounts, categories, transactions, journals)
-
-    @staticmethod
-    def _transactions(connection, params):
         tags = defaultdict(list)
-        for row in connection.execute(text(SIMPLE_TAGS_SQL), params).mappings():
+        for row in connection.execute(text(ENTRY_TAGS_SQL), params).mappings():
             tags[row['entry_id']].append((row['id'], row['name']))
         receipts = {
             (row['entry_id'], row['mixed_use_source_id']): row['receipt_count']
             for row in connection.execute(text(RECEIPT_COUNTS_SQL), params).mappings()
         }
+        transactions = self._transactions(connection, params, tags, receipts)
+        journals = self._journals(connection, params, tags, receipts)
+        return LedgerSnapshot(accounts, categories, transactions, journals)
+
+    @staticmethod
+    def _transactions(connection, params, tags, receipts):
         return tuple(
             LedgerTransaction(
                 id=row['id'], date=row['txn_date'], kind=row['simple_kind'], amount=row['amount'],
@@ -154,7 +153,7 @@ class PostgresLedgerQueryRepository(EntityRepository):
         )
 
     @staticmethod
-    def _journals(connection, params):
+    def _journals(connection, params, tags, receipts):
         journals = []
         for identity, lines in groupby(
             connection.execute(text(JOURNAL_POSTINGS_SQL), params).mappings(),
@@ -164,6 +163,9 @@ class PostgresLedgerQueryRepository(EntityRepository):
             header = lines[0]
             journals.append(LedgerJournal(
                 id=identity, date=header['txn_date'], description=header['entry_description'],
+                reference=header['reference'], receipt_count=receipts.get((identity, None), 0),
+                tag_ids=tuple(tag_id for tag_id, _ in tags[identity]),
+                tags=tuple(name for _, name in tags[identity]),
                 created_at=serialized(header['created_at']), updated_at=serialized(header['updated_at']),
                 postings=tuple(LedgerPosting(
                     id=line['id'], position=line['position'], side=line['side'], amount=line['amount'],
