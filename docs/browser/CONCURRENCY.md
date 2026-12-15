@@ -28,7 +28,10 @@ release approval retain their own boundaries.
 
 ## Transport
 
-Entity-qualified list responses used to initialize editors return each record's
+Opening a transaction or journal from the register and reviewing a conflict
+fetch only the selected record through the entity's transaction or journal
+detail endpoint. Bulk selection still loads collections. Both detail and
+collection responses return each record's
 opaque `baseline` from the same persisted snapshot as its values. This is the
 existing neutral `v1` token, with no SQL/ORM representation. Clients retain it
 without decoding or recomputing it. It never grants authorization or selects a

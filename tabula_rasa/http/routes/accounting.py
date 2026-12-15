@@ -32,6 +32,12 @@ def list_transactions(entity_id: str, request: Request, context: Context):
         return TransactionList(items=[transaction_response(row) for row in service.list(fresh=True)])
 
 
+@transactions.get('/{record_id}', response_model=Transaction, operation_id='get_transaction')
+def get_transaction(entity_id: str, record_id: str, request: Request, context: Context):
+    with service_operation(request, context, 'transactions') as service:
+        return transaction_response(service.get(record_id, fresh=True))
+
+
 @transactions.post('/bulk/update', response_model=MutationResult, operation_id='bulk_update_transactions')
 def bulk_update_transactions(entity_id: str, body: TransactionBulkUpdate, request: Request, context: Context):
     expected = selection_baselines(body.expected)
@@ -73,6 +79,12 @@ def delete_transaction(entity_id: str, record_id: str, body: ProtectedMutation, 
 def list_journals(entity_id: str, request: Request, context: Context):
     with service_operation(request, context, 'journals') as service:
         return JournalList(items=[journal_response(row) for row in service.list(fresh=True)])
+
+
+@journals.get('/{record_id}', response_model=Journal, operation_id='get_journal')
+def get_journal(entity_id: str, record_id: str, request: Request, context: Context):
+    with service_operation(request, context, 'journals') as service:
+        return journal_response(service.get(record_id, fresh=True))
 
 
 @journals.post('/{record_id}/copy-draft', response_model=JournalChanges, operation_id='prepare_journal_copy')

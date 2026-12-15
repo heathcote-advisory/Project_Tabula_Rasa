@@ -33,7 +33,7 @@ it('cancels receipt transport and never downloads a late private result after sc
     { id: 'doc', filename: 'synthetic.pdf', mime_type: 'application/pdf', byte_size: 1, sha256: 'a'.repeat(64) },
   ], needing_integrity: 0 });
   vi.spyOn(api, 'unreferencedDocuments').mockResolvedValue({ items: [], needing_integrity: 0 });
-  vi.spyOn(api, 'transactions').mockResolvedValue({ items: [] });
+  vi.spyOn(api, 'transaction').mockRejectedValue(new Error('Detail unavailable'));
   let complete: (value: Blob) => void = () => undefined;
   const download = vi.spyOn(api, 'downloadDocument').mockReturnValue(new Promise(resolve => { complete = resolve; }));
   const save = vi.spyOn(downloads, 'downloadBlob').mockImplementation(() => undefined);

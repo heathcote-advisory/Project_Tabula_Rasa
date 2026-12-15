@@ -17,6 +17,9 @@ test('manual preview serves the shared synthetic financial, form and receipt fix
   expect(await read('/api/v1/entities/alpha/reports/summary')).toMatchObject({ profit_loss: { net: '-150.25' } });
   expect(await read('/api/v1/entities/alpha/ledger')).toMatchObject({ items: [{ record_id: 'ordinary' }, {}, {}] });
   expect(await read('/api/v1/entities/alpha/journals')).toMatchObject({ items: [{ id: 'entry', postings: [{ side: 'Debit' }, { side: 'Credit' }] }] });
+  expect(await read('/api/v1/entities/alpha/transactions/ordinary')).toMatchObject({ id: 'ordinary', amount: '19.25' });
+  expect(await read('/api/v1/entities/alpha/transactions/transaction')).toMatchObject({ id: 'transaction' });
+  expect(await read('/api/v1/entities/alpha/journals/entry')).toMatchObject({ id: 'entry', baseline: 'loaded-journal' });
   expect(await read('/api/v1/entities/alpha/accounts')).toMatchObject({ items: [{ id: 'account' }, { id: 'accumulated' }, { id: 'equity' }] });
   expect(await read('/api/v1/entities/alpha/transactions/transaction/receipts')).toMatchObject({ items: [{ mime_type: 'application/pdf' }] });
 });
@@ -29,6 +32,8 @@ test('preview rejects writes and auth/provider/content routes without a proxy fa
     ['GET', '/api/v1/entities/alpha/documents/document/content'],
     ['GET', '/api/v1/entities/alpha/exports/transactions.csv'],
     ['GET', '/api/v1/entities/alpha/unknown'],
+    ['PATCH', '/api/v1/entities/alpha/transactions/ordinary'],
+    ['GET', '/api/v1/entities/alpha/journals/unknown'],
     ['GET', '/api/v1/entities/alpha/mixed-use/allocation'],
     ['GET', '/api/v1/entities/alpha/mixed-use/mixed/copy-draft'],
     ['GET', '/api/v1/entities/alpha/mileage/routes'],

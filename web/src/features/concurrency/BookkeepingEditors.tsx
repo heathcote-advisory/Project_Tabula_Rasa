@@ -6,7 +6,6 @@ import { useEntity } from '../../app/context';
 import { ErrorNotice, LoadingState, Notice } from '../../components/States';
 import { ProtectedEditor } from './ProtectedEditor';
 import { RecordList } from './RecordList';
-import { latest } from './mutations';
 import { SelectField, TextField } from './Fields';
 import { activeChoices, useReferenceChoices } from './useReferenceChoices';
 import { journalTotals } from '../workflows/journalDraft';
@@ -68,7 +67,7 @@ export function TransactionEditor({ row, onClose }: { row: Schemas['Transaction'
       to_account_id: changes.kind === 'Transfer' ? changes.to_account_id : '',
       category_id: changes.kind === 'Transfer' ? '' : changes.category_id } }))}
     remove={(id, baseline) => api.deleteTransaction(session, id, baseline)}
-    loadLatest={async id => transactionLoaded(await latest(api.transactions, session, id))}
+    loadLatest={async id => transactionLoaded(await api.transaction(session, id))}
     fields={form => <TransactionFields form={form} />} /></>;
 }
 
@@ -123,7 +122,7 @@ export function JournalEditor({ row, onClose }: { row: Schemas['Journal']; onClo
   return <ProtectedEditor session={session} loaded={journalLoaded(row)} title="Edit journal" onClose={onClose}
     save={async (id, baseline, changes) => journalLoaded(await api.updateJournal(session, id, { baseline, changes }))}
     remove={(id, baseline) => api.deleteJournal(session, id, baseline)}
-    loadLatest={async id => journalLoaded(await latest(api.journals, session, id))}
+    loadLatest={async id => journalLoaded(await api.journal(session, id))}
     fields={form => <JournalFields form={form} />} />;
 }
 
