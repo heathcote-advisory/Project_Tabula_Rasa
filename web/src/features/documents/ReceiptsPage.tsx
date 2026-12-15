@@ -75,8 +75,8 @@ function ReceiptWorkflow({ recordId, initialSource, journal = false }: {
     queryFn: ({ signal }) => (mixed ? api.mixedUseDocuments : journal ? api.journalDocuments : api.transactionDocuments)(session, recordId, signal) });
   const inventory = useQuery({ queryKey: [...resourceKey(session, 'documents'), 'unreferenced'],
     queryFn: ({ signal }) => api.unreferencedDocuments(session, signal), enabled: linked.isSuccess });
-  const transaction = useQuery({ queryKey: resourceKey(session, 'transactions'), queryFn: ({ signal }) => api.transactions(session, signal), enabled: !mixed && !journal });
-  const row = transaction.data?.items.find(item => item.id === recordId);
+  const { data: row } = useQuery({ queryKey: [...resourceKey(session, 'transactions'), recordId],
+    queryFn: ({ signal }) => api.transaction(session, recordId, signal), enabled: !mixed && !journal });
   const writable = session.capabilities.includes('bookkeeping:write');
   const blocked = busy || reloading || review || reviewRequired;
   const unresolved = pending.filter(item => !item.linked);

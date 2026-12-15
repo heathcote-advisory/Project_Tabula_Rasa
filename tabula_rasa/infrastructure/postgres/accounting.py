@@ -142,6 +142,10 @@ class PostgresTransactionRepository(_AccountingRepository):
             return [row for row in results if (kind is None or row['kind'] == kind)
                     and (selected is None or {row['account_id'], row['to_account_id']} & selected)]
 
+    def get(self, transaction_id, *, fresh=False):
+        with self.operation(read_only=True) as connection:
+            return self.project(connection, self.entry(connection, transaction_id))
+
     def prepare(self, data, references, identity, *, current=None, recurring=False):
         if clean_text(data.get('id'), 'Transaction ID', required=True) != identity:
             raise StorageValidationError('Transaction identity cannot change.')

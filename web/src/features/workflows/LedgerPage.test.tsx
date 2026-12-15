@@ -27,8 +27,8 @@ function ledgerItem(row: Schemas['Transaction']): Schemas['LedgerItem'] {
 const records = [ledgerItem(first), ledgerItem(second)];
 const initialFilters = { kind: 'All', account_ids: [], category_ids: [], tag_ids: [] };
 
-async function setup(beforeBulk?: () => void, enterBulk = true) {
-  vi.spyOn(api, 'ledger').mockResolvedValue({ items: records });
+async function setup(beforeBulk?: () => void, enterBulk = true, items = records) {
+  vi.spyOn(api, 'ledger').mockResolvedValue({ items });
   vi.spyOn(api, 'transactions').mockResolvedValue({ items: [first, second] });
   vi.spyOn(api, 'journals').mockResolvedValue({ items: [] });
   const cache = createPrivateCache();
@@ -55,6 +55,39 @@ function expectNoSelection() {
 }
 
 beforeEach(() => vi.restoreAllMocks());
+
+it('opens and reloads only the selected expense, preserving the draft until discard', async () => {
+  const detail = vi.spyOn(api, 'transaction').mockResolvedValueOnce(first)
+    .mockResolvedValue({ ...first, description: 'Current memo', baseline: 'new-baseline' });
+  const save = vi.spyOn(api, 'updateTransaction').mockRejectedValueOnce(new ApiError('stale')).mockResolvedValue(first);
+  await setup(undefined, false);
+  await userEvent.click(screen.getByRole('button', { name: /Edit .*First memo/ }));
+  const memo = await screen.findByDisplayValue('First memo');
+  await userEvent.type(memo, ' draft');
+  await userEvent.click(screen.getByRole('button', { name: 'Save changes' }));
+  await userEvent.click(await screen.findByRole('button', { name: 'Review latest record' }));
+  expect(memo).toHaveValue('First memo draft');
+  expect(detail).toHaveBeenCalledTimes(1);
+  await userEvent.click(screen.getByRole('button', { name: 'Discard draft and reload' }));
+  await screen.findByDisplayValue('Current memo');
+  expect(detail.mock.calls).toEqual([[session, first.id], [session, first.id]]);
+  await userEvent.click(screen.getByRole('button', { name: 'Save changes' }));
+  await waitFor(() => expect(save).toHaveBeenCalledTimes(2));
+  expect(save.mock.calls.map(call => call[2].baseline)).toEqual([first.baseline, 'new-baseline']);
+  expect(api.transactions).not.toHaveBeenCalled();
+  expect(api.journals).not.toHaveBeenCalled();
+});
+
+it('opens a journal by record ID even when the register uses a prefixed ID', async () => {
+  const detail = vi.spyOn(api, 'journal').mockResolvedValue({ id: first.id, description: 'Journal detail',
+    txn_date: first.txn_date, created_at: 'now', updated_at: 'now', reference: '', baseline: 'journal-baseline', postings: [] });
+  await setup(undefined, false, [{ ...records[0], entry_type: 'journal', id: 'journal:one', kind: 'Journal' }]);
+  await userEvent.click(screen.getByRole('button', { name: /Edit .*First memo/ }));
+  await screen.findByDisplayValue('Journal detail');
+  expect(detail).toHaveBeenCalledWith(session, first.id);
+  expect(api.journals).not.toHaveBeenCalled();
+  expect(api.transactions).not.toHaveBeenCalled();
+});
 
 it('refreshes visible values before allowing selection with newly loaded baselines', async () => {
   const remove = vi.spyOn(api, 'bulkDeleteTransactions').mockResolvedValue({ status: 'fully_applied', count: '1' });

@@ -8,7 +8,7 @@ from typing import Any
 from uuid import uuid4
 
 from tabula_rasa.accounting_postings import accounting_postings
-from tabula_rasa.errors import StorageConflictError, StorageNotFoundError, StorageValidationError
+from tabula_rasa.errors import StorageConflictError, StorageValidationError
 from tabula_rasa.copying import copied_transaction_description
 from tabula_rasa.ledger_validation import iso_date
 from tabula_rasa.reference_data import clean_text
@@ -66,6 +66,11 @@ class TransactionService:
             kind=kind,
             account_ids=account_ids,
             fresh=fresh,
+        )
+
+    def get(self, transaction_id: str, *, fresh: bool = False) -> TransactionRecord:
+        return self._repository.get(
+            clean_text(transaction_id, "Transaction ID", required=True), fresh=fresh
         )
 
     def create(
@@ -214,10 +219,7 @@ class TransactionService:
 
     def copy_draft(self, transaction_id: str, *, expected: ExpectedRecord) -> dict[str, Any]:
         """Read a complete loaded source; creates still use the existing owner."""
-        identity = clean_text(transaction_id, 'Transaction ID', required=True)
-        current = next((row for row in self.list(fresh=True) if row['id'] == identity), None)
-        if current is None:
-            raise StorageNotFoundError('Transaction no longer exists.')
+        current = self.get(transaction_id, fresh=True)
         reject_derived_transaction(current)
         if (expected.get('baseline') != current.get('baseline') if 'baseline' in expected else expected != current):
             raise StorageConflictError('Transaction changed since it was loaded.', code='stale')

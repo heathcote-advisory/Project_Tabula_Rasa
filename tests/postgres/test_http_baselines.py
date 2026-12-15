@@ -5,7 +5,7 @@ from copy import deepcopy
 
 from fastapi.testclient import TestClient
 import pytest
-from sqlalchemy import inspect, text
+from sqlalchemy import event, inspect, text
 
 from tabula_rasa.http.app import create_app
 from tabula_rasa.http.composition import PostgresRuntime
@@ -70,9 +70,49 @@ def commercial(database):
 
 
 def loaded(client, resource, identity):
+    if resource in {'transactions', 'journals'}:
+        response = client.get(PREFIX + resource + '/' + identity)
+        assert response.status_code == 200, response.text
+        return response.json()
     response = client.get(PREFIX + resource)
     assert response.status_code == 200, response.text
     return next(row for row in response.json()['items'] if row['id'] == identity)
+
+
+@pytest.mark.parametrize('resource,wrong', [('transactions', 'journals'), ('journals', 'transactions')])
+def test_detail_is_scoped_and_query_count_independent_of_ledger_size(database, commercial, resource, wrong):
+    alpha, beta, (client, _), ids = commercial
+    identity = ids[resource]
+    path = PREFIX + resource + '/'
+    expected = client.get(PREFIX + resource).json()['items'][0]
+    beta.transactions.create(transaction_id='other', **expense())
+    beta.journals.create(entry_id='other-journal', txn_date='2026-10-05', description='Other', postings=journal_lines())
+    for missing in ('missing', ids[wrong], 'other' if resource == 'transactions' else 'other-journal'):
+        assert client.get(path + missing).status_code == 404
+    assert client.get(path.replace('/alpha/', '/beta/') + identity).status_code == 403
+
+    def count_reads():
+        reads = 0
+
+        def count(_conn, _cursor, statement, *_):
+            nonlocal reads
+            if statement.lstrip().upper().startswith('SELECT'):
+                reads += 1
+
+        event.listen(database.engine, 'before_cursor_execute', count)
+        try:
+            assert loaded(client, resource, identity) == expected
+        finally:
+            event.remove(database.engine, 'before_cursor_execute', count)
+        return reads
+
+    initial = count_reads()
+    assert initial > 0
+    for i in range(4):
+        alpha.transactions.create(transaction_id=f'expense-{i}', **expense())
+        alpha.journals.create(entry_id=f'journal-{i}', txn_date='2026-10-05', description='Another',
+                              postings=journal_lines(prefix=f'{i}-'))
+    assert count_reads() == initial
 
 
 @pytest.mark.parametrize('resource', CHANGES)

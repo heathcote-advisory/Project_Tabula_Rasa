@@ -45,6 +45,8 @@ export function secondaryResponse(url: URL, capabilities = session.capabilities)
     const json = path.endsWith('/session') ? { ...session, capabilities } : path === '/api/v1/businesses' ? { items: [session.entity] }
       : path.endsWith('/accounts') ? { items: [account, accumulated, equity] } : path.endsWith('/categories') ? { items: [category] }
         : path.endsWith('/payees') || path.endsWith('/tags') ? { items: references } : path.endsWith('/transactions') ? { items: [transaction] }
+          : path.endsWith('/transactions/transaction') ? transaction
+          : path.endsWith('/journals/entry') ? journalRecord
           : path.endsWith('/journals') ? { items: [journalRecord] }
           : path.endsWith('/mixed-use/mixed/copy-draft') ? { ...mixed, source_id: 'synthetic-copy-source', linked_transaction_id: 'synthetic-copy-projection', new_payee_name: '', new_tag_name: '' }
           : path.endsWith('/mixed-use/allocation') ? { allocated_amount: '740.74' } : path.endsWith('/mixed-use/mixed') ? mixed : path.endsWith('/mixed-use') ? { items: [mixed] }

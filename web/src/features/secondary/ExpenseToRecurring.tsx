@@ -1,17 +1,15 @@
 import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import { api, type Schemas, type Session } from '../../api/client';
+import { api, type Schemas } from '../../api/client';
 import { useEntity } from '../../app/context';
 import { ErrorNotice, LoadingState, SuccessNotice, Notice } from '../../components/States';
 import { TextField } from '../concurrency/Fields';
 import { ProtectedEditor } from '../concurrency/ProtectedEditor';
-import { latest } from '../concurrency/mutations';
 import { useLoadedRecord } from '../concurrency/useLoadedRecord';
 import { ExpenseReferences } from './ExpenseReferences';
 import { RecurrenceFields } from './RecurringPage';
 
 type Draft = Schemas['OrdinaryExpenseChanges'] & { name: string; recurrence_unit: string; recurrence_interval: string; end_date: string };
-const read = (session: Session, id: string) => latest(api.transactions, session, id);
 const loaded = (row: Schemas['Transaction']) => ({ metadata: { id: row.id, baseline: row.baseline }, values: {
   txn_date: row.txn_date, amount: row.amount, account_id: row.account_id, category_id: row.category_id,
   payee_id: row.payee_id, tag_ids: row.tag_ids, description: row.description, reference: row.reference,
@@ -28,7 +26,7 @@ function ExpenseToRecurringQuery({ recordId }: { recordId: string }) {
   const [scheduleId] = useState(() => crypto.randomUUID());
   const [completed, setCompleted] = useState<Schemas['RecurringDetail']>();
   const [original, setOriginal] = useState<Schemas['Transaction']>();
-  const query = useLoadedRecord(session, 'transactions', recordId, read);
+  const query = useLoadedRecord(session, 'transactions', recordId, api.transaction);
   if (!original && query.initialized && query.data) setOriginal(structuredClone(query.data));
   if (query.initializing) return <><h1>Make expense recurring</h1><LoadingState /></>;
   if (!query.initialized || !query.data) return <><h1>Make expense recurring</h1><ErrorNotice operation="read" error={query.error} onReview={() => void query.refetch()} /></>;
@@ -46,7 +44,7 @@ function ExpenseToRecurringQuery({ recordId }: { recordId: string }) {
             fields={form => <><TextField form={form} name="txn_date" label="Date" type="date" />
               <TextField form={form} name="amount" label="Amount" /><ExpenseReferences form={form} inline />
               <TextField form={form} name="name" label="Schedule name" /><RecurrenceFields form={form} /></>}
-            loadLatest={async id => loaded(await read(session, id))}
+            loadLatest={async id => loaded(await api.transaction(session, id))}
             save={async (id, baseline, values) => {
               const { name, recurrence_unit, recurrence_interval, end_date, ...changes } = values;
               const result = await api.convertExpenseToRecurring(session, id, { baseline, schedule_id: scheduleId,

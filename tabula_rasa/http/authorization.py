@@ -43,7 +43,7 @@ ROUTE_POLICIES = MappingProxyType({
     'complete_drive_authorization': RoutePolicy('GET', 'session', 'identity'),
     **{name: RoutePolicy('GET', 'read') for name in (
         'list_vehicles', 'list_accounts', 'list_categories', 'list_payees', 'list_tags',
-        'list_transactions', 'list_journals', 'list_mileage', 'get_mileage',
+        'list_transactions', 'get_transaction', 'list_journals', 'get_journal', 'list_mileage', 'get_mileage',
         'unreferenced_documents', 'download_document', 'transaction_documents', 'journal_documents',
         'query_ledger', 'report_summary', 'list_mixed_use', 'get_mixed_use',
         'list_recurring', 'get_recurring', 'asset_types', 'list_assets', 'get_asset',

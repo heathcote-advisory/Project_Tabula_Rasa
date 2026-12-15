@@ -9,7 +9,6 @@ import { resourceKey } from '../../api/query';
 import { useEntity } from '../../app/context';
 import { EmptyState, ErrorNotice, Field, LoadingState, SuccessNotice } from '../../components/States';
 import { JournalEditor, TransactionEditor } from '../concurrency/BookkeepingEditors';
-import { latest } from '../concurrency/mutations';
 import { useReferenceChoices } from '../concurrency/useReferenceChoices';
 import { LedgerTable } from './LedgerTable';
 import { LedgerBulkActions } from './LedgerBulkActions';
@@ -69,8 +68,8 @@ export function LedgerPage() {
   async function edit(row: Schemas['LedgerItem']) {
     setLoadingRecord(true); setFailure(undefined);
     try {
-      setSelected(row.entry_type === 'journal' ? { journal: await latest(api.journals, session, row.record_id) }
-        : { transaction: await latest(api.transactions, session, row.record_id) });
+      setSelected(row.entry_type === 'journal' ? { journal: await api.journal(session, row.record_id) }
+        : { transaction: await api.transaction(session, row.record_id) });
     } catch (error) { setFailure(error); }
     finally { setLoadingRecord(false); }
   }
