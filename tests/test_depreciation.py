@@ -144,3 +144,17 @@ def test_annual_rounding_and_invalid_periods():
         annual_schedule("201", "0", service, "2", "actual", {date(2025, 2, 1): date(2025, 5, 1)})
     with pytest.raises(DepreciationError, match="remaining"):
         annual_schedule("201", "0", service, "2", "actual", {}, overrides={2: {"amount": "200", "reason": "Test"}})
+
+
+@pytest.mark.parametrize("convention", ["actual", "mid_month", "half_year"])
+def test_short_year_must_not_consume_recovery_before_service(convention):
+    from tabula_rasa.annual_depreciation import annual_schedule
+
+    service = date(2024, 9, 1)
+    with pytest.raises(DepreciationError, match="before the asset enters service"):
+        annual_schedule("1200", "0", service, "1", convention, {date(2024, 1, 1): date(2024, 6, 30)})
+
+    periods = annual_schedule("1200", "0", service, "1", convention, {date(2024, 7, 1): date(2024, 12, 31)})
+    assert periods[0].scheduled_date == date(2024, 12, 31)
+    assert sum(period.recovery_months for period in periods) == 12
+    assert sum(period.depreciation_amount for period in periods) == 1200

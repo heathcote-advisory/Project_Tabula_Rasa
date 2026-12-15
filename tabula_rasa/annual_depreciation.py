@@ -105,7 +105,9 @@ def annual_schedule(cost_basis, salvage_value, in_service, years, convention, wi
         raise DepreciationError("Retirement precedes the service date")
     if windows:
         first = min(windows)
-        if first <= in_service <= windows[first]:
+        if windows[first] < in_service:
+            raise DepreciationError("A short tax year cannot end before the asset enters service")
+        if first <= in_service:
             start = first
     remaining_windows = dict(windows)
     remaining_months = life

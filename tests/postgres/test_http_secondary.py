@@ -264,6 +264,11 @@ def test_annual_schedule_http_override_and_explicit_adjustment(commercial):
     del body['useful_life_quarters']
     body.update(acquisition_date='2024-02-01', depreciation_start_date='2024-02-18')
     url = PREFIX + 'assets/annual'
+    premature = dict(body, short_tax_years=[{'start': '2024-01-01', 'end': '2024-01-31'}])
+    before = alpha.transactions.list()
+    rejected = client.post(PREFIX + 'assets', headers=HEADERS, json=premature)
+    assert rejected.status_code == 422
+    assert not alpha.assets.list() and alpha.transactions.list() == before
     created = client.post(PREFIX + 'assets', headers=HEADERS, json=body)
     assert created.status_code == 201
     detail = client.get(url).json()
