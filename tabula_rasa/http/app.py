@@ -1,5 +1,6 @@
 """FastAPI factory, process lifecycle and safe request instrumentation."""
 
+import asyncio
 from contextlib import asynccontextmanager
 import logging
 from pathlib import Path
@@ -17,6 +18,7 @@ from .alpha import PUBLIC_PROBES, gate_response
 
 from tabula_rasa.telemetry import Telemetry, TelemetrySettings, configure_console
 from tabula_rasa.errors import StorageError
+from tabula_rasa.database_metrics import DatabaseMetrics, current_metrics
 from tabula_rasa.application.mileage import MileageValidationError
 from tabula_rasa.application.documents import DocumentError
 from tabula_rasa.application.identity import IdentityError
@@ -33,6 +35,9 @@ from .routes import connections, customer_export, customer_lifecycle, maps_quota
 from .routes import customer_policies
 
 logger = logging.getLogger("tabula_rasa.http")
+
+
+READINESS_TIMEOUT = 4.0
 
 
 def create_app(*, settings=None, runtime_factory=None, schema_only=False, static_dir=None):
@@ -102,6 +107,13 @@ def create_app(*, settings=None, runtime_factory=None, schema_only=False, static
 
     @app.middleware("http")
     async def safe_request(request: Request, call_next):
+        token = current_metrics.set(DatabaseMetrics())
+        try:
+            return await instrumented_request(request, call_next)
+        finally:
+            current_metrics.reset(token)
+
+    async def instrumented_request(request, call_next):
         started = perf_counter()
         request.state.request_id = uuid4().hex
         # Never export caller-controlled headers verbatim, even when token-shaped.
@@ -165,25 +177,40 @@ def create_app(*, settings=None, runtime_factory=None, schema_only=False, static
         )
         return response
 
+    probe = None
+
+    def check_database(runtime):
+        try:
+            if isinstance(runtime, PostgresRuntime):
+                return runtime.readiness_error()
+            return None if runtime.ready() else "unavailable"
+        except Exception:
+            return "unavailable"
+
     @app.get("/health/live", response_model=Health, tags=["Runtime"], operation_id="liveness")
-    def live():
+    async def live():
         return Health(status="live")
 
     @app.get("/health/ready", response_model=Health, responses={503: {"model": Health}},
              tags=["Runtime"], operation_id="readiness")
-    def ready(request: Request):
+    async def ready(request: Request):
         from starlette.responses import JSONResponse
-        try:
-            runtime = request.app.state.runtime
-            if isinstance(runtime, PostgresRuntime):
-                failure = runtime.readiness_error()
-                healthy = failure is None
-                if failure == "database_exhausted":
-                    mark_postgres_failure(request, exhausted=True)
-            else:
-                healthy = runtime.ready()
-        except Exception:
-            healthy = False
+        nonlocal probe
+        # One live check per app. A deadline cannot interrupt a blocking driver
+        # call, so retain the worker until it returns its connection.
+        if probe is not None and not probe.done():
+            failure = "probe_busy"
+        else:
+            probe = asyncio.create_task(asyncio.to_thread(check_database, request.app.state.runtime))
+            try:
+                failure = await asyncio.wait_for(asyncio.shield(probe), READINESS_TIMEOUT)
+            except TimeoutError:
+                failure = "probe_timeout"
+        if failure == "database_exhausted":
+            mark_postgres_failure(request, exhausted=True)
+        elif failure in {"probe_busy", "probe_timeout", "schema_mismatch"}:
+            current_metrics.get().failure = failure
+        healthy = failure is None
         return JSONResponse({"status": "ready" if healthy else "unavailable"}, status_code=200 if healthy else 503)
 
     @app.get("/version", response_model=Version, tags=["Runtime"], operation_id="version")

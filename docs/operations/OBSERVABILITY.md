@@ -243,3 +243,31 @@ Hosted setup, notification delivery and staging smoke remain an operator checkpo
 until safe evidence is recorded. operational observability foundation tests do not close
 platform operations, application transition, operational readiness verification or the
 commercial release gate.
+
+## PostgreSQL latency and readiness
+
+HTTP events aggregate database work per request. `db_acquire_ms` includes pool
+wait, connection setup and pre-ping. `db_hold_ms` covers time holding connections
+through return. `db_queries` and `db_query_ms` count and time SQLAlchemy cursor
+executions, including transaction setup, excluding driver-internal traffic and
+result processing. Compare hold time with query time to investigate time spent
+processing rows. `db_checked_out` is the highest sampled checkout count around
+acquisition. `db_capacity` is pool size plus overflow per process. No SQL,
+parameters, connection strings or record labels are collected.
+
+The application pool waits up to three seconds for a free slot. Readiness
+uses that same pool, live connectivity and an exact migration head check,
+with a two-second per-statement limit for the probe queries. The HTTP deadline
+is four seconds including connect and schema work. A timed-out blocking call
+can finish later under driver timeouts. Until it returns, overlapping probes
+fail immediately. Liveness needs neither a database nor a sync worker.
+
+For `provider_status=exhausted`, inspect `db_failure`. For `checkout_timeout`,
+compare occupancy, acquisition, hold times and long requests. For
+`connection_limit` (SQLSTATE 53300), compare server slots with the sum of
+per-process capacities across replicas, workers and jobs. For `probe_timeout`
+or `probe_busy`, check connectivity, locks and ongoing probes. For
+`schema_mismatch`, verify deployment and migration heads before routing traffic.
+Confirm recovery with a fresh successful readiness request. Before resizing,
+repeat cold and warm synthetic sequential edits alongside readiness in staging,
+compare p50/p95, failures and checkout waits, then repeat with limited concurrency.
