@@ -128,16 +128,33 @@ def test_upgrade_preserves_two_claimed_ledgers_provenance_documents_and_provider
     for module in ('migration', 'migration_reconciliation', 'cutover'):
         monkeypatch.setattr(f'tabula_rasa.infrastructure.postgres.{module}.head_revision',
                             lambda: '0015_support_controls')
-    from tabula_rasa.infrastructure.postgres import migration, migration_readback, migration_secondary
+    from tabula_rasa.infrastructure.postgres import assets, migration, migration_readback, migration_secondary
+    # Keep the fixture's quarterly assets on the pre-annual schema until upgrade.
+    def historical_asset_sql(sql):
+        return text(sql.replace('SELECT * FROM asset_period_overrides',
+                                'SELECT *, NULL AS editor FROM asset_period_overrides'))
+    monkeypatch.setattr(assets, 'text', historical_asset_sql)
+    original_project = assets.PostgresAssetRepository.project
+    def historical_asset(self, connection, row):
+        return original_project(self, connection, {**row, 'useful_life_years': None})
+    monkeypatch.setattr(assets.PostgresAssetRepository, 'project', historical_asset)
     # The historical loader predates the managed vehicle catalog and FK.
     monkeypatch.setattr(migration, 'ROOT_TABLES', tuple(table for table in migration.ROOT_TABLES if table != 'vehicles'))
     monkeypatch.setattr(migration_secondary, 'ensure_vehicle_for_label', lambda *_: None)
+    new_columns = {
+        'fixed_assets': assets.ANNUAL_FIELDS,
+        'asset_period_overrides': ('editor', 'edited_at'),
+        'depreciation_events': ('applies_to_sequence',),
+    }
     original_insert = migration_secondary.insert
     def historical_insert(connection, table, values):
         if table == 'mileage_records':
             values = {key: value for key, value in values.items() if key != 'vehicle_id'}
+        for field in new_columns.get(table, ()):
+            assert values.pop(field, None) is None
         return original_insert(connection, table, values)
     monkeypatch.setattr(migration_secondary, 'insert', historical_insert)
+    monkeypatch.setattr(assets, 'insert', historical_insert)
     original_projection = migration_readback.source_projection
     def historical_projection(connection, scope, title, row):
         if title == 'Mileage':
@@ -174,6 +191,10 @@ def test_upgrade_preserves_two_claimed_ledgers_provenance_documents_and_provider
     assert tenancy_inventory(database)['counts']['external_connections'] == 2
     for profile in expected:
         actual = create_postgres_export_service(database, profile).export()['domains']
+        for table, columns in new_columns.items():
+            for row in actual[table]:
+                for column in columns:
+                    assert row.pop(column) is None
         vehicles = {row['id']: row['name'] for row in actual.pop('vehicles')}
         for row in actual['mileage_records']:
             assert vehicles[row.pop('vehicle_id')] == row['vehicle']
