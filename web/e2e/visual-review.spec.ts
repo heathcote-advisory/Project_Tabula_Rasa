@@ -15,7 +15,8 @@ test('explicit preview renders journals and opens the same journal from the ledg
   await page.goto(new URL('/transactions', origin).href);
   await page.getByRole('button', { name: 'Edit 2026-10-06 · Complete synthetic journal · 40.00', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Edit journal', exact: true })).toBeVisible();
-  await expect(page.getByRole('status')).toContainText('Difference: 0.00');
+  const editor = page.getByRole('region', { name: 'Edit journal', exact: true });
+  await expect(editor.getByRole('status')).toContainText('Difference: 0.00');
 });
 
 
