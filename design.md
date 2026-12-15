@@ -452,6 +452,14 @@ still resets filter values as before; unavailable storage simply disables prefer
 persistence. Report-period controls govern metrics as well as tables and remain
 expanded, as do create/edit/import forms and other workflow cards.
 
+Transactions retains its register view across inline edits, including search,
+sort, filters and scroll. **Refresh register** and the last successful list
+update time remain available while editing. Background reads retain visible
+rows and drafts. Stale or failed reads show a notice with a retry on failure.
+A confirmed save updates matching rows when possible and marks register views
+stale for the next visit. Opening an individual editor exits
+unsubmitted bulk mode so the next selection uses fresh baselines.
+
 Pending confirmations show live progress wording and disable their actions.
 Membership/ownership commands report confirmed success, retain safe rejection
 feedback, and stop resubmission after an uncertain outcome with reload guidance.

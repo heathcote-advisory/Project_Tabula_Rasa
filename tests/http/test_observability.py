@@ -119,6 +119,19 @@ def test_pool_and_server_capacity_failures_are_bounded(instrumented, caplog):
     assert PRIVATE not in caplog.text
 
 
+def test_server_limit_is_distinct_and_sanitized(instrumented, caplog):
+    client, runtime = instrumented
+
+    def limited(*args, **kwargs):
+        with translate_database_errors():
+            raise safe_database_error(SimpleNamespace(orig=SimpleNamespace(sqlstate="53300", message=PRIVATE)))
+
+    runtime.accounts.list.side_effect = limited
+    assert client.get("/api/v1/entities/alpha/accounts").status_code == 503
+    assert events(caplog)[-1]["db_failure"] == "connection_limit"
+    assert PRIVATE not in caplog.text
+
+
 def test_failed_startup_emits_safe_release_signal(monkeypatch, caplog):
     caplog.set_level("INFO", logger="tabula_rasa.http")
     def fail(_):

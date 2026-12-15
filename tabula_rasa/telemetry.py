@@ -20,6 +20,7 @@ from time import monotonic
 import requests
 
 from tabula_rasa.application.identity import LOGIN_FAILURE_REASONS
+from tabula_rasa.database_metrics import current_metrics
 
 logger = logging.getLogger("tabula_rasa.http")
 SECURITY_EVENTS = frozenset({
@@ -131,6 +132,14 @@ class Telemetry:
             "provider_status": provider_status if provider_status in PROVIDER_STATUSES else None,
             "error_group": operation + ":" + (code or security or "http_failure") if failed else None,
         }
+        metrics = current_metrics.get()
+        if event == "http_request" and metrics is not None and (metrics.capacity or metrics.failure):
+            for name in ("acquire_ms", "hold_ms", "queries", "query_ms", "checked_out", "capacity"):
+                value = getattr(metrics, name)
+                if type(value) in (float, int) and math.isfinite(value) and value >= 0:
+                    payload["db_" + name] = round(value, 2)
+            if metrics.failure in {"checkout_timeout", "connection_limit", "probe_busy", "probe_timeout", "schema_mismatch"}:
+                payload["db_failure"] = metrics.failure
         encoded = json.dumps(payload, sort_keys=True)
         self._console(encoded, level)
         if self.thread and not self.stopped.is_set():

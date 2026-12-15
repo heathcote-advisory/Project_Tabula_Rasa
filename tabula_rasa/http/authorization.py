@@ -5,6 +5,7 @@ from types import MappingProxyType
 
 from fastapi import Request
 from fastapi.routing import APIRoute, iter_route_contexts
+from starlette.concurrency import run_in_threadpool
 
 from tabula_rasa.application.authorization import ACTION_CAPABILITIES
 
@@ -141,15 +142,20 @@ def route_policy(request):
     return policy
 
 
-def authorize_request(request: Request):
-    """App-wide dependency executes before every private handler's binding."""
+async def authorize_request(request: Request):
+    # Public health checks must not queue behind blocked synchronous handlers.
     route = request.scope.get('route')
     if getattr(route, 'operation_id', None) == 'browser_shell' and request.url.path.split('/')[1] == 'api':
         # The public SPA catch-all must never serve or bind a reserved API URL.
         raise TransportError('not_found')
     if public_route(route):
         return
+    await run_in_threadpool(_authorize_private, request)
+
+
+def _authorize_private(request: Request):
     from .context import require_named_resolver
+    route = request.scope.get("route")
     require_named_resolver(request)
     policy = route_policy(request)
     if policy.scope == 'support':

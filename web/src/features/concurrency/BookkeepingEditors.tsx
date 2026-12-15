@@ -8,6 +8,7 @@ import { ProtectedEditor } from './ProtectedEditor';
 import { RecordList } from './RecordList';
 import { SelectField, TextField } from './Fields';
 import { activeChoices, useReferenceChoices } from './useReferenceChoices';
+import { useRegisterSave } from './useRegisterSave';
 import { journalTotals } from '../workflows/journalDraft';
 
 const options = (values: string[]) => values.map(value => ({ id: value, name: value }));
@@ -60,12 +61,16 @@ export function TransactionFields({ form, creating = false }: { form: UseFormRet
 
 export function TransactionEditor({ row, onClose }: { row: Schemas['Transaction']; onClose: () => void }) {
   const session = useEntity();
+  const saved = useRegisterSave(session);
   return <>{row.kind === 'Expense' && !row.source_type && !row.recurring_schedule_id && session.capabilities.includes('bookkeeping:write') &&
     <Link className="button action-secondary" to={'/transactions/' + encodeURIComponent(row.id) + '/recurring'}>Make recurring</Link>}
-    <ProtectedEditor session={session} loaded={transactionLoaded(row)} title="Edit transaction" onClose={onClose}
-    save={async (id, baseline, changes) => transactionLoaded(await api.updateTransaction(session, id, { baseline, changes: { ...changes,
-      to_account_id: changes.kind === 'Transfer' ? changes.to_account_id : '',
-      category_id: changes.kind === 'Transfer' ? '' : changes.category_id } }))}
+    <ProtectedEditor registerSave session={session} loaded={transactionLoaded(row)} title="Edit transaction" onClose={onClose}
+    save={async (id, baseline, changes) => {
+      const updated = await api.updateTransaction(session, id, { baseline, changes: { ...changes,
+        to_account_id: changes.kind === 'Transfer' ? changes.to_account_id : '',
+        category_id: changes.kind === 'Transfer' ? '' : changes.category_id } });
+      return transactionLoaded(await saved(updated));
+    }}
     remove={(id, baseline) => api.deleteTransaction(session, id, baseline)}
     loadLatest={async id => transactionLoaded(await api.transaction(session, id))}
     fields={form => <TransactionFields form={form} />} /></>;
@@ -119,8 +124,12 @@ export function JournalFields({ form, creating = false }: { form: UseFormReturn<
 
 export function JournalEditor({ row, onClose }: { row: Schemas['Journal']; onClose: () => void }) {
   const session = useEntity();
-  return <ProtectedEditor session={session} loaded={journalLoaded(row)} title="Edit journal" onClose={onClose}
-    save={async (id, baseline, changes) => journalLoaded(await api.updateJournal(session, id, { baseline, changes }))}
+  const saved = useRegisterSave(session);
+  return <ProtectedEditor registerSave session={session} loaded={journalLoaded(row)} title="Edit journal" onClose={onClose}
+    save={async (id, baseline, changes) => {
+      const updated = await api.updateJournal(session, id, { baseline, changes });
+      return journalLoaded(await saved(updated));
+    }}
     remove={(id, baseline) => api.deleteJournal(session, id, baseline)}
     loadLatest={async id => journalLoaded(await api.journal(session, id))}
     fields={form => <JournalFields form={form} />} />;

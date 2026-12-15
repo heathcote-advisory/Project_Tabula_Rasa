@@ -101,6 +101,8 @@ class PostgresRuntime:
         health = self.database.health()
         if health.get("connected") is True and health.get("revision") == head_revision():
             return None
+        if health.get("connected") is True:
+            return "schema_mismatch"
         return health.get("code") or "unavailable"
 
     def ready(self):

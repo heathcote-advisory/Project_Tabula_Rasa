@@ -56,6 +56,22 @@ function expectNoSelection() {
 
 beforeEach(() => vi.restoreAllMocks());
 
+it.each([0, 120])('restores register scroll position %i after scrolling the editor', async initial => {
+  vi.spyOn(api, 'transaction').mockResolvedValue(first);
+  const scrollTo = vi.spyOn(window, 'scrollTo').mockImplementation(() => {});
+  await setup(undefined, false);
+  try {
+    vi.stubGlobal('scrollY', initial);
+    await userEvent.click(screen.getByRole('button', { name: /Edit .*First memo/ }));
+    const back = await screen.findByRole('button', { name: 'Back to records' });
+    vi.stubGlobal('scrollY', 400);
+    await userEvent.click(back);
+    expect(scrollTo).toHaveBeenCalledWith(0, initial);
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
+
 it('opens and reloads only the selected expense, preserving the draft until discard', async () => {
   const detail = vi.spyOn(api, 'transaction').mockResolvedValueOnce(first)
     .mockResolvedValue({ ...first, description: 'Current memo', baseline: 'new-baseline' });
@@ -106,6 +122,19 @@ it('refreshes visible values before allowing selection with newly loaded baselin
   expect(remove.mock.calls[0][1].expected).toEqual([{ id: 'one', baseline: 'new-baseline' }]);
 });
 
+it('drops unsubmitted bulk baselines when entering a fresh single-record editor', async () => {
+  vi.spyOn(api, 'transaction').mockResolvedValue(first);
+  await setup();
+  await userEvent.click(selectFirst());
+  await userEvent.click(selectSecond());
+  await userEvent.click(screen.getByRole('button', { name: /Edit .*First memo/ }));
+  await userEvent.click(await screen.findByRole('button', { name: 'Back to records' }));
+  expect(await screen.findByRole('button', { name: 'Bulk actions' })).toBeVisible();
+  expect(screen.queryByRole('button', { name: 'Permanently delete selected' })).not.toBeInTheDocument();
+  expect(selectFirst()).not.toBeChecked();
+  expect(selectSecond()).not.toBeChecked();
+});
+
 it('does not enable bulk selection when refreshing the visible ledger fails', async () => {
   await setup(undefined, false);
   vi.mocked(api.ledger).mockRejectedValue(new ApiError('unavailable'));
@@ -115,7 +144,9 @@ it('does not enable bulk selection when refreshing the visible ledger fails', as
   await screen.findByRole('button', { name: 'Bulk actions' }, { timeout: 5_000 });
   expect(screen.getAllByRole('alert').length).toBeGreaterThan(0);
   expect(screen.queryByRole('button', { name: 'Leave Bulk mode' })).not.toBeInTheDocument();
-  expect(screen.queryByRole('checkbox', { name: /^Select / })).not.toBeInTheDocument();
+  expect(screen.getByRole('region', { name: 'Ledger' })).toBeVisible();
+  expect(screen.getByRole('button', { name: 'Export selected' })).toBeDisabled();
+  expect(screen.queryByRole('button', { name: 'Permanently delete selected' })).not.toBeInTheDocument();
 });
 
 it('clears selected IDs permanently when a search changes and is restored', async () => {
