@@ -38,7 +38,7 @@ def _rows(connection, query, params=None):
     return [dict(row) for row in connection.execute(text(query), params or {}).mappings()]
 
 
-def _validate_function_sources(functions):
+def _validate_function_sources(functions, revision):
     """Use frozen migration SQL as the owner of required function definitions.
 
     All supported recovery revisions include 0013's minimizer replacement.
@@ -50,7 +50,10 @@ def _validate_function_sources(functions):
         r'CREATE (?:OR REPLACE )?FUNCTION (\w+)\(([^)]*)\)\s+RETURNS (\w+)\s+'
         r'LANGUAGE (\w+)(.*?)\bAS \$\$(.*?)\$\$;', re.DOTALL | re.IGNORECASE,
     )
-    for filename in ('0012_operations.sql', '0013_accounting_controls.sql'):
+    sources = ['0012_operations.sql', '0013_accounting_controls.sql']
+    if revision == '0033_annual_depreciation':
+        sources.append('0033_annual_depreciation.sql')
+    for filename in sources:
         for name, args, result_type, language, modifiers, body in declaration.findall(
                 (MIGRATION_ROOT / 'versions' / filename).read_text(encoding='utf-8')):
             if name in RECOVERY_FUNCTIONS:
@@ -125,7 +128,7 @@ def _inventory(connection, revision):
             JOIN pg_class c ON c.relnamespace=n.oid AND c.relname=s.sequencename
             WHERE s.schemaname='public' AND s.sequencename='audit_events_sequence_seq'"""),
     }
-    _validate_function_sources(inventory['functions'])
+    _validate_function_sources(inventory['functions'], revision)
     triggers = {(r['relname'], r['tgname']): r for r in inventory['triggers']}
     # Validate supported capture/immutability semantics before trusting a source
     # oracle; a drifted trigger with the right name is not a valid protection.
