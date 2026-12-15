@@ -29,7 +29,9 @@ def normalize_years(value):
 
 def _anniversary(start):
     year = start.year + 1
-    return date(year, start.month, min(start.day, monthrange(year, start.month)[1]))
+    if start.month == 2 and start.day == 29:
+        return date(year, 3, 1)
+    return start.replace(year=year)
 
 
 def short_years(value):
@@ -58,6 +60,13 @@ def _month_position(day):
 
 def _months(start, stop, entered, retired, convention):
     # stop is exclusive. Actual dates are measured in fractions of each month.
+    # A full fiscal year recovers twelve months even when its boundary
+    # falls in February and the two Februaries have different lengths.
+    if stop == _anniversary(start):
+        if not entered and not retired:
+            return Decimal(12)
+        if convention == "half_year":
+            return Decimal(0) if entered and retired else Decimal(6)
     lower, upper = _month_position(start), _month_position(stop)
     if convention == "half_year":
         # A short year with one month-aligned boundary counts the whole

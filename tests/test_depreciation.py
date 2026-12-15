@@ -158,3 +158,30 @@ def test_short_year_must_not_consume_recovery_before_service(convention):
     assert periods[0].scheduled_date == date(2024, 12, 31)
     assert sum(period.recovery_months for period in periods) == 12
     assert sum(period.depreciation_amount for period in periods) == 1200
+
+
+@pytest.mark.parametrize("convention", ["actual", "mid_month", "half_year"])
+def test_fiscal_year_starting_on_leap_day_keeps_february_month_end(convention):
+    from tabula_rasa.annual_depreciation import annual_schedule, short_years
+
+    windows = short_years([{"start": "2024-01-01", "end": "2024-02-28"}])
+    periods = annual_schedule("3600", "0", date(2024, 1, 1), "3", convention, windows)
+    assert periods[1].tax_year_start == date(2024, 2, 29)
+    assert periods[1].scheduled_date == date(2025, 2, 28)
+    assert periods[2].tax_year_start == date(2025, 3, 1)
+    assert periods[2].scheduled_date == date(2026, 2, 28)
+    assert [period.recovery_months for period in periods[1:3]] == [12, 12]
+    assert [period.generated_amount for period in periods[1:3]] == [1200, 1200]
+    assert periods[-1].remaining_book_value == 0
+    with pytest.raises(DepreciationError, match="shorter"):
+        short_years([{"start": "2024-02-29", "end": "2025-02-28"}])
+
+
+def test_half_year_retirement_in_leap_day_fiscal_year():
+    from tabula_rasa.annual_depreciation import annual_schedule
+
+    start = date(2024, 1, 1)
+    periods = annual_schedule("3600", "0", start, "3", "half_year",
+                              {start: date(2024, 2, 28)}, retired=date(2024, 10, 1))
+    assert periods[-1].recovery_months == 6
+    assert periods[-1].generated_amount == 600
