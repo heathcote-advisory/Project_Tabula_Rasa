@@ -78,8 +78,14 @@ def _months(start, stop, entered, retired, convention):
             upper = Decimal(int(upper)) + (stop.day != 1)
             midpoint = (lower + upper) / 2
         else:
-            middle = start + (stop - start) // 2
-            midpoint = Decimal(int(_month_position(middle))) + (HALF if middle.day >= 16 else 0)
+            # Compare in half-days so an odd-length interval retains its noon midpoint.
+            days, half_day = divmod((stop - start).days, 2)
+            middle = start + timedelta(days=days)
+            elapsed_half_days = 2 * (middle.day - 1) + half_day
+            month_days = monthrange(middle.year, middle.month)[1]
+            midpoint = _month_position(middle.replace(day=1))
+            if elapsed_half_days >= month_days:
+                midpoint += HALF
             midpoint = max(lower, midpoint)
         return (midpoint if retired else upper) - (midpoint if entered else lower)
     if convention == "mid_month":

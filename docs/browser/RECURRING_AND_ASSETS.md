@@ -107,7 +107,10 @@ quarterly assets keep their original schedule, event IDs and history restriction
 - **Half-year** uses the midpoint of the tax year. For short years starting
   or ending on a month boundary, the midpoint counts the partial month as a
   whole month. With neither boundary aligned, the day midpoint is rounded
-  back to the first or middle of the month.
+  back to the first or middle of the month. The calculation uses the actual
+  month length and retains a half day for odd-length intervals. February's
+  midpoint falls at the start of February 15 in an ordinary year and at noon
+  on February 15 in a leap year.
 
 A calendar year is a full year even when the asset enters service late.
 Use **Add short tax year** for explicit inclusive boundaries covering the

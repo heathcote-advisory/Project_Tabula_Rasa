@@ -185,3 +185,19 @@ def test_half_year_retirement_in_leap_day_fiscal_year():
                               {start: date(2024, 2, 28)}, retired=date(2024, 10, 1))
     assert periods[-1].recovery_months == 6
     assert periods[-1].generated_amount == 600
+
+
+@pytest.mark.parametrize(("year", "last_day", "expected"), [
+    (2023, 18, "32.14"),  # February 14 at noon, before the midpoint.
+    (2023, 19, "17.86"),  # February 15 at midnight, exactly half of 28 days.
+    (2024, 19, "34.48"),  # February 15 at midnight, before the leap-year midpoint.
+    (2024, 20, "18.97"),  # February 15 at noon, exactly half of 29 days.
+])
+def test_half_year_rounds_back_to_the_preceding_february_boundary(year, last_day, expected):
+    from tabula_rasa.annual_depreciation import annual_schedule
+
+    start = date(year, 2, 10)
+    windows = {start: date(year, 2, last_day)}
+    periods = annual_schedule("1200", "0", start, "1", "half_year", windows)
+    assert periods[0].generated_amount == Decimal(expected)
+    assert sum(period.depreciation_amount for period in periods) == 1200
