@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
-import type { UseFormReturn } from 'react-hook-form';
+import { useFieldArray, type UseFormReturn } from 'react-hook-form';
 import { api, type Schemas } from '../../api/client';
 import { resourceKey } from '../../api/query';
 import { useEntity } from '../../app/context';
@@ -18,14 +18,39 @@ import { CreateEditor } from '../workflows/CreateEditor';
 
 type Draft = Schemas['AssetChanges'];
 const initial = (): Draft => ({ name: '', asset_type: '', notes: '', acquisition_date: localDate(), depreciation_start_date: localDate(),
-  cost_basis: '', salvage_value: '0.00', useful_life_quarters: '4', depreciation_expense_account_id: '', accumulated_depreciation_account_id: '',
+  cost_basis: '', salvage_value: '0.00', useful_life_quarters: '', useful_life_years: '1',
+  depreciation_convention: 'actual', rounding_unit: 'cents', short_tax_years: [], depreciation_expense_account_id: '', accumulated_depreciation_account_id: '',
   payee_id: '', tag_ids: [], reference: '', source_transaction_id: '', status: 'active', retired_date: '' });
 const loaded = (row: Schemas['Asset']): { metadata: { id: string; baseline: string }; values: Draft } => ({ metadata: { id: row.id, baseline: row.baseline }, values: {
   name: row.name, asset_type: row.asset_type, notes: row.notes, acquisition_date: row.acquisition_date, depreciation_start_date: row.depreciation_start_date,
   cost_basis: row.cost_basis, salvage_value: row.salvage_value, useful_life_quarters: row.useful_life_quarters,
+  useful_life_years: row.useful_life_years, depreciation_convention: row.depreciation_convention,
+  rounding_unit: row.rounding_unit, short_tax_years: row.short_tax_years ?? [],
   depreciation_expense_account_id: row.depreciation_expense_account_id, accumulated_depreciation_account_id: row.accumulated_depreciation_account_id,
   payee_id: row.payee_id, tag_ids: row.tag_ids, reference: row.reference, source_transaction_id: row.source_transaction_id, status: row.status, retired_date: row.retired_date,
 } satisfies Draft });
+
+function AnnualTerms({ form }: { form: UseFormReturn<Draft> }) {
+  const years = useFieldArray({ control: form.control, name: 'short_tax_years' });
+  return <>
+    <TextField form={form} name="useful_life_years" label="Useful life (years)" inputMode="decimal" />
+    <SelectField form={form} name="depreciation_convention" label="Convention" options={[
+      { id: 'actual', name: 'Monthly, prorate partial months by day' },
+      { id: 'mid_month', name: 'Mid-month' },
+      { id: 'half_year', name: 'Half-year' },
+    ]} />
+    <SelectField form={form} name="rounding_unit" label="Annual rounding" options={[
+      { id: 'cents', name: 'Nearest cent' }, { id: 'dollars', name: 'Nearest dollar' },
+    ]} />
+    {years.fields.map((row, index) => <div key={row.id}>
+      <TextField form={form} name={`short_tax_years.${index}.start`} label="Short tax year starts" type="date" />
+      <TextField form={form} name={`short_tax_years.${index}.end`} label="Short tax year ends" type="date" />
+      <button type="button" className="action-secondary" onClick={() => years.remove(index)}>Remove short year</button>
+    </div>)}
+    <div><button type="button" className="action-secondary" onClick={() => years.append({ start: '', end: '' })}>Add short tax year</button>
+      <p className="fieldHint">Use only when the tax year itself is shorter than 12 months. A later service date already prorates the first year.</p></div>
+  </>;
+}
 
 function AssetFields({ form, creating = false, termsLocked = false, accountsLocked = false }: {
   form: UseFormReturn<Draft>; creating?: boolean; termsLocked?: boolean; accountsLocked?: boolean;
@@ -44,11 +69,13 @@ function AssetFields({ form, creating = false, termsLocked = false, accountsLock
       <TextField form={form} name="notes" label="Notes" multiline />
     </FormSection>
     <fieldset disabled={termsLocked} aria-label="Depreciation terms">
-      <FormSection title="Depreciation terms" description={termsLocked ? 'Locked by saved history. Existing schedule terms are retained.' : 'Straight-line depreciation in whole quarters.'}>
+      <FormSection title="Depreciation terms" description={termsLocked ? 'Locked by saved history. Existing schedule terms are retained.' : 'Straight-line depreciation begins on the in-service date.'}>
         <TextField form={form} name="depreciation_start_date" label="Depreciation starts" type="date" />
         <TextField form={form} name="cost_basis" label="Cost basis" inputMode="decimal" />
         <TextField form={form} name="salvage_value" label="Salvage value" inputMode="decimal" />
-        <TextField form={form} name="useful_life_quarters" label="Useful life (quarters)" inputMode="numeric" />
+        {original?.useful_life_quarters
+          ? <TextField form={form} name="useful_life_quarters" label="Useful life (quarters)" inputMode="numeric" />
+          : <AnnualTerms form={form} />}
       </FormSection>
     </fieldset>
     <fieldset disabled={accountsLocked} aria-label="Posting accounts">
@@ -73,12 +100,12 @@ function AssetFields({ form, creating = false, termsLocked = false, accountsLock
 
 export function AssetsPage() {
   const session = useEntity();
-  return <><PageHeader title="Assets" description="Business-use fixed assets and quarterly straight-line depreciation."
+  return <><PageHeader title="Assets" description="Business-use fixed assets and annual straight-line depreciation."
     actions={session.capabilities.includes('bookkeeping:write') && <Link className="button" to="/assets/new">Add asset</Link>} />
     <RecordList resource="assets" title="Asset register" list={api.assets} label={row => row.name}
       detailsTarget={row => '/assets/' + encodeURIComponent(row.id)} columns={[{ title: 'Type', className: 'tableText', render: row => row.asset_type },
         { title: 'Status', render: row => row.status }, { title: 'Cost basis', className: 'amount', render: row => row.cost_basis }, { title: 'Salvage', className: 'amount', render: row => row.salvage_value },
-        { title: 'Life (quarters)', className: 'numeric', render: row => row.useful_life_quarters }, { title: 'ID', className: 'tableText', render: row => row.id }]} />
+        { title: 'Useful life', className: 'numeric', render: row => row.useful_life_years ? row.useful_life_years + ' years' : row.useful_life_quarters + ' quarters' }, { title: 'ID', className: 'tableText', render: row => row.id }]} />
   </>;
 }
 
@@ -98,12 +125,26 @@ function AssetEditor({ detail }: { detail: Schemas['AssetDetail'] }) {
   const canDepreciate = session.capabilities.includes('asset:depreciate');
   const [through, setThrough] = useState(localDate); const [sequence, setSequence] = useState('1');
   const [amount, setAmount] = useState(''); const [reason, setReason] = useState('');
-  const commands: EditorCommand[] = canDepreciate ? [{ label: 'Post due depreciation', description: 'Post pending quarters through ' + through + '. Posted accounting facts and terms become immutable.',
+  const annual = Boolean(detail.asset.useful_life_years);
+  const canOverride = annual || !detail.posting_accounts_locked;
+  const [adjustmentDate, setAdjustmentDate] = useState(localDate);
+  const adjustments = detail.schedule.filter(period => period.posting_status === 'Adjustment due' && period.scheduled_date <= through);
+  const commands: EditorCommand[] = canDepreciate ? [{ label: 'Post due depreciation', description: 'Post unposted periods through ' + through + '. Posted accounting facts and terms become immutable.',
     run: async (id, baseline) => { const result = await api.postDepreciation(session, id, { baseline, through_date: through }); return 'Posted ' + result.posted_count + ' depreciation period(s).'; } }] : [];
-  if (canDepreciate && !detail.posting_accounts_locked) commands.push(
-    { label: 'Save period override', description: 'Save an amount override with its reason for quarter ' + sequence + '.',
+  if (canDepreciate && adjustments.length) commands.push({
+    label: 'Post adjustments',
+    description: 'Post separate adjustment journals on ' + adjustmentDate + ' for ' +
+      adjustments.map(period => period.scheduled_date + ' (' + period.adjustment_amount + ')').join(', ') + '?',
+    run: async (id, baseline) => {
+      if (!adjustmentDate) throw new Error("Choose an adjustment date.");
+      const result = await api.postDepreciation(session, id, { baseline, through_date: through, adjustment_date: adjustmentDate });
+      return 'Posted ' + result.posted_count + ' adjustment(s).';
+    },
+  });
+  if (canDepreciate && canOverride) commands.push(
+    { label: 'Save period override', description: 'Save an amount override with its reason for period ' + sequence + '.',
       run: async (id, baseline) => { await api.overrideDepreciation(session, id, Number(sequence), { baseline, amount, reason, as_of_date: localDate() }); return 'Period override saved.'; } },
-    { label: 'Remove period override', description: 'Remove the saved override for quarter ' + sequence + '.',
+    { label: 'Remove period override', description: 'Remove the saved override for period ' + sequence + '.',
       run: async (id, baseline) => { await api.removeDepreciationOverride(session, id, Number(sequence), baseline); return 'Period override removed.'; } },
   );
   return <ProtectedEditor session={session} loaded={loaded(detail.asset)} title="Edit asset"
@@ -117,8 +158,11 @@ function AssetEditor({ detail }: { detail: Schemas['AssetDetail'] }) {
       <FormSection title="Post depreciation" description="Only the confirmed command posts due periods. Viewing this schedule never posts.">
         <Field id="asset-through" label="Post depreciation through"><input id="asset-through" type="date" value={through} onChange={event => setThrough(event.target.value)} /></Field>
       </FormSection>
-      {!detail.posting_accounts_locked && <FormSection title="Period overrides" description="Save an override amount and reason for a due or past quarter, or remove its saved override.">
-        <Field id="override-sequence" label="Override quarter"><select id="override-sequence" value={sequence} onChange={event => setSequence(event.target.value)}>
+      {adjustments.length > 0 && <Field id="adjustment-date" label="Adjustment date">
+        <input id="adjustment-date" type="date" min={through} value={adjustmentDate} onChange={event => setAdjustmentDate(event.target.value)} />
+      </Field>}
+      {canOverride && <FormSection title="Period overrides" description="Save an override amount and reason for a due or past period, or remove its saved override.">
+        <Field id="override-sequence" label="Override period"><select id="override-sequence" value={sequence} onChange={event => setSequence(event.target.value)}>
           {detail.schedule.map(period => <option key={period.sequence} value={period.sequence}>{period.sequence} · {period.scheduled_date}</option>)}</select></Field>
         <Field id="override-amount" label="Override amount"><input id="override-amount" inputMode="decimal" value={amount} onChange={event => setAmount(event.target.value)} /></Field>
         <Field id="override-reason" label="Override reason"><input id="override-reason" value={reason} onChange={event => setReason(event.target.value)} /></Field>
@@ -137,6 +181,7 @@ function AssetDetailQuery({ recordId }: { recordId: string }) {
   if (query.initializing) return <><PageHeader title="Asset detail" /><LoadingState /></>;
   if (!query.initialized || !query.data) return <><PageHeader title="Asset detail" /><ErrorNotice error={query.error} operation="read" onReview={() => void query.refetch()} /></>;
   const data = query.data;
+  const annual = Boolean(data.asset.useful_life_years);
   return <><PageHeader title="Asset detail" description="View the depreciation schedule and asset history."
     actions={<Link className="button action-secondary" to="/assets">Back to asset register</Link>} />
     <section className="surface">
@@ -147,23 +192,34 @@ function AssetDetailQuery({ recordId }: { recordId: string }) {
         <div><dt>Depreciation method</dt><dd>{data.asset.depreciation_method}</dd></div>
         <div><dt>Cost basis</dt><dd className="numeric">{data.asset.cost_basis}</dd></div>
         <div><dt>Salvage value</dt><dd className="numeric">{data.asset.salvage_value}</dd></div>
-        <div><dt>Useful life (quarters)</dt><dd className="numeric">{data.asset.useful_life_quarters}</dd></div>
+        <div><dt>Useful life</dt><dd>{annual ? data.asset.useful_life_years + ' years' : data.asset.useful_life_quarters + ' quarters'}</dd></div>
+        <div><dt>In service</dt><dd>{data.asset.depreciation_start_date}</dd></div>
         <div><dt>Asset ID</dt><dd>{data.asset.id}</dd></div>
         {data.asset.source_transaction_id && <div><dt>Acquisition transaction</dt><dd>{data.asset.source_transaction_id}</dd></div>}
       </dl>
     </section>
     <section className="reportSection">
-      <SectionHeader title="Depreciation schedule" description="Server-calculated quarters and saved history. Posted entries retain their provenance and are managed in Assets." />
+      <SectionHeader title="Depreciation schedule" description={annual
+        ? 'Cost less salvage × recovery months ÷ life in months. Rounded half up to ' + data.asset.rounding_unit + ' with a final balance adjustment. Overrides redistribute the remaining basis.'
+        : 'Quarterly straight-line depreciation and saved history.'} />
       <TableRegion label="Depreciation schedule"><table><caption>Depreciation schedule and saved history</caption>
-        <thead><tr><th scope="col" className="numeric">Quarter</th><th scope="col">Date</th><th scope="col" className="amount">Amount</th>
-          <th scope="col" className="amount">Cumulative</th><th scope="col" className="amount">Book value</th>
-          <th scope="col">Override reason</th><th scope="col">Posting state</th><th scope="col">Ledger entry ID</th></tr></thead>
-        <tbody>{data.schedule.length === 0 ? <tr><td className="tableEmpty" colSpan={8}>No depreciation periods to show.</td></tr> : data.schedule.map(period => <tr key={period.sequence}>
-          <th scope="row" className="numeric">{period.sequence}</th><td>{period.scheduled_date}</td>
-          <td className="amount">{period.depreciation_amount}</td><td className="amount">{period.cumulative_depreciation}</td><td className="amount">{period.remaining_book_value}</td>
-          <td className="tableText">{period.override_reason || 'None'}</td><td>{period.posting_status}</td><td className="tableText">{period.journal_entry_id || 'Not posted'}</td>
+        <thead><tr><th scope="col" className="numeric">{annual ? 'Tax year' : 'Quarter'}</th><th scope="col">Due</th>
+          {annual && <><th scope="col">Months</th><th scope="col">Before rounding</th><th scope="col">Generated</th></>}<th scope="col" className="amount">Amount</th>
+          <th scope="col" className="amount">Cumulative</th><th scope="col" className="amount">Book value</th>{annual && <th scope="col">Remaining basis</th>}
+          <th scope="col">Override reason</th>{annual && <><th scope="col">Editor and time</th><th scope="col">Posted amount</th><th scope="col">Adjustment due</th></>}<th scope="col">Posting state</th><th scope="col">Ledger entry ID</th></tr></thead>
+        <tbody>{data.schedule.length === 0 ? <tr><td className="tableEmpty" colSpan={annual ? 15 : 8}>No depreciation periods to show.</td></tr> : data.schedule.map(period => <tr key={period.sequence}>
+          <th scope="row" className="numeric">{annual
+            ? period.tax_year_start + ' – ' + period.tax_year_end + (period.is_short_year ? ' (short)' : '') : period.sequence}</th><td>{period.scheduled_date}</td>
+          {annual && <><td>{period.recovery_months}</td><td>{period.unrounded_amount}</td><td className="amount">{period.generated_amount}</td></>}
+          <td className="amount">{period.depreciation_amount}</td><td className="amount">{period.cumulative_depreciation}</td><td className="amount">{period.remaining_book_value}</td>{annual && <td className="amount">{period.remaining_basis}</td>}
+          <td className="tableText">{period.override_reason || 'None'}</td>
+          {annual && <><td>{period.override_editor} {period.override_timestamp}</td><td>{period.posted_amount}</td><td>{period.adjustment_amount}</td></>}
+          <td>{period.posting_status}</td><td className="tableText">{period.journal_entry_id || 'Not posted'}</td>
         </tr>)}</tbody></table></TableRegion>
-      <p>{data.history.length} posted period(s). {data.can_delete ? 'No saved depreciation history.' : 'Saved history is retained; permanent deletion is unavailable.'}</p>
+      {annual && data.history.length > 0 && <details><summary>Posted entries and adjustments</summary>
+        <ul>{data.history.map(row => <li key={row.id}>{row.txn_date} · {row.amount} · {row.id}</li>)}</ul>
+      </details>}
+      <p>{data.history.length} posted entries. {data.can_delete ? 'No saved depreciation history.' : 'Saved history is retained; permanent deletion is unavailable.'}</p>
     </section>
     {session.capabilities.includes('bookkeeping:write') ? <AssetEditor key={recordId} detail={data} />
       : <SavedFields title="Saved asset terms" values={loaded(data.asset).values} fields={form => <AssetFields form={form} />} />}

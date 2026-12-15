@@ -241,7 +241,8 @@ def delete_asset(entity_id: str, record_id: str, body: ProtectedMutation, reques
 @router.post('/assets/{record_id}/post', response_model=AssetPostResult, operation_id='post_depreciation')
 def post_depreciation(entity_id: str, record_id: str, body: AssetPost, request: Request, context: Context):
     with service_operation(request, context, 'assets') as service:
-        rows = service.post_due(record_id, body.through_date, expected=required_baseline(body.baseline))
+        rows = service.post_due(record_id, body.through_date, adjustment_date=body.adjustment_date,
+                                expected=required_baseline(body.baseline))
         return AssetPostResult(posted_count=len(rows), entry_ids=[row['id'] for row in rows])
 
 
@@ -251,7 +252,7 @@ def override_depreciation(entity_id: str, record_id: str, sequence: int, body: A
         from tabula_rasa.ledger_validation import iso_date
         as_of = min(date.fromisoformat(iso_date(body.as_of_date)), date.today())
         return asset_response(service.override(record_id, sequence, body.amount, body.reason,
-                                               as_of_date=as_of,
+                                               as_of_date=as_of, editor=context.actor_id,
                                                expected=required_baseline(body.baseline)))
 
 

@@ -418,6 +418,11 @@
             "title": "Cost Basis",
             "type": "string"
           },
+          "depreciation_convention": {
+            "default": "actual",
+            "title": "Depreciation Convention",
+            "type": "string"
+          },
           "depreciation_expense_account_id": {
             "default": "",
             "title": "Depreciation Expense Account Id",
@@ -459,12 +464,24 @@
             "title": "Retired Date",
             "type": "string"
           },
+          "rounding_unit": {
+            "default": "cents",
+            "title": "Rounding Unit",
+            "type": "string"
+          },
           "salvage_value": {
             "default": "0.00",
             "maxLength": 100,
             "pattern": "^-?\\d+(\\.\\d+)?$",
             "title": "Salvage Value",
             "type": "string"
+          },
+          "short_tax_years": {
+            "items": {
+              "$ref": "#/components/schemas/ShortTaxYear"
+            },
+            "title": "Short Tax Years",
+            "type": "array"
           },
           "source_transaction_id": {
             "default": "",
@@ -484,7 +501,13 @@
             "type": "array"
           },
           "useful_life_quarters": {
+            "default": "",
             "title": "Useful Life Quarters",
+            "type": "string"
+          },
+          "useful_life_years": {
+            "default": "",
+            "title": "Useful Life Years",
             "type": "string"
           }
         },
@@ -494,7 +517,6 @@
           "acquisition_date",
           "depreciation_start_date",
           "cost_basis",
-          "useful_life_quarters",
           "id",
           "depreciation_method",
           "baseline"
@@ -522,6 +544,11 @@
             "maxLength": 100,
             "pattern": "^-?\\d+(\\.\\d+)?$",
             "title": "Cost Basis",
+            "type": "string"
+          },
+          "depreciation_convention": {
+            "default": "actual",
+            "title": "Depreciation Convention",
             "type": "string"
           },
           "depreciation_expense_account_id": {
@@ -557,12 +584,24 @@
             "title": "Retired Date",
             "type": "string"
           },
+          "rounding_unit": {
+            "default": "cents",
+            "title": "Rounding Unit",
+            "type": "string"
+          },
           "salvage_value": {
             "default": "0.00",
             "maxLength": 100,
             "pattern": "^-?\\d+(\\.\\d+)?$",
             "title": "Salvage Value",
             "type": "string"
+          },
+          "short_tax_years": {
+            "items": {
+              "$ref": "#/components/schemas/ShortTaxYear"
+            },
+            "title": "Short Tax Years",
+            "type": "array"
           },
           "source_transaction_id": {
             "default": "",
@@ -582,7 +621,13 @@
             "type": "array"
           },
           "useful_life_quarters": {
+            "default": "",
             "title": "Useful Life Quarters",
+            "type": "string"
+          },
+          "useful_life_years": {
+            "default": "",
+            "title": "Useful Life Years",
             "type": "string"
           }
         },
@@ -591,8 +636,7 @@
           "asset_type",
           "acquisition_date",
           "depreciation_start_date",
-          "cost_basis",
-          "useful_life_quarters"
+          "cost_basis"
         ],
         "title": "AssetChanges",
         "type": "object"
@@ -623,6 +667,11 @@
             "title": "Cost Basis",
             "type": "string"
           },
+          "depreciation_convention": {
+            "default": "actual",
+            "title": "Depreciation Convention",
+            "type": "string"
+          },
           "depreciation_expense_account_id": {
             "default": "",
             "title": "Depreciation Expense Account Id",
@@ -651,12 +700,24 @@
             "title": "Reference",
             "type": "string"
           },
+          "rounding_unit": {
+            "default": "cents",
+            "title": "Rounding Unit",
+            "type": "string"
+          },
           "salvage_value": {
             "default": "0.00",
             "maxLength": 100,
             "pattern": "^-?\\d+(\\.\\d+)?$",
             "title": "Salvage Value",
             "type": "string"
+          },
+          "short_tax_years": {
+            "items": {
+              "$ref": "#/components/schemas/ShortTaxYear"
+            },
+            "title": "Short Tax Years",
+            "type": "array"
           },
           "source_transaction_id": {
             "default": "",
@@ -671,7 +732,13 @@
             "type": "array"
           },
           "useful_life_quarters": {
+            "default": "",
             "title": "Useful Life Quarters",
+            "type": "string"
+          },
+          "useful_life_years": {
+            "default": "",
+            "title": "Useful Life Years",
             "type": "string"
           }
         },
@@ -681,7 +748,6 @@
           "acquisition_date",
           "depreciation_start_date",
           "cost_basis",
-          "useful_life_quarters",
           "asset_id"
         ],
         "title": "AssetCreate",
@@ -783,6 +849,17 @@
       "AssetPost": {
         "additionalProperties": false,
         "properties": {
+          "adjustment_date": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Adjustment Date"
+          },
           "baseline": {
             "maxLength": 4096,
             "title": "Baseline",
@@ -2059,6 +2136,10 @@
       "DepreciationPeriod": {
         "additionalProperties": false,
         "properties": {
+          "adjustment_amount": {
+            "title": "Adjustment Amount",
+            "type": "string"
+          },
           "cumulative_depreciation": {
             "maxLength": 100,
             "pattern": "^-?\\d+(\\.\\d+)?$",
@@ -2071,20 +2152,48 @@
             "title": "Depreciation Amount",
             "type": "string"
           },
+          "generated_amount": {
+            "title": "Generated Amount",
+            "type": "string"
+          },
           "is_override": {
             "title": "Is Override",
+            "type": "boolean"
+          },
+          "is_short_year": {
+            "title": "Is Short Year",
             "type": "boolean"
           },
           "journal_entry_id": {
             "title": "Journal Entry Id",
             "type": "string"
           },
+          "override_editor": {
+            "title": "Override Editor",
+            "type": "string"
+          },
           "override_reason": {
             "title": "Override Reason",
             "type": "string"
           },
+          "override_timestamp": {
+            "title": "Override Timestamp",
+            "type": "string"
+          },
+          "posted_amount": {
+            "title": "Posted Amount",
+            "type": "string"
+          },
           "posting_status": {
             "title": "Posting Status",
+            "type": "string"
+          },
+          "recovery_months": {
+            "title": "Recovery Months",
+            "type": "string"
+          },
+          "remaining_basis": {
+            "title": "Remaining Basis",
             "type": "string"
           },
           "remaining_book_value": {
@@ -2100,6 +2209,18 @@
           "sequence": {
             "title": "Sequence",
             "type": "integer"
+          },
+          "tax_year_end": {
+            "title": "Tax Year End",
+            "type": "string"
+          },
+          "tax_year_start": {
+            "title": "Tax Year Start",
+            "type": "string"
+          },
+          "unrounded_amount": {
+            "title": "Unrounded Amount",
+            "type": "string"
           }
         },
         "required": [
@@ -2111,7 +2232,18 @@
           "is_override",
           "override_reason",
           "posting_status",
-          "journal_entry_id"
+          "journal_entry_id",
+          "tax_year_start",
+          "tax_year_end",
+          "is_short_year",
+          "recovery_months",
+          "unrounded_amount",
+          "generated_amount",
+          "override_editor",
+          "override_timestamp",
+          "posted_amount",
+          "adjustment_amount",
+          "remaining_basis"
         ],
         "title": "DepreciationPeriod",
         "type": "object"
@@ -6160,6 +6292,25 @@
           "csrf_token"
         ],
         "title": "SetupSessionInfo",
+        "type": "object"
+      },
+      "ShortTaxYear": {
+        "additionalProperties": false,
+        "properties": {
+          "end": {
+            "title": "End",
+            "type": "string"
+          },
+          "start": {
+            "title": "Start",
+            "type": "string"
+          }
+        },
+        "required": [
+          "start",
+          "end"
+        ],
+        "title": "ShortTaxYear",
         "type": "object"
       },
       "SupportRequest": {

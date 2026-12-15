@@ -254,7 +254,7 @@ def test_operator_exports_without_sheets_and_excludes_control_plane_data(databas
     assert command.main(["--entity", "alpha", "--output", str(output)]) == 0
     assert "synthetic-secret-sentinel" not in output.read_text(encoding="utf-8")
     assert validate_artifact(read_artifact(output, entity_id="alpha"), entity_id="alpha")
-    assert capsys.readouterr().out.strip() == '{"status": "complete", "format_version": 2, "diagnostic_count": 0}'
+    assert capsys.readouterr().out.strip() == '{"status": "complete", "format_version": 3, "diagnostic_count": 0}'
 
 
 def test_missing_domain_schema_fails_without_exposing_private_table_names(database):

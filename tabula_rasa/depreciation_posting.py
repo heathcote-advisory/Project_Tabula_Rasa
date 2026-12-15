@@ -13,6 +13,7 @@ from decimal import Decimal, InvalidOperation
 import json
 from uuid import NAMESPACE_URL, uuid5
 
+from tabula_rasa.annual_depreciation import annual_schedule, short_years
 from tabula_rasa.depreciation import DepreciationError, straight_line_schedule
 
 from tabula_rasa.errors import StorageValidationError
@@ -21,14 +22,30 @@ from tabula_rasa.errors import StorageValidationError
 DEPRECIATION_SOURCE_TYPE = "depreciation"
 
 
-def posted_asset_schedule(asset, posted_ids):
-    """Annotate the canonical schedule with durable period identities."""
-    posted = set(posted_ids)
+def posted_asset_schedule(asset, history):
+    """Compare effective schedule amounts with immutable ledger events."""
+    amounts = {}
+    originals = {}
+    schedule = asset_schedule(asset)
+    sequences = {depreciation_entry_id(asset["id"], period.sequence): period.sequence for period in schedule}
+    for row in history:
+        sequence = row.get("depreciation_sequence") or sequences.get(row["id"])
+        if not sequence or not 1 <= sequence <= len(schedule):
+            raise StorageValidationError("Depreciation history is outside the asset schedule")
+        if not row.get("depreciation_revision"):
+            if (sequences.get(row["id"]) != sequence or sequence in originals
+                    or row["txn_date"] != schedule[sequence - 1].scheduled_date.isoformat()):
+                raise StorageValidationError("Posted depreciation conflicts with its period identity")
+            originals[sequence] = row["id"]
+        amounts[sequence] = amounts.get(sequence, Decimal(0)) + Decimal(row["amount"])
+    if amounts.keys() != originals.keys():
+        raise StorageValidationError("An adjustment requires a posted period")
     return [
-        replace(period, posting_status='Posted', journal_entry_id=identity)
-        if (identity := depreciation_entry_id(asset['id'], period.sequence)) in posted
-        else period
-        for period in asset_schedule(asset)
+        replace(period, posting_status=(
+            "Posted" if amounts[sequence] == period.depreciation_amount else "Adjustment due"
+        ), journal_entry_id=originals[sequence], posted_amount=amounts[sequence])
+        if (sequence := period.sequence) in originals else period
+        for period in schedule
     ]
 
 
@@ -51,26 +68,27 @@ def _has_receipt_references(value) -> bool:
 
 
 def depreciation_entry_id(asset_id: str, sequence: int) -> str:
-    """Stable identity for one asset quarter, independent of posting date."""
+    """Stable identity for a schedule event or a negative-numbered adjustment."""
     return str(uuid5(NAMESPACE_URL, f"tabula-rasa:depreciation:{asset_id}:{sequence}"))
 
 
 def asset_schedule(asset):
     try:
+        overrides = {
+            int(key): value for key, value in json.loads(asset.get("schedule_overrides") or "{}").items()
+        }
+        retired = date.fromisoformat(asset["retired_date"]) if asset.get("retired_date") else None
+        start = date.fromisoformat(asset["depreciation_start_date"])
+        if asset.get("useful_life_years"):
+            return annual_schedule(
+                asset["cost_basis"], asset["salvage_value"], start, asset["useful_life_years"],
+                asset["depreciation_convention"], short_years(json.loads(asset["short_tax_years"])),
+                retired=retired, overrides=overrides, rounding=asset["rounding_unit"],
+            )
         return straight_line_schedule(
             asset["cost_basis"],
             asset["salvage_value"],
-            date.fromisoformat(asset["depreciation_start_date"]),
-            int(asset["useful_life_quarters"]),
-            retired_date=date.fromisoformat(asset["retired_date"])
-            if asset.get("retired_date")
-            else None,
-            overrides={
-                int(key): value
-                for key, value in json.loads(
-                    asset.get("schedule_overrides") or "{}"
-                ).items()
-            },
+            start, int(asset["useful_life_quarters"]), retired_date=retired, overrides=overrides,
         )
     except DepreciationError as error:
         raise StorageValidationError(

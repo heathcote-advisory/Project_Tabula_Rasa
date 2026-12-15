@@ -104,3 +104,43 @@ def test_invalid_schedule_terms_are_rejected(
 ) -> None:
     with pytest.raises(DepreciationError, match=message):
         straight_line_schedule(cost, salvage, date(2026, 1, 1), quarters)
+
+
+@pytest.mark.parametrize(("convention", "service", "first", "final"), [
+    ("mid_month", date(2024, 2, 24), "875", "125"),
+    ("actual", date(2024, 4, 1), "750", "250"),
+])
+def test_annual_tax_schedule_rounds_each_year_and_reconciles_final_cents(convention, service, first, final):
+    from tabula_rasa.annual_depreciation import annual_schedule
+
+    periods = annual_schedule("3000.49", "0.49", service, "3", convention, {}, rounding="dollars")
+    assert [p.generated_amount for p in periods] == list(map(Decimal, [first, "1000", "1000", final]))
+    assert all(not p.is_short_year for p in periods)
+    assert periods[0].tax_year_start == date(2024, 1, 1)
+    assert periods[-1].remaining_book_value == Decimal("0.49")
+    assert periods[-1].cumulative_depreciation == 3000
+
+
+def test_explicit_short_tax_year_and_fractional_life():
+    from tabula_rasa.annual_depreciation import annual_schedule
+
+    start = date(2024, 3, 15)
+    periods = annual_schedule("1800", "0", start, "1.5", "half_year", {start: date(2024, 12, 31)})
+    assert [p.generated_amount for p in periods] == [500, 1200, 100]
+    assert [p.is_short_year for p in periods] == [True, False, False]
+    assert [p.remaining_book_value for p in periods] == [1300, 100, 0]
+    assert annual_schedule("1800", "0", start, "1.5", "half_year", {})[0].generated_amount == 600
+
+
+def test_annual_rounding_and_invalid_periods():
+    from tabula_rasa.annual_depreciation import annual_schedule, short_years
+
+    service = date(2024, 1, 1)
+    periods = annual_schedule("201", "0", service, "2", "actual", {}, rounding="dollars")
+    assert [p.generated_amount for p in periods] == [101, 100]
+    with pytest.raises(DepreciationError, match="shorter"):
+        short_years([{"start": "2024-01-01", "end": "2024-12-31"}])
+    with pytest.raises(DepreciationError, match="immediately"):
+        annual_schedule("201", "0", service, "2", "actual", {date(2025, 2, 1): date(2025, 5, 1)})
+    with pytest.raises(DepreciationError, match="remaining"):
+        annual_schedule("201", "0", service, "2", "actual", {}, overrides={2: {"amount": "200", "reason": "Test"}})

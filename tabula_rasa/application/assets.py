@@ -35,7 +35,7 @@ class AssetService:
             clean_text(asset_id, 'Asset ID', required=True), fresh=fresh
         )
         overrides = bool(_decode_overrides(asset.get('schedule_overrides', '')))
-        schedule = posted_asset_schedule(asset, [row['id'] for row in history])
+        schedule = posted_asset_schedule(asset, history)
         return dict(asset=asset, schedule=schedule, history=history,
                     terms_locked=bool(history) or overrides, posting_accounts_locked=bool(history),
                     can_delete=not history and not overrides)
@@ -61,14 +61,14 @@ class AssetService:
         )
 
     def override(
-        self, asset_id, sequence, amount, reason, *, as_of_date: date, expected=None
+        self, asset_id, sequence, amount, reason, *, as_of_date: date, editor=None, expected=None
     ):
         as_of = date.fromisoformat(iso_date(as_of_date))
         return self._repository.update(
             clean_text(asset_id, "Asset ID", required=True),
             expected=expected,
             build=lambda current, postings: override_asset_period(
-                current, postings, sequence, amount, reason, as_of
+                current, postings, sequence, amount, reason, as_of, editor=editor
             ),
         )
 
@@ -84,7 +84,7 @@ class AssetService:
     def schedule(self, asset):
         return asset_schedule(asset)
 
-    def post_due(self, asset_id, through_date, *, expected=None):
+    def post_due(self, asset_id, through_date, *, expected=None, adjustment_date=None):
         through = iso_date(through_date)
         return self._repository.post(
             clean_text(asset_id, "Asset ID", required=True),
@@ -95,6 +95,7 @@ class AssetService:
                     references,
                     transactions,
                     through=through,
+                    adjustment_date=iso_date(adjustment_date) if adjustment_date is not None else None,
                 )
             ),
         )

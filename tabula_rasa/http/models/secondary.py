@@ -1,5 +1,7 @@
 """Secondary bookkeeping transport contracts; rules remain service-owned."""
 
+import json
+from decimal import Decimal
 from typing import Literal
 
 from pydantic import Field, model_serializer
@@ -166,6 +168,11 @@ class ReconcileResult(DTO):
         return result
 
 
+class ShortTaxYear(DTO):
+    start: str
+    end: str
+
+
 class AssetFields(DTO):
     name: str
     asset_type: str
@@ -174,7 +181,11 @@ class AssetFields(DTO):
     depreciation_start_date: str
     cost_basis: DecimalString
     salvage_value: DecimalString = '0.00'
-    useful_life_quarters: str
+    useful_life_quarters: str = ''
+    useful_life_years: str = ''
+    depreciation_convention: str = 'actual'
+    rounding_unit: str = 'cents'
+    short_tax_years: list[ShortTaxYear] = Field(default_factory=list)
     depreciation_expense_account_id: str = ''
     accumulated_depreciation_account_id: str = ''
     payee_id: str = ''
@@ -220,6 +231,17 @@ class DepreciationPeriod(DTO):
     override_reason: str
     posting_status: str
     journal_entry_id: str
+    tax_year_start: str
+    tax_year_end: str
+    is_short_year: bool
+    recovery_months: str
+    unrounded_amount: str
+    generated_amount: str
+    override_editor: str
+    override_timestamp: str
+    posted_amount: str
+    adjustment_amount: str
+    remaining_basis: str
 
 
 class AssetDetail(DTO):
@@ -232,6 +254,7 @@ class AssetDetail(DTO):
 
 
 class AssetPost(ProtectedMutation):
+    adjustment_date: str | None = None
     through_date: str
 
 
@@ -262,13 +285,17 @@ def mixed_response(row):
 
 
 def asset_response(row):
-    return project(Asset, row)
+    return project(Asset, dict(row, short_tax_years=json.loads(row.get('short_tax_years') or '[]')))
 
 
 def occurrence_response(row):
     # Depreciation history has source provenance but no recurring provenance.
     values = {name: row.get(name, '') for name in Occurrence.model_fields}
     return Occurrence(**values)
+
+
+def short_decimal(value):
+    return format(value, '.8f').rstrip('0').rstrip('.') if value is not None else ''
 
 
 def asset_detail_response(detail):
@@ -278,6 +305,15 @@ def asset_detail_response(detail):
         cumulative_depreciation=format(period.cumulative_depreciation, '.2f'),
         remaining_book_value=format(period.remaining_book_value, '.2f'),
         is_override=period.is_override, override_reason=period.override_reason,
+        remaining_basis=format(period.remaining_book_value - Decimal(detail['asset']['salvage_value']), '.2f'),
+        tax_year_start=str(period.tax_year_start or ''), tax_year_end=str(period.tax_year_end or ''),
+        is_short_year=period.is_short_year, recovery_months=short_decimal(period.recovery_months),
+        unrounded_amount=short_decimal(period.unrounded_amount),
+        generated_amount=format(period.generated_amount, '.2f') if period.generated_amount is not None else '',
+        override_editor=period.override_editor, override_timestamp=period.override_timestamp,
+        posted_amount=format(period.posted_amount, '.2f') if period.posted_amount is not None else '',
+        adjustment_amount=format(period.depreciation_amount - period.posted_amount, '.2f')
+        if period.posted_amount is not None else '',
         posting_status=period.posting_status, journal_entry_id=period.journal_entry_id,
     ) for period in detail['schedule']]
     return AssetDetail(asset=asset_response(detail['asset']), schedule=periods,

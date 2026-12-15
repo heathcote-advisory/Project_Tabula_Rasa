@@ -264,7 +264,7 @@ def test_cad_complete_canonical_export_preserves_all_domains_and_rejects_unknown
     cad, _ = representative(database, currencies=('CAD', 'USD'))
     artifact = create_postgres_export_service(database, 'alpha').export()
     validate_artifact(artifact, entity_id='alpha')
-    assert artifact['manifest']['format_version'] == 2
+    assert artifact['manifest']['format_version'] == 3
     assert artifact['domains']['business_entities'][0]['currency_code'] == 'CAD'
     assert artifact['domains']['mixed_use_sources'][0]['business_use_percentage'] == '33.33333'
     assert artifact['domains']['mileage_records'][0]['miles'] == '1.2'

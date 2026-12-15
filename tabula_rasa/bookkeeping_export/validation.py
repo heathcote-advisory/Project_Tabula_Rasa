@@ -2,10 +2,13 @@
 
 from collections import defaultdict
 from decimal import Decimal, localcontext
+import json
 import re
 
 from tabula_rasa.accounting_postings import accounting_postings
 from tabula_rasa.asset import ASSET_TYPES
+from tabula_rasa.depreciation_posting import asset_schedule
+from tabula_rasa.errors import StorageValidationError
 from tabula_rasa.reference_data import ACCOUNT_TYPES, FIXED_TYPE_CLASSIFICATIONS
 from tabula_rasa.application.entity_export import ExportError
 from tabula_rasa.mixed_use import validate_mixed_use_allocation, MixedUseAllocationError
@@ -56,7 +59,7 @@ def _validate(domains, indexes):
         require(entry["projection_kind"] in {"simple", "journal"})
         if entry["projection_kind"] == "journal":
             require(entry["simple_kind"] is None and entry["payee_id"] is None
-                    and entry["mixed_use_source_id"] is None and entry["depreciation_asset_id"] is None)
+                    and entry["mixed_use_source_id"] is None)
             require(all(Decimal(row["amount"]) > 0 for row in postings))
             continue
         require(entry["simple_kind"] in {"Income", "Expense", "Transfer"} and len(postings) == 2)
@@ -148,16 +151,43 @@ def _validate(domains, indexes):
         else:
             require(indexes["mixed_use_sources"][row["mixed_use_source_id"]]["relationship_state"] == "complete")
 
+    annual_periods = {}
+    overrides = defaultdict(dict)
+    for row in domains["asset_period_overrides"]:
+        overrides[row["asset_id"]][row["sequence"]] = {"amount": row["amount"], "reason": row["reason"]}
+    for asset in domains["fixed_assets"]:
+        if asset.get("useful_life_years"):
+            require(asset["useful_life_quarters"] is None)
+            try:
+                periods = asset_schedule(dict(asset, schedule_overrides=json.dumps(overrides[asset["id"]])))
+            except StorageValidationError:
+                raise ExportError("accounting") from None
+            annual_periods[asset["id"]] = {p.sequence: p.scheduled_date.isoformat() for p in periods}
+        else:
+            require(all(asset.get(key) is None for key in ("short_tax_years", "rounding_unit", "depreciation_convention")))
+
     event_entries = set()
     for row in domains["depreciation_events"]:
         entry, asset = entries[row["entry_id"]], indexes["fixed_assets"][row["asset_id"]]
-        require(row["sequence"] > 0 and row["sequence"] <= asset["useful_life_quarters"] and row["entry_id"] not in event_entries)
+        adjustment = row.get("applies_to_sequence")
+        require(row["entry_id"] not in event_entries and len(lines[entry["id"]]) == 2)
         event_entries.add(row["entry_id"])
-        require(asset["retired_date"] is None or row["scheduled_date"] <= asset["retired_date"])
-        debit, credit = sorted(lines[entry["id"]], key=lambda row: row["position"])
+        if adjustment is not None:
+            require(asset.get("useful_life_years") and row["sequence"] < 0 and adjustment > 0
+                    and entry["projection_kind"] == "journal" and any(
+                        original["asset_id"] == asset["id"] and original["sequence"] == adjustment
+                        for original in domains["depreciation_events"]))
+        else:
+            require(entry["projection_kind"] == "simple" and row["sequence"] > 0
+                    and (asset.get("useful_life_years") or row["sequence"] <= (asset["useful_life_quarters"] or 0)))
+            if asset["id"] in annual_periods:
+                require(annual_periods[asset["id"]].get(row["sequence"]) == row["scheduled_date"])
+            require(asset["retired_date"] is None or row["scheduled_date"] <= asset["retired_date"])
+        expense, offset_line = sorted(lines[entry["id"]], key=lambda row: row["position"])
         require(entry["depreciation_asset_id"] == row["asset_id"] and entry["txn_date"] == row["scheduled_date"]
-                and debit["amount"] == row["amount"] and debit["category_id"] == asset["expense_category_id"]
-                and credit["account_id"] == asset["accumulated_depreciation_account_id"])
+                and Decimal(expense["amount"]) * (1 if expense["side"] == "Debit" else -1) == Decimal(row["amount"])
+                and expense["category_id"] == asset["expense_category_id"]
+                and offset_line["account_id"] == asset["accumulated_depreciation_account_id"])
     require({row["id"] for row in domains["entries"] if row["depreciation_asset_id"]} == event_entries, "relationship")
     for asset in domains["fixed_assets"]:
         require(asset["asset_type"] in ASSET_TYPES)
@@ -165,7 +195,8 @@ def _validate(domains, indexes):
             offset = indexes["accounts"][asset["accumulated_depreciation_account_id"]]
             require(offset["type"] == "Other" and offset["classification"] == "Asset")
         require(Decimal(asset["cost_basis"]) > Decimal(asset["salvage_value"]) >= 0
-                and asset["useful_life_quarters"] > 0 and asset["depreciation_method"] == "Straight-line")
+                and (asset.get("useful_life_years") or (asset["useful_life_quarters"] or 0) > 0)
+                and asset["depreciation_method"] == "Straight-line")
         require(asset["depreciation_start_date"] >= asset["acquisition_date"])
         require((asset["status"] == "active" and asset["retired_date"] is None) or
                 (asset["status"] == "retired" and asset["retired_date"] is not None and asset["retired_date"] >= asset["acquisition_date"]))
@@ -174,7 +205,10 @@ def _validate(domains, indexes):
         if asset["source_entry_id"]:
             require(entries[asset["source_entry_id"]]["projection_kind"] == "simple")
     for row in domains["asset_period_overrides"]:
-        require(0 < row["sequence"] <= indexes["fixed_assets"][row["asset_id"]]["useful_life_quarters"]
+        asset = indexes["fixed_assets"][row["asset_id"]]
+        if asset.get("useful_life_years"):
+            require(row["editor"] and row["editor"].strip() and row["edited_at"])
+        require(row["sequence"] > 0 and (asset.get("useful_life_years") or row["sequence"] <= (asset["useful_life_quarters"] or 0))
                 and Decimal(row["amount"]) >= 0 and bool(row["reason"].strip()))
 
     link_positions = defaultdict(list)

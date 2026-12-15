@@ -2145,6 +2145,11 @@ export interface components {
             /** Cost Basis */
             cost_basis: string;
             /**
+             * Depreciation Convention
+             * @default actual
+             */
+            depreciation_convention: string;
+            /**
              * Depreciation Expense Account Id
              * @default
              */
@@ -2178,10 +2183,17 @@ export interface components {
              */
             retired_date: string;
             /**
+             * Rounding Unit
+             * @default cents
+             */
+            rounding_unit: string;
+            /**
              * Salvage Value
              * @default 0.00
              */
             salvage_value: string;
+            /** Short Tax Years */
+            short_tax_years?: components["schemas"]["ShortTaxYear"][];
             /**
              * Source Transaction Id
              * @default
@@ -2194,8 +2206,16 @@ export interface components {
             status: string;
             /** Tag Ids */
             tag_ids?: string[];
-            /** Useful Life Quarters */
+            /**
+             * Useful Life Quarters
+             * @default
+             */
             useful_life_quarters: string;
+            /**
+             * Useful Life Years
+             * @default
+             */
+            useful_life_years: string;
         };
         /** AssetChanges */
         AssetChanges: {
@@ -2210,6 +2230,11 @@ export interface components {
             asset_type: string;
             /** Cost Basis */
             cost_basis: string;
+            /**
+             * Depreciation Convention
+             * @default actual
+             */
+            depreciation_convention: string;
             /**
              * Depreciation Expense Account Id
              * @default
@@ -2240,10 +2265,17 @@ export interface components {
              */
             retired_date: string;
             /**
+             * Rounding Unit
+             * @default cents
+             */
+            rounding_unit: string;
+            /**
              * Salvage Value
              * @default 0.00
              */
             salvage_value: string;
+            /** Short Tax Years */
+            short_tax_years?: components["schemas"]["ShortTaxYear"][];
             /**
              * Source Transaction Id
              * @default
@@ -2256,8 +2288,16 @@ export interface components {
             status: string;
             /** Tag Ids */
             tag_ids?: string[];
-            /** Useful Life Quarters */
+            /**
+             * Useful Life Quarters
+             * @default
+             */
             useful_life_quarters: string;
+            /**
+             * Useful Life Years
+             * @default
+             */
+            useful_life_years: string;
         };
         /** AssetCreate */
         AssetCreate: {
@@ -2274,6 +2314,11 @@ export interface components {
             asset_type: string;
             /** Cost Basis */
             cost_basis: string;
+            /**
+             * Depreciation Convention
+             * @default actual
+             */
+            depreciation_convention: string;
             /**
              * Depreciation Expense Account Id
              * @default
@@ -2299,10 +2344,17 @@ export interface components {
              */
             reference: string;
             /**
+             * Rounding Unit
+             * @default cents
+             */
+            rounding_unit: string;
+            /**
              * Salvage Value
              * @default 0.00
              */
             salvage_value: string;
+            /** Short Tax Years */
+            short_tax_years?: components["schemas"]["ShortTaxYear"][];
             /**
              * Source Transaction Id
              * @default
@@ -2310,8 +2362,16 @@ export interface components {
             source_transaction_id: string;
             /** Tag Ids */
             tag_ids?: string[];
-            /** Useful Life Quarters */
+            /**
+             * Useful Life Quarters
+             * @default
+             */
             useful_life_quarters: string;
+            /**
+             * Useful Life Years
+             * @default
+             */
+            useful_life_years: string;
         };
         /** AssetDetail */
         AssetDetail: {
@@ -2345,6 +2405,8 @@ export interface components {
         };
         /** AssetPost */
         AssetPost: {
+            /** Adjustment Date */
+            adjustment_date?: string | null;
             /** Baseline */
             baseline: string;
             /** Through Date */
@@ -2781,24 +2843,46 @@ export interface components {
         };
         /** DepreciationPeriod */
         DepreciationPeriod: {
+            /** Adjustment Amount */
+            adjustment_amount: string;
             /** Cumulative Depreciation */
             cumulative_depreciation: string;
             /** Depreciation Amount */
             depreciation_amount: string;
+            /** Generated Amount */
+            generated_amount: string;
             /** Is Override */
             is_override: boolean;
+            /** Is Short Year */
+            is_short_year: boolean;
             /** Journal Entry Id */
             journal_entry_id: string;
+            /** Override Editor */
+            override_editor: string;
             /** Override Reason */
             override_reason: string;
+            /** Override Timestamp */
+            override_timestamp: string;
+            /** Posted Amount */
+            posted_amount: string;
             /** Posting Status */
             posting_status: string;
+            /** Recovery Months */
+            recovery_months: string;
+            /** Remaining Basis */
+            remaining_basis: string;
             /** Remaining Book Value */
             remaining_book_value: string;
             /** Scheduled Date */
             scheduled_date: string;
             /** Sequence */
             sequence: number;
+            /** Tax Year End */
+            tax_year_end: string;
+            /** Tax Year Start */
+            tax_year_start: string;
+            /** Unrounded Amount */
+            unrounded_amount: string;
         };
         /** Diagnostics */
         Diagnostics: {
@@ -4490,6 +4574,13 @@ export interface components {
              * @constant
              */
             trusted_development: false;
+        };
+        /** ShortTaxYear */
+        ShortTaxYear: {
+            /** End */
+            end: string;
+            /** Start */
+            start: string;
         };
         /** SupportRequest */
         SupportRequest: {

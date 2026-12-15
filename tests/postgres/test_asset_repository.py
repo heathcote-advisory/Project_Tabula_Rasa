@@ -202,3 +202,46 @@ def test_asset_post_reads_only_its_history_and_preserves_period_collision_checks
     with pytest.raises(StorageConflictError, match='already in use'):
         alpha.assets.post_due('asset', '2026-04-01')
     assert len([row for row in alpha.transactions.list() if row['source_type'] == 'depreciation']) == 1
+
+
+def test_annual_reconciliation_preserves_history_and_isolates_entities(database):
+    alpha, beta = seed_core(database)
+    first, second = offsets(alpha, beta)
+    for services, offset in ((alpha, first), (beta, second)):
+        terms = asset(offset, useful_life_years="2")
+        del terms["useful_life_quarters"]
+        services.assets.create(asset_id="annual", **terms)
+    service = alpha.assets
+    cutoff = "2027-12-31"
+    originals = service.post_due("annual", cutoff)
+    assert [item["amount"] for item in originals] == ["50.00", "50.00"]
+    service.override("annual", 1, "0", "Synthetic correction", as_of_date=date(2027, 1, 1), editor="operator")
+    detail = service.detail("annual")
+    first_period, second_period = detail["schedule"]
+    assert first_period.override_editor == "operator" and first_period.override_timestamp
+    assert first_period.generated_amount == 50 and first_period.depreciation_amount == 0
+    assert second_period.depreciation_amount == 100 and second_period.generated_amount == 50
+    assert service.post_due("annual", cutoff) == []
+    assert len(service.post_due("annual", cutoff, adjustment_date=cutoff)) == 2
+    assert service.post_due("annual", cutoff, adjustment_date=cutoff) == []
+    assert [item.posted_amount for item in service.detail("annual")["schedule"]] == [0, 100]
+    service.remove_override("annual", 1)
+    assert len(service.post_due("annual", cutoff, adjustment_date=cutoff)) == 2
+    assert [item.posted_amount for item in service.detail("annual")["schedule"]] == [50, 50]
+    assert len(alpha.transactions.list()) == 2 and len(alpha.journals.list()) == 4
+    assert not beta.assets.detail("annual")["history"]
+    assert not beta.journals.list()
+    from tabula_rasa.infrastructure.postgres.composition import create_postgres_export_service
+
+    exported = create_postgres_export_service(database, 'alpha').export()
+    assert len(exported['domains']['depreciation_events']) == 6
+    with database.transaction(read_only=True) as connection:
+        actual = connection.execute(text("""
+            SELECT coalesce(d.applies_to_sequence, d.sequence) AS period,
+                   sum(CASE p.side WHEN 'Debit' THEN p.amount ELSE -p.amount END) AS expense
+            FROM depreciation_events d JOIN postings p
+              ON p.entity_id=d.entity_id AND p.entry_id=d.entry_id
+            WHERE d.entity_id='alpha' AND d.asset_id='annual' AND p.category_id='office'
+            GROUP BY 1 ORDER BY 1
+        """)).all()
+    assert actual == [(1, 50), (2, 50)]

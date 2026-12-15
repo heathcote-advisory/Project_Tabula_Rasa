@@ -12,7 +12,7 @@ const detail: Schemas['AssetDetail'] = {
   asset: {
     id: 'equipment', baseline: 'loaded', name: 'Synthetic equipment', asset_type: 'Computers & office equipment',
     acquisition_date: '2026-01-01', depreciation_start_date: '2026-01-01', depreciation_method: 'Straight-line',
-    cost_basis: '100.00', salvage_value: '0.00', useful_life_quarters: '4',
+    cost_basis: '100.00', salvage_value: '0.00', useful_life_quarters: '4', useful_life_years: '', depreciation_convention: 'actual', rounding_unit: 'cents',
     depreciation_expense_account_id: '', accumulated_depreciation_account_id: '',
     notes: '', payee_id: '', reference: '', retired_date: '', source_transaction_id: '', status: 'active',
   },
