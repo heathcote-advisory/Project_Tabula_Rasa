@@ -56,6 +56,22 @@ function expectNoSelection() {
 
 beforeEach(() => vi.restoreAllMocks());
 
+it.each([0, 120])('restores register scroll position %i after scrolling the editor', async initial => {
+  vi.spyOn(api, 'transaction').mockResolvedValue(first);
+  const scrollTo = vi.spyOn(window, 'scrollTo').mockImplementation(() => {});
+  await setup(undefined, false);
+  try {
+    vi.stubGlobal('scrollY', initial);
+    await userEvent.click(screen.getByRole('button', { name: /Edit .*First memo/ }));
+    const back = await screen.findByRole('button', { name: 'Back to records' });
+    vi.stubGlobal('scrollY', 400);
+    await userEvent.click(back);
+    expect(scrollTo).toHaveBeenCalledWith(0, initial);
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
+
 it('opens and reloads only the selected expense, preserving the draft until discard', async () => {
   const detail = vi.spyOn(api, 'transaction').mockResolvedValueOnce(first)
     .mockResolvedValue({ ...first, description: 'Current memo', baseline: 'new-baseline' });

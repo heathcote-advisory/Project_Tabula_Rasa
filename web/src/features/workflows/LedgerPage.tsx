@@ -42,7 +42,7 @@ export function LedgerPage() {
     if (!selected && !loadingRecord && scroll.current) {
       const table = document.querySelector('[aria-label="Ledger"].tableScroll');
       if (table) table.scrollLeft = scroll.current.x;
-      if (scroll.current.y) window.scrollTo(0, scroll.current.y);
+      if (window.scrollY !== scroll.current.y) window.scrollTo(0, scroll.current.y);
       scroll.current = null;
     }
   }, [selected, loadingRecord]);
