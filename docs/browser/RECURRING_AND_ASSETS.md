@@ -87,7 +87,7 @@ preparation, baseline and recovery contracts are documented in the same workflow
 
 Assets offers a register, **Add asset**, detail and protected editing. Asset types
 come from the service's canonical enumeration. Terms include acquisition/start
-dates, cost, salvage, whole-quarter life, posting accounts and optional managed
+dates, cost, salvage, useful life, posting accounts and optional managed
 references and acquisition linkage. Only straight-line depreciation is supported.
 
 Beta-enrolled businesses can maintain their asset register and view depreciation
@@ -96,24 +96,54 @@ overrides are unavailable for those businesses in the browser and API. The
 restriction follows the selected business across users and remains in effect
 when its beta admission is suspended or closed.
 
-The server-calculated schedule displays amounts, cumulative depreciation, book
-value, override reasons, Posted/Pending and durable ledger entry IDs. Viewing the
-schedule never posts. **Post due depreciation** requires a cutoff and explicit
-confirmation, returns the committed count/IDs and never retries automatically.
-PostgreSQL commits all requested periods atomically; a later-period failure
-leaves no partial posting. Repeating a confirmed action after a fresh load skips
-already-posted periods.
+New assets use annual straight-line depreciation. Enter life in years (including
+fractional years), then choose the convention and annual rounding. Existing
+quarterly assets keep their original schedule, event IDs and history restrictions.
 
-Before posting, due/past period overrides require an amount and reason. The API
-caps the requested as-of date at the server's current date so a browser clock
-cannot make a future quarter eligible. Removing
-the final override restores editable schedule terms. Saved overrides or postings
-prevent permanent deletion; posted history locks terms, overrides and posting
-accounts. Descriptive fields remain editable. Retirement requires confirmation,
-preserves history and cannot precede posted periods. The service enforces these
-rules even for callers that bypass disabled browser controls. Posted entries
-retain depreciation provenance and cannot be independently rewritten by the
-ordinary ledger editor.
+- **Monthly** counts the service date through the last day in use, prorating
+  partial months by the actual days in each month. Use the first of the month
+  to count a full service month.
+- **Mid-month** treats entry and disposal as occurring halfway through the month.
+- **Half-year** uses the midpoint of the tax year. For short years starting
+  or ending on a month boundary, the midpoint counts the partial month as a
+  whole month. With neither boundary aligned, the day midpoint is rounded
+  back to the first or middle of the month. The calculation uses the actual
+  month length and retains a half day for odd-length intervals. February's
+  midpoint falls at the start of February 15 in an ordinary year and at noon
+  on February 15 in a leap year.
+
+A calendar year is a full year even when the asset enters service late.
+Use **Add short tax year** for explicit inclusive boundaries covering the
+first service year or beginning immediately after the preceding year.
+Subsequent years span twelve months from the next day unless another short
+year starts there. Each amount is due at year end or on earlier retirement.
+
+Generated depreciation equals cost less salvage multiplied by recovery months
+and divided by life in months. The schedule shows the unrounded calculation
+to eight decimal places. Each year rounds half up to cents or whole dollars.
+The last recovery period absorbs rounding differences, with salvage as a floor.
+Early retirement stops the calculation without writing off the balance.
+The register shows generated and effective amounts, accumulated depreciation,
+book value, remaining depreciable basis, posted totals and adjustments due.
+
+**Save period override** requires a reason and a nonnegative amount, including
+zero, within the remaining basis. Only due or past periods qualify. The server
+caps the requested date at today. The schedule shows the editor and UTC time.
+Annual overrides keep the original calculation visible and spread the remaining
+basis over the remaining recovery months. A final override may leave unrecovered
+basis. **Remove period override** recalculates from the saved terms and other
+overrides. Posted quarterly schedules keep their override lock.
+
+**Post due depreciation** posts only missing expenses through the cutoff.
+For already-posted annual periods, review the differences and confirm **Post
+adjustments** with a date on or after the cutoff. Each journal records only
+the difference from the original expense plus earlier adjustments. Both
+commands are atomic and skip reconciled periods on repetition. Viewing or
+editing a schedule never posts. Closed-period guards still apply.
+
+Saved overrides or postings prevent deletion and lock schedule terms. Posting
+also locks the accounts. Retirement requires confirmation and cannot change
+posted periods. The original entries and adjustments remain immutable.
 
 ## Protection and ownership
 

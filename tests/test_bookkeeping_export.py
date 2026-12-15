@@ -99,7 +99,7 @@ def test_operator_offline_validation_and_schema_do_not_construct_database(tmp_pa
     monkeypatch.setenv("TABULA_RASA_DATABASE_URL", "private-url-and-credential-sentinel")
     assert command.main(["--validate", str(path), "--entity", "alpha"]) == 0
     output = json.loads(capsys.readouterr().out)
-    assert output == {"status": "complete", "format_version": 2, "diagnostic_count": 0}
+    assert output == {"status": "complete", "format_version": 3, "diagnostic_count": 0}
     assert command.main(["--schema"]) == 0
     schema = json.loads(capsys.readouterr().out)
     assert set(schema["properties"]["domains"]["required"]) == set(DOMAINS)
@@ -137,7 +137,7 @@ def test_control_plane_revision_preserves_the_existing_v1_portable_inventory(rev
 
 @pytest.mark.parametrize("revision", [
     "0026_customer_policies", "0027_billing_storage", "0028_billing_account_links",
-    "0029_account_subscriptions", "0030_billing_unlink_requests", SUPPORTED_DATABASE_REVISION,
+    "0029_account_subscriptions", "0030_billing_unlink_requests", "0031_billing_unlinks", "0032_journal_parity",
 ])
 def test_billing_revision_preserves_the_v2_portable_inventory(revision):
     from jsonschema import Draft202012Validator
@@ -145,9 +145,10 @@ def test_billing_revision_preserves_the_v2_portable_inventory(revision):
 
     artifact = build_artifact(empty_snapshot(revision))
     assert artifact["manifest"]["format_version"] == 2
-    assert domains_for_revision(revision) is DOMAINS
+    from tabula_rasa.bookkeeping_export.schema import V2_DOMAINS
+    assert domains_for_revision(revision) is V2_DOMAINS
     assert parse_artifact(canonical_json(artifact), entity_id="alpha") == artifact
-    Draft202012Validator(json_schema()).validate(artifact)
+    Draft202012Validator(json_schema(format_version=2)).validate(artifact)
 
 
 @pytest.mark.parametrize("revision", ["0003_migration_provenance", "unreviewed-revision"])

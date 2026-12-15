@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-from datetime import date
 import json
 from typing import Any, Mapping
 from uuid import uuid4
@@ -11,9 +10,10 @@ from tabula_rasa.depreciation import (
     STRAIGHT_LINE_METHOD,
     DepreciationError,
     currency_decimal,
-    straight_line_schedule,
 )
 
+from tabula_rasa.annual_depreciation import normalize_years, short_years
+from tabula_rasa.depreciation_posting import asset_schedule
 from tabula_rasa.errors import (
     StorageConflictError,
     StorageNotFoundError,
@@ -101,6 +101,9 @@ def _decode_overrides(value: Any) -> dict[int, dict[str, str]]:
                 details.get("reason"), "Override reason", required=True
             ),
         }
+        for field in ("editor", "timestamp"):
+            if details.get(field):
+                result[sequence][field] = _clean_text(details[field], "Override metadata", required=True)
     return result
 
 
@@ -110,6 +113,34 @@ def _normalize_overrides(value: Any) -> str:
         {str(key): details for key, details in sorted(overrides.items())},
         separators=(",", ":"),
     )
+
+
+def _annual_terms(data):
+    years = data.get("useful_life_years")
+    if years and data.get("useful_life_quarters"):
+        raise StorageValidationError("Choose a single useful life in years or quarters")
+    if years in (None, "") and data.get("useful_life_quarters"):
+        if data.get("short_tax_years") not in (None, "", [], "[]"):
+            raise StorageValidationError("Short tax years require an annual schedule")
+        return {"useful_life_quarters": str(_whole_quarters(data["useful_life_quarters"]))}
+    try:
+        years = normalize_years(years)
+        windows = data.get("short_tax_years") or []
+        if isinstance(windows, str):
+            windows = json.loads(windows)
+        normalized = short_years(windows)
+    except (DepreciationError, json.JSONDecodeError) as error:
+        raise StorageValidationError(str(error)) from None
+    return {
+        "useful_life_years": years,
+        "rounding_unit": data.get("rounding_unit") or "cents",
+        "useful_life_quarters": "",
+        "depreciation_convention": data.get("depreciation_convention") or "actual",
+        "short_tax_years": json.dumps([
+            {"start": start.isoformat(), "end": normalized[start].isoformat()}
+            for start in sorted(normalized)
+        ], separators=(",", ":")),
+    }
 
 
 def prepare_asset(
@@ -175,7 +206,7 @@ def prepare_asset(
         "depreciation_start_date": start_date,
         "cost_basis": cost_basis,
         "salvage_value": salvage_value,
-        "useful_life_quarters": str(_whole_quarters(data.get("useful_life_quarters"))),
+        **_annual_terms(data),
         "depreciation_method": method,
         "depreciation_expense_account_id": _clean_text(
             data.get("depreciation_expense_account_id"),
@@ -195,17 +226,7 @@ def prepare_asset(
         "created_at": created_at or _utc_now(),
         "updated_at": _utc_now(),
     }
-    try:
-        straight_line_schedule(
-            cost_basis,
-            salvage_value,
-            date.fromisoformat(start_date),
-            int(record["useful_life_quarters"]),
-            retired_date=(date.fromisoformat(retired_date) if retired_date else None),
-            overrides=_decode_overrides(record["schedule_overrides"]),
-        )
-    except DepreciationError as exc:
-        raise StorageValidationError(str(exc)) from exc
+    asset_schedule(record)
     return record
 
 
@@ -257,6 +278,10 @@ def edit_asset(current, postings, changes):
             "salvage_value",
             "depreciation_start_date",
             "useful_life_quarters",
+            "useful_life_years",
+            "depreciation_convention",
+            "short_tax_years",
+            "rounding_unit",
             "depreciation_method",
             "schedule_overrides",
         }
@@ -268,22 +293,30 @@ def edit_asset(current, postings, changes):
                 }
             )
         if any(
-            field in changes and updated[field] != normalized_current[field]
+            updated.get(field) != normalized_current.get(field)
             for field in locked_fields
         ):
             raise StorageConflictError(
                 "Schedule terms are locked after depreciation is posted or a historical override is saved"
             )
-    if updated["retired_date"] and any(
-        _iso_date(row.get("txn_date")) > updated["retired_date"] for row in postings
-    ):
-        raise StorageConflictError("Retirement cannot precede posted depreciation")
+    if postings and not updated.get("useful_life_years"):
+        if updated["retired_date"] and any(row["txn_date"] > updated["retired_date"] for row in postings):
+            raise StorageConflictError("Retirement cannot precede posted depreciation")
+    elif postings and updated["retired_date"] != normalized_current["retired_date"]:
+        previous = {period.sequence: period for period in asset_schedule(normalized_current)}
+        revised = {period.sequence: period for period in asset_schedule(updated)}
+        if any(
+            previous[row["depreciation_sequence"]] != revised.get(row["depreciation_sequence"])
+            for row in postings
+        ):
+            raise StorageConflictError("Retirement cannot change a posted depreciation period")
     return updated
 
 
-def override_asset_period(current, postings, sequence, amount, reason, as_of_date):
+def override_asset_period(current, postings, sequence, amount, reason, as_of_date, *, editor=None):
     asset_id = current["id"]
-    if postings:
+    annual = bool(current.get("useful_life_years"))
+    if postings and not annual:
         raise StorageConflictError("Overrides are locked after depreciation is posted")
     normalized = prepare_asset(
         current,
@@ -294,18 +327,13 @@ def override_asset_period(current, postings, sequence, amount, reason, as_of_dat
         sequence = int(sequence)
     except (TypeError, ValueError):
         raise StorageValidationError("Override period is invalid") from None
-    full_schedule = straight_line_schedule(
-        normalized["cost_basis"],
-        normalized["salvage_value"],
-        date.fromisoformat(normalized["depreciation_start_date"]),
-        int(normalized["useful_life_quarters"]),
-    )
+    full_schedule = asset_schedule(normalized)
     if sequence < 1 or sequence > len(full_schedule):
         raise StorageValidationError("Override period is outside the asset life")
     if full_schedule[sequence - 1].scheduled_date > as_of_date:
-        raise StorageValidationError("Only due or past quarters can be overridden")
+        raise StorageValidationError("Only due or past depreciation periods can be overridden")
     overrides = _decode_overrides(normalized["schedule_overrides"])
-    if overrides and sequence < max(overrides):
+    if not annual and overrides and sequence < max(overrides):
         raise StorageConflictError(
             "Earlier quarters are locked by the latest historical override"
         )
@@ -313,6 +341,10 @@ def override_asset_period(current, postings, sequence, amount, reason, as_of_dat
         "amount": _currency(amount, "Override amount"),
         "reason": _clean_text(reason, "Override reason", required=True),
     }
+    if annual:
+        overrides[sequence].update(
+            editor=_clean_text(editor, "Override editor", required=True), timestamp=_utc_now(),
+        )
     merged = dict(current)
     merged["schedule_overrides"] = _normalize_overrides(overrides)
     updated = prepare_asset(
@@ -325,7 +357,8 @@ def override_asset_period(current, postings, sequence, amount, reason, as_of_dat
 
 def remove_asset_period_override(current, postings, sequence):
     asset_id = current["id"]
-    if postings:
+    annual = bool(current.get("useful_life_years"))
+    if postings and not annual:
         raise StorageConflictError("Overrides are locked after depreciation is posted")
     overrides = _decode_overrides(current.get("schedule_overrides", ""))
     try:
@@ -334,7 +367,7 @@ def remove_asset_period_override(current, postings, sequence):
         raise StorageValidationError("Override period is invalid") from None
     if sequence not in overrides:
         raise StorageNotFoundError("That asset period has no override")
-    if sequence < max(overrides):
+    if not annual and sequence < max(overrides):
         raise StorageConflictError(
             "Earlier quarters are locked by the latest historical override"
         )

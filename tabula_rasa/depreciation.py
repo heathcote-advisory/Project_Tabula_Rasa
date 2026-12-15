@@ -28,6 +28,15 @@ class DepreciationPeriod:
     override_reason: str = ""
     posting_status: str = "Pending"
     journal_entry_id: str = ""
+    tax_year_start: date | None = None
+    tax_year_end: date | None = None
+    is_short_year: bool = False
+    recovery_months: Decimal | None = None
+    unrounded_amount: Decimal | None = None
+    generated_amount: Decimal | None = None
+    override_editor: str = ""
+    override_timestamp: str = ""
+    posted_amount: Decimal | None = None
 
 
 def currency_decimal(value: Any, field: str) -> Decimal:

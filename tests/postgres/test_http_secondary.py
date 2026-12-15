@@ -254,3 +254,39 @@ def test_secondary_routes_enforce_context_csrf_and_missing_baseline(commercial, 
     assert client.post(PREFIX + resource, json={}).status_code == 403
     response = client.patch(PREFIX + resource + '/missing', headers=HEADERS, json={'changes': {}})
     assert response.status_code == 422 and response.json()['error']['code'] == 'baseline_required'
+
+
+def test_annual_schedule_http_override_and_explicit_adjustment(commercial):
+    alpha, beta, (client, _), _ = commercial
+    offset = alpha.accounts.create('Annual offset', 'Other', classification='Asset')['id']
+    body = asset(offset, asset_id='annual', useful_life_years='2', rounding_unit='dollars',
+                 depreciation_convention='mid_month', short_tax_years=[{'start': '2024-02-01', 'end': '2024-12-31'}])
+    del body['useful_life_quarters']
+    body.update(acquisition_date='2024-02-01', depreciation_start_date='2024-02-18')
+    url = PREFIX + 'assets/annual'
+    premature = dict(body, short_tax_years=[{'start': '2024-01-01', 'end': '2024-01-31'}])
+    before = alpha.transactions.list()
+    rejected = client.post(PREFIX + 'assets', headers=HEADERS, json=premature)
+    assert rejected.status_code == 422
+    assert not alpha.assets.list() and alpha.transactions.list() == before
+    created = client.post(PREFIX + 'assets', headers=HEADERS, json=body)
+    assert created.status_code == 201
+    detail = client.get(url).json()
+    assert detail['schedule'][0]['generated_amount'] == '44.00'
+    assert detail['schedule'][0]['is_short_year']
+    cutoff = {'through_date': '2024-12-31'}
+    posted = client.post(url + '/post', headers=HEADERS, json=dict(cutoff, baseline=created.json()['baseline']))
+    assert posted.json()['posted_count'] == 1
+    baseline = client.get(url).json()['asset']['baseline']
+    override = dict(baseline=baseline, as_of_date='2024-12-31', amount='0', reason='Correction')
+    assert client.put(url + '/overrides/1', headers=HEADERS, json=override).status_code == 200
+    detail = client.get(url).json()
+    period = detail['schedule'][0]
+    assert period['override_editor'] and period['override_timestamp']
+    assert period['adjustment_amount'] == '-44.00' and period['generated_amount'] == '44.00'
+    adjustment = dict(cutoff, baseline=detail['asset']['baseline'], adjustment_date='2025-01-02')
+    assert client.post(url + '/post', headers=HEADERS, json=adjustment).json()['posted_count'] == 1
+    detail = client.get(url).json()
+    assert detail['schedule'][0]['posted_amount'] == '0.00'
+    assert [item['amount'] for item in detail['history']] == ['44.00', '-44.00']
+    assert not beta.assets.list()

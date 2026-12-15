@@ -41,7 +41,7 @@ def test_vehicle_references_rename_deactivation_stale_delete_and_business_isolat
             alpha.mileage.create_round_trip(**TRIP, vehicle_id=identity)
     assert len(alpha.mileage.list_trips()) == 1 and beta.mileage.list_trips() == ()
     artifact = create_postgres_export_service(database, 'alpha').export()
-    assert artifact['manifest']['format_version'] == 2
+    assert artifact['manifest']['format_version'] == 3
     assert artifact['domains']['mileage_records'][0]['vehicle_id'] == van['id']
     assert artifact['domains']['mileage_records'][0]['vehicle'] == 'Van'
     assert artifact['domains']['vehicles'][0]['name'] == 'Fleet van'

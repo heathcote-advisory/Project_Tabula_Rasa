@@ -755,8 +755,14 @@ no broad administrative screen is included. Source-owned accounting retains its
 existing workflows and stricter history rules.
 
 Assets provides a register, create/detail/edit, retirement and guarded deletion.
-Server-calculated quarterly schedules show override reasons, Posted/Pending and
-ledger IDs. Protected override/removal and Post due depreciation require
+New assets default to annual straight-line schedules with fractional years,
+monthly, mid-month or half-year conventions, explicit short tax years and
+cent or dollar rounding. Show tax boundaries, recovery months, unrounded,
+generated and effective amounts, cumulative depreciation, remaining basis,
+book value, override reason, editor and timestamp. Show posted totals and
+differences alongside the original ledger IDs. A separate confirmed Post
+adjustments command records differences for posted annual periods. Existing
+quarterly assets retain their original schedule and locks. Protected override/removal and Post due depreciation require
 confirmation for eligible businesses. Beta-enrolled businesses retain the asset
 register, schedule and saved history. The asset editor hides posting and period
 override commands for those businesses, and the API refuses those commands.

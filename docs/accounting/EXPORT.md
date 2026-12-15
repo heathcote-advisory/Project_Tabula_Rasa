@@ -118,8 +118,8 @@ completeness, relationships and accounting meaning beyond JSON Schema.
 
 | Manifest field | Meaning |
 | --- | --- |
-| `format`, `format_version` | `tabula-rasa-bookkeeping`, integer `2` for current exports; independent of Sheets/archive format 13 |
-| `database_schema_version` | Observed supported PostgreSQL revision. Format v2 covers `0024_mileage_vehicles` through `0030_billing_unlink_requests`. Archived v1 revisions through `0023_business_currency` retain their original inventory. |
+| `format`, `format_version` | `tabula-rasa-bookkeeping`, integer `3` for current exports; independent of Sheets/archive format 13 |
+| `database_schema_version` | Observed supported PostgreSQL revision. Format v3 starts at `0033_annual_depreciation`. Format v2 covers `0024_mileage_vehicles` through `0032_journal_parity`. Archived v1 revisions through `0023_business_currency` retain their original inventory. |
 | `entity_id` | Explicit selected business entity; also present on every entity-local record |
 | `snapshot_at` | Database transaction-start instant in UTC; all reads use that transaction's coherent snapshot |
 | `counts` | Count for every included canonical collection, including zero counts |
@@ -227,6 +227,13 @@ corrupt references/accounting, schema drift, private no-clobber delivery and a
 concurrent committed write between export reads. Tests never use a live ledger,
 profile secrets, credentials or real export artifacts.
 
+### Annual depreciation export version
+
+Format **v3** preserves fractional useful life, convention, rounding, short
+tax year boundaries, current override editor and time, and signed adjustment
+events linked to original periods. Quarterly rows retain their quarter count.
+The original v1 and v2 schemas remain available for offline validation.
+
 ### Managed vehicle export version
 
 Canonical format **v2** (schema `0024_mileage_vehicles`) adds the `vehicles`
@@ -234,7 +241,7 @@ collection and nullable `mileage_records.vehicle_id`, with entity-qualified
 relationship validation. The retained mileage `vehicle` text is the original
 source label; the linked catalog record supplies its current display name.
 The 27 collections preserve numeric values exactly. Customer ZIP delivery keeps
-its separate envelope version and embeds this complete canonical v2 artifact.
+its separate envelope version and embeds the current canonical artifact.
 Archived v1/schema snapshots remain explicitly inspectable with their original
 26-domain contract; no startup or restore conversion is introduced. Unknown
 versions, missing collections, bad references and checksum mismatches fail.

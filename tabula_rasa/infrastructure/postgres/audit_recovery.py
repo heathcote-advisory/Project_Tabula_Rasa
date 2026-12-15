@@ -19,7 +19,7 @@ from .entity_export import PostgresEntityExportRepository
 from .migrations import MIGRATION_ROOT, current_revision
 
 FORMAT = 'tabula-rasa-audit-recovery-v1'
-SUPPORTED_REVISIONS = {'0013_accounting_controls', '0014_document_locations', '0015_support_controls', '0016_business_tenancy', '0017_customer_exports', '0018_drive_oauth', '0019_beta_admission', '0020_book_currency', '0021_customer_lifecycle', '0022_drive_recovery_binding', '0023_business_currency', '0024_mileage_vehicles', '0025_enrollment_drive_setup', '0026_customer_policies', '0027_billing_storage', '0028_billing_account_links', '0029_account_subscriptions', '0030_billing_unlink_requests', '0031_billing_unlinks', '0032_journal_parity'}
+SUPPORTED_REVISIONS = {'0013_accounting_controls', '0014_document_locations', '0015_support_controls', '0016_business_tenancy', '0017_customer_exports', '0018_drive_oauth', '0019_beta_admission', '0020_book_currency', '0021_customer_lifecycle', '0022_drive_recovery_binding', '0023_business_currency', '0024_mileage_vehicles', '0025_enrollment_drive_setup', '0026_customer_policies', '0027_billing_storage', '0028_billing_account_links', '0029_account_subscriptions', '0030_billing_unlink_requests', '0031_billing_unlinks', '0032_journal_parity', '0033_annual_depreciation'}
 AUDIT_TABLES = ('audit_events', 'audit_baseline', 'audit_activation')
 RECOVERY_FUNCTIONS = frozenset({'audit_immutable', 'audit_insert_guard', 'audit_summary',
                              'audit_row_digest', 'capture_bookkeeping_audit',
@@ -38,7 +38,7 @@ def _rows(connection, query, params=None):
     return [dict(row) for row in connection.execute(text(query), params or {}).mappings()]
 
 
-def _validate_function_sources(functions):
+def _validate_function_sources(functions, revision):
     """Use frozen migration SQL as the owner of required function definitions.
 
     All supported recovery revisions include 0013's minimizer replacement.
@@ -50,7 +50,10 @@ def _validate_function_sources(functions):
         r'CREATE (?:OR REPLACE )?FUNCTION (\w+)\(([^)]*)\)\s+RETURNS (\w+)\s+'
         r'LANGUAGE (\w+)(.*?)\bAS \$\$(.*?)\$\$;', re.DOTALL | re.IGNORECASE,
     )
-    for filename in ('0012_operations.sql', '0013_accounting_controls.sql'):
+    sources = ['0012_operations.sql', '0013_accounting_controls.sql']
+    if revision == '0033_annual_depreciation':
+        sources.append('0033_annual_depreciation.sql')
+    for filename in sources:
         for name, args, result_type, language, modifiers, body in declaration.findall(
                 (MIGRATION_ROOT / 'versions' / filename).read_text(encoding='utf-8')):
             if name in RECOVERY_FUNCTIONS:
@@ -125,7 +128,7 @@ def _inventory(connection, revision):
             JOIN pg_class c ON c.relnamespace=n.oid AND c.relname=s.sequencename
             WHERE s.schemaname='public' AND s.sequencename='audit_events_sequence_seq'"""),
     }
-    _validate_function_sources(inventory['functions'])
+    _validate_function_sources(inventory['functions'], revision)
     triggers = {(r['relname'], r['tgname']): r for r in inventory['triggers']}
     # Validate supported capture/immutability semantics before trusting a source
     # oracle; a drifted trigger with the right name is not a valid protection.
@@ -154,9 +157,9 @@ def _inventory(connection, revision):
         required[(table, 'action_history')] = (21, 'capture_period_action', False, False, '')
     for table in ('accounting_period_policy', 'accounting_periods', 'entry_corrections'):
         required[(table, 'immutable_truncate')] = (34, 'audit_immutable', False, False, '')
-    if revision in {'0015_support_controls', '0016_business_tenancy', '0017_customer_exports', '0018_drive_oauth', '0019_beta_admission', '0020_book_currency', '0021_customer_lifecycle', '0022_drive_recovery_binding', '0023_business_currency', '0024_mileage_vehicles', '0025_enrollment_drive_setup', '0026_customer_policies', '0027_billing_storage', '0028_billing_account_links', '0029_account_subscriptions', '0030_billing_unlink_requests', '0031_billing_unlinks', '0032_journal_parity'}:
+    if revision in {'0015_support_controls', '0016_business_tenancy', '0017_customer_exports', '0018_drive_oauth', '0019_beta_admission', '0020_book_currency', '0021_customer_lifecycle', '0022_drive_recovery_binding', '0023_business_currency', '0024_mileage_vehicles', '0025_enrollment_drive_setup', '0026_customer_policies', '0027_billing_storage', '0028_billing_account_links', '0029_account_subscriptions', '0030_billing_unlink_requests', '0031_billing_unlinks', '0032_journal_parity', '0033_annual_depreciation'}:
         required[('support_actions', 'immutable')] = (58, 'audit_immutable', False, False, '')
-    if revision in {'0017_customer_exports', '0018_drive_oauth', '0019_beta_admission', '0020_book_currency', '0021_customer_lifecycle', '0022_drive_recovery_binding', '0023_business_currency', '0024_mileage_vehicles', '0025_enrollment_drive_setup', '0026_customer_policies', '0027_billing_storage', '0028_billing_account_links', '0029_account_subscriptions', '0030_billing_unlink_requests', '0031_billing_unlinks', '0032_journal_parity'}:
+    if revision in {'0017_customer_exports', '0018_drive_oauth', '0019_beta_admission', '0020_book_currency', '0021_customer_lifecycle', '0022_drive_recovery_binding', '0023_business_currency', '0024_mileage_vehicles', '0025_enrollment_drive_setup', '0026_customer_policies', '0027_billing_storage', '0028_billing_account_links', '0029_account_subscriptions', '0030_billing_unlink_requests', '0031_billing_unlinks', '0032_journal_parity', '0033_annual_depreciation'}:
         required[('customer_export_actions', 'immutable')] = (58, 'audit_immutable', False, False, '')
     valid_triggers = all(
         key in triggers and triggers[key]['tgenabled'] == 'O' and triggers[key]['function_schema'] == 'public'
@@ -169,7 +172,7 @@ def _inventory(connection, revision):
         'qual': "(entity_id = current_setting('tabula.audit_reader_entity'::text, true))", 'with_check': None,
     } for table, name in [('accounting_period_actions','scoped_period_action_read'),
                          ('audit_baseline','scoped_baseline_read'), ('audit_events','scoped_audit_read')]]
-    if revision in {'0015_support_controls', '0016_business_tenancy', '0017_customer_exports', '0018_drive_oauth', '0019_beta_admission', '0020_book_currency', '0021_customer_lifecycle', '0022_drive_recovery_binding', '0023_business_currency', '0024_mileage_vehicles', '0025_enrollment_drive_setup', '0026_customer_policies', '0027_billing_storage', '0028_billing_account_links', '0029_account_subscriptions', '0030_billing_unlink_requests', '0031_billing_unlinks', '0032_journal_parity'}:
+    if revision in {'0015_support_controls', '0016_business_tenancy', '0017_customer_exports', '0018_drive_oauth', '0019_beta_admission', '0020_book_currency', '0021_customer_lifecycle', '0022_drive_recovery_binding', '0023_business_currency', '0024_mileage_vehicles', '0025_enrollment_drive_setup', '0026_customer_policies', '0027_billing_storage', '0028_billing_account_links', '0029_account_subscriptions', '0030_billing_unlink_requests', '0031_billing_unlinks', '0032_journal_parity', '0033_annual_depreciation'}:
         scoped_tables.add('support_actions')
         context = "(NULLIF(current_setting('tabula.audit_context'::text, true), ''::text))::jsonb"
         expected_policies.extend([

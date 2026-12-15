@@ -8,7 +8,7 @@ the machine-readable JSON Schema exposed by the operator command.
 from dataclasses import dataclass
 
 FORMAT_NAME = "tabula-rasa-bookkeeping"
-FORMAT_VERSION = 2
+FORMAT_VERSION = 3
 # A new database revision requires a completeness review for this format.
 # 0005 adds only operator authority/evidence, not bookkeeping fields. The v1
 # inventory remains complete; cutover controls are deployment records.
@@ -35,16 +35,16 @@ FORMAT_VERSION = 2
 # 0030 records pending unlink requests in the billing control plane.
 # 0031 records completed unlinks in the billing control plane.
 # 0032 permits journals to use existing canonical reference, tag, and document fields.
-SUPPORTED_DATABASE_REVISION = "0032_journal_parity"
+SUPPORTED_DATABASE_REVISION = "0033_annual_depreciation"
 V2_DATABASE_REVISIONS = ('0024_mileage_vehicles', '0025_enrollment_drive_setup',
                         '0026_customer_policies', '0027_billing_storage', '0028_billing_account_links', '0029_account_subscriptions',
-                        '0030_billing_unlink_requests', '0031_billing_unlinks', SUPPORTED_DATABASE_REVISION)
+                        '0030_billing_unlink_requests', '0031_billing_unlinks', '0032_journal_parity')
 SUPPORTED_DATABASE_REVISIONS = ("0004_mileage_order", "0005_bookkeeping_cutover",
                                 "0006_identity_control_plane", "0007_identity_sessions", "0008_owner_lock_scope",
                                 "0009_external_connections", "0010_workspace_lifecycle",
                                 "0010_onboarding_routes", "0011_control_plane_join", "0012_operations", "0013_accounting_controls",
                                 '0014_document_locations', '0015_support_controls', '0016_business_tenancy', '0017_customer_exports', '0018_drive_oauth', '0019_beta_admission', '0020_book_currency', '0021_customer_lifecycle', '0022_drive_recovery_binding', '0023_business_currency',
-                                *V2_DATABASE_REVISIONS)
+                                *V2_DATABASE_REVISIONS, SUPPORTED_DATABASE_REVISION)
 ROOT = "id:text created_at:instant updated_at:instant incarnation_id:text version:integer"
 
 
@@ -119,7 +119,7 @@ DOMAINS = {
                                     references="run_id:migration_runs"),
 }
 
-# Archived v1 inspection remains explicit; normal current exports use v2.
+# Keep prior inventories available for offline inspection.
 V1_DOMAINS = DOMAINS
 DOMAINS = {**V1_DOMAINS, 'vehicles': domain('name:text name_key:text active:boolean', root=True)}
 old_mileage = V1_DOMAINS['mileage_records']
@@ -127,18 +127,34 @@ DOMAINS['mileage_records'] = Domain({**old_mileage.fields, 'vehicle_id': 'text?'
     old_mileage.key, {'vehicle_id': 'vehicles'})
 
 
+V2_DOMAINS = DOMAINS
+DOMAINS = V2_DOMAINS.copy()
+for name, fields in {
+    "fixed_assets": {"useful_life_quarters": "integer?", "useful_life_years": "years?",
+                     "depreciation_convention": "text?", "short_tax_years": "text?", "rounding_unit": "text?"},
+    "asset_period_overrides": {"editor": "text?", "edited_at": "instant?"},
+    "depreciation_events": {"applies_to_sequence": "integer?"},
+}.items():
+    previous = V2_DOMAINS[name]
+    DOMAINS[name] = Domain({**previous.fields, **fields}, previous.key, previous.references)
+
+INVENTORIES = {1: V1_DOMAINS, 2: V2_DOMAINS, 3: DOMAINS}
+
+
 def domains_for_revision(revision):
-    return DOMAINS if revision in V2_DATABASE_REVISIONS else V1_DOMAINS
+    if revision == SUPPORTED_DATABASE_REVISION:
+        return DOMAINS
+    return V2_DOMAINS if revision in V2_DATABASE_REVISIONS else V1_DOMAINS
 
 
-SCALES = {"money": 2, "percentage": 5, "miles": 1}
+SCALES = {"years": 6, "money": 2, "percentage": 5, "miles": 1}
 
 
 def json_schema(*, format_version=FORMAT_VERSION):
     """Return a standard JSON Schema for canonical records and manifest."""
-    if format_version not in {1, FORMAT_VERSION}:
+    if format_version not in INVENTORIES:
         raise ValueError("Unsupported export schema version.")
-    inventory = DOMAINS if format_version == FORMAT_VERSION else V1_DOMAINS
+    inventory = INVENTORIES[format_version]
     revisions = [revision for revision in SUPPORTED_DATABASE_REVISIONS if domains_for_revision(revision) is inventory]
     def field_schema(kind):
         nullable = kind.endswith("?")

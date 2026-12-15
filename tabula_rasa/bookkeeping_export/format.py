@@ -7,7 +7,7 @@ import json
 import re
 
 from tabula_rasa.application.entity_export import ExportError
-from .schema import DOMAINS, FORMAT_NAME, FORMAT_VERSION, SCALES, SUPPORTED_DATABASE_REVISIONS, domains_for_revision, V1_DOMAINS
+from .schema import DOMAINS, FORMAT_NAME, SCALES, SUPPORTED_DATABASE_REVISIONS, domains_for_revision, INVENTORIES
 
 
 def encoded_value(value, kind):
@@ -126,7 +126,7 @@ def build_artifact(snapshot):
         domains[name].sort(key=lambda row: tuple(row[field] for field in spec.key))
     diagnostics = validate_domains(domains, snapshot.entity_id, inventory=inventory)
     return {"manifest": {
-        "format": FORMAT_NAME, "format_version": FORMAT_VERSION if inventory is DOMAINS else 1,
+        "format": FORMAT_NAME, "format_version": next(version for version, spec in INVENTORIES.items() if inventory is spec),
         "database_schema_version": snapshot.database_schema_version, "entity_id": snapshot.entity_id,
         "snapshot_at": snapshot.snapshot_at, "counts": {name: len(rows) for name, rows in domains.items()},
         "content_sha256": content_digest(domains),
@@ -145,7 +145,7 @@ def validate_artifact(artifact, *, entity_id):
     if not isinstance(manifest, dict) or set(manifest) != required:
         raise ExportError("manifest")
     if (manifest["format"] != FORMAT_NAME or type(manifest["format_version"]) is not int
-            or manifest["format_version"] not in {1, FORMAT_VERSION} or manifest["document_bytes"] != "external"
+            or manifest["format_version"] not in INVENTORIES or manifest["document_bytes"] != "external"
             or not isinstance(manifest["database_schema_version"], str) or not manifest["database_schema_version"]
             or not _valid(manifest["snapshot_at"], "instant")):
         raise ExportError("manifest")
@@ -153,7 +153,7 @@ def validate_artifact(artifact, *, entity_id):
         raise ExportError("unsupported_database_schema")
     if not isinstance(entity_id, str) or not entity_id.strip() or manifest["entity_id"] != entity_id:
         raise ExportError("entity_scope")
-    inventory = DOMAINS if manifest["format_version"] == FORMAT_VERSION else V1_DOMAINS
+    inventory = INVENTORIES[manifest["format_version"]]
     if inventory is not domains_for_revision(manifest["database_schema_version"]):
         raise ExportError("unsupported_database_schema")
     diagnostics = validate_domains(artifact["domains"], entity_id, inventory=inventory)

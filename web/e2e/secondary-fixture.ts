@@ -17,7 +17,7 @@ export const recurring = { ...transaction, id: 'recurring', name: longName, sour
   recurrence_unit: 'month', recurrence_interval: '1', total_expense: '', business_use_percentage: '100', allocation_rationale: '', status: 'active',
   next_due_date: '2026-11-01', latest_current_occurrence_date: '2026-10-01', attention_message: '', baseline: 'loaded-recurring' };
 export const asset = { id: 'asset', name: longName, asset_type: 'Equipment', notes: 'Synthetic multiline notes.\nA second line preserves useful context.',
-  acquisition_date: '2026-01-01', depreciation_start_date: '2026-01-01', cost_basis: '12345.67', salvage_value: '0.00', useful_life_quarters: '4',
+  acquisition_date: '2026-01-01', depreciation_start_date: '2026-01-01', cost_basis: '12345.67', salvage_value: '0.00', useful_life_quarters: '4', useful_life_years: '', depreciation_convention: 'actual', rounding_unit: 'cents',
   depreciation_expense_account_id: 'category', accumulated_depreciation_account_id: 'accumulated', payee_id: 'reference', tag_ids: ['reference'],
   reference: 'Synthetic reference', source_transaction_id: longId, status: 'active', retired_date: '', depreciation_method: 'straight_line', baseline: 'loaded-asset' };
 export const assetDetail = { asset, terms_locked: true, posting_accounts_locked: true, can_delete: false,

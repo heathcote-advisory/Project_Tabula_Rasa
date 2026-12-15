@@ -105,21 +105,20 @@ class JournalService:
             clean_text(entry_id, "Journal entry ID", required=True), expected=expected
         )
 
-    def prepare_depreciation(self, asset, references, transactions, *, through):
-        """Prepare the existing Simple Ledger postings for an asset's due periods.
+    def prepare_depreciation(self, asset, references, transactions, *, through, adjustment_date=None):
+        """Prepare due expenses or explicitly requested adjustment journals.
 
         A repository invokes this with fresh asset/history/references inside its
-        source mutation boundary. This preserves the supported one-record event
-        representation while keeping accounting orchestration provider neutral.
+        source mutation boundary. A correction uses the net of all prior events.
         """
         from tabula_rasa.asset import prepare_asset
         from tabula_rasa.depreciation_posting import (
-            asset_schedule,
+            posted_asset_schedule,
             depreciation_entry_id,
             validate_depreciation_accounts,
             validate_depreciation_history,
         )
-        from tabula_rasa.errors import StorageConflictError
+        from tabula_rasa.errors import StorageConflictError, StorageValidationError
         from tabula_rasa.transaction import prepare_transaction
 
         asset = prepare_asset(
@@ -138,9 +137,16 @@ class JournalService:
             if str(record.get("source_type") or "").strip().lower() == "depreciation"
             and str(record.get("source_id") or "").strip() == asset["id"]
         ]
-        validate_depreciation_history(
-            [asset], history, references.accounts, references.categories
-        )
+        annual = bool(asset.get("useful_life_years"))
+        if not annual:
+            validate_depreciation_history([asset], history, references.accounts, references.categories)
+            if adjustment_date:
+                raise StorageValidationError("Adjustments are available for annual depreciation")
+        if adjustment_date and adjustment_date < through:
+            raise StorageValidationError("The adjustment date must be on or after the selected cutoff")
+        adjustment_number = sum(bool(row.get("depreciation_revision")) for row in history)
+        schedule = posted_asset_schedule(asset, history)
+
         existing = {}
         for record in transactions:
             identity = str(record.get("id") or "").strip()
@@ -148,7 +154,7 @@ class JournalService:
                 raise StorageConflictError("Transaction IDs must be unique")
             existing[identity] = record
         pending = []
-        for period in asset_schedule(asset):
+        for period in schedule:
             if period.scheduled_date.isoformat() > through:
                 break
             identity = depreciation_entry_id(asset["id"], period.sequence)
@@ -162,6 +168,18 @@ class JournalService:
                     raise StorageConflictError(
                         "Depreciation entry ID is already in use"
                     )
+                if adjustment_date and period.posting_status == "Adjustment due":
+                    adjustment_number += 1
+                    pending.append(dict(
+                        id=depreciation_entry_id(asset["id"], -adjustment_number),
+                        depreciation_sequence=period.sequence,
+                        event_sequence=-adjustment_number,
+                        txn_date=adjustment_date,
+                        amount=period.depreciation_amount - period.posted_amount,
+                        description=f"Depreciation adjustment · {asset['name']} · {period.tax_year_end}",
+                    ))
+                continue
+            if adjustment_date:
                 continue
 
             def reject_inline(name):
@@ -169,6 +187,7 @@ class JournalService:
                     "Depreciation postings cannot create managed references"
                 )
 
+            period_label = period.tax_year_end or f"Quarter {period.sequence}"
             record = prepare_transaction(
                 dict(
                     txn_date=period.scheduled_date,
@@ -176,7 +195,7 @@ class JournalService:
                     amount=period.depreciation_amount,
                     account_id=asset["accumulated_depreciation_account_id"],
                     category_id=asset["depreciation_expense_account_id"],
-                    description=f"Asset depreciation · {asset['name']} · Quarter {period.sequence}",
+                    description=f"Asset depreciation · {asset['name']} · {period_label}",
                     reference=asset["reference"],
                 ),
                 transaction_id=identity,
