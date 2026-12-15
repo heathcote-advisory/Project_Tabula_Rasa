@@ -4,11 +4,14 @@ import { resourceKey } from '../../api/query';
 
 const affectedResources = ['vehicles', 'accounts', 'categories', 'payees', 'tags', 'transactions', 'journals', 'mileage', 'documents', 'ledger', 'reports', 'assets', 'recurring', 'mixed-use'];
 
-export function useProtectedMutation<T, R = unknown>(session: Session, mutationFn: (data: T) => Promise<R>) {
+export function useProtectedMutation<T, R = unknown>(session: Session, mutationFn: (data: T) => Promise<R>, registerSave?: (data: T) => boolean) {
   const cache = useQueryClient();
-  return useMutation({ mutationFn, retry: false, onSettled: () => Promise.all(
-    affectedResources.map(resource => cache.invalidateQueries({ queryKey: resourceKey(session, resource) })),
-  ) });
+  return useMutation({ mutationFn, retry: false, onSettled: (_, error, data) => {
+    const resources = !error && registerSave?.(data)
+      ? ['transactions', 'journals', 'reports', 'assets', 'recurring', 'mixed-use']
+      : affectedResources;
+    return Promise.all(resources.map(resource => cache.invalidateQueries({ queryKey: resourceKey(session, resource) })));
+  } });
 }
 
 export async function latest<R extends { id: string }>(list: (session: Session) => Promise<{ items: R[] }>, session: Session, id: string) {

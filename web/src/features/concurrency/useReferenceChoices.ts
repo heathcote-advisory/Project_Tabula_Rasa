@@ -3,14 +3,18 @@ import { api, type Session } from '../../api/client';
 import { accountQuery, resourceKey } from '../../api/query';
 
 export function useReferenceChoices(session: Session) {
-  const accounts = useQuery(accountQuery(session));
-  const categories = useQuery({ queryKey: resourceKey(session, 'categories'), queryFn: ({ signal }) => api.categories(session, signal) });
-  const payees = useQuery({ queryKey: resourceKey(session, 'payees'), queryFn: ({ signal }) => api.payees(session, signal) });
-  const tags = useQuery({ queryKey: resourceKey(session, 'tags'), queryFn: ({ signal }) => api.tags(session, signal) });
+  const accounts = useQuery({ ...accountQuery(session), refetchOnWindowFocus: false });
+  const categories = useQuery({ refetchOnWindowFocus: false, queryKey: resourceKey(session, 'categories'), queryFn: ({ signal }) => api.categories(session, signal) });
+  const payees = useQuery({ refetchOnWindowFocus: false, queryKey: resourceKey(session, 'payees'), queryFn: ({ signal }) => api.payees(session, signal) });
+  const tags = useQuery({ refetchOnWindowFocus: false, queryKey: resourceKey(session, 'tags'), queryFn: ({ signal }) => api.tags(session, signal) });
+  const queries = [accounts, categories, payees, tags];
   return { accounts: accounts.data?.items ?? [], categories: categories.data?.items ?? [],
     payees: payees.data?.items ?? [], tags: tags.data?.items ?? [],
-    pending: [accounts, categories, payees, tags].some(query => query.isPending),
-    error: [accounts, categories, payees, tags].find(query => query.isError)?.error,
+    pending: queries.some(query => query.isPending),
+    refresh: () => Promise.all(queries.map(query => query.refetch())),
+    refreshing: queries.some(query => query.isFetching),
+    refreshFailed: queries.some(query => query.isRefetchError),
+    error: queries.find(query => query.isLoadingError)?.error,
   };
 }
 

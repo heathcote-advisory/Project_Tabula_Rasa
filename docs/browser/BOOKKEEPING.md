@@ -239,8 +239,24 @@ status/reload controls without displaying invented summaries. The equation statu
 includes the server's difference when nonzero. This remains the existing summary
 catalog, without extra charts or browser accounting calculations.
 
-Confirmed and uncertain mutations invalidate the selected context's reference,
-entry, ledger and report queries. Loading, empty, validation, conflict and failure
+The register and reference choices use the current session and business's
+in-memory cache. Each structured filter has its own register result. After
+30 seconds, revisiting a stale view refreshes it in the background. There is
+no polling or window-focus refresh. **Refresh register** fetches the list and
+choices immediately, even inside an editor. Last updated refers to the last
+successful list read. On failure the old rows remain available with **Retry
+refresh**. Refresh leaves the loaded edit baseline and unsaved draft intact.
+
+Opening or explicitly reloading an editor always reads the individual record.
+Confirmed edits update matching rows or remove rows that leave the filter.
+When display names or receipt metadata are unavailable, the next visit or
+manual refresh reconciles the stale view. Returning from an inline edit keeps
+search, sorting, filters and scroll. A refreshed list clears ordinary bulk
+selection while preserving submitted selections for explicit review. Opening
+an individual editor exits unsubmitted bulk mode so the next bulk operation
+loads new baselines.
+Switching business, signing out or losing the session clears private data.
+Other mutations and uncertain outcomes invalidate the affected private queries. Loading, empty, validation, conflict and failure
 states use the shared primitives. Pending editor loads replace ledger filters so
 a quick interaction cannot accidentally change a similarly labeled list filter.
 

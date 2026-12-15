@@ -1,7 +1,7 @@
 import { FilterPanel } from '../../components/FilterPanel';
 import { DateRangeFields } from '../../components/DateRangeFields';
 import { ActionButton, PageHeader } from '../../components/VisualPrimitives';
-import { useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { api, type Schemas } from '../../api/client';
@@ -37,7 +37,16 @@ export function LedgerPage() {
   const [ledgerRevision, setLedgerRevision] = useState(0);
   const [copy, setCopy] = useState<{ draft: Schemas['TransactionChanges']; sourceId: string }>();
   const [journalCopy, setJournalCopy] = useState<Schemas['JournalChanges']>();
-  const query = useQuery({ queryKey: [...resourceKey(session, 'ledger'), filters], queryFn: ({ signal }) => api.ledger(session, filters, signal) });
+  const scroll = useRef<{ y: number; x: number } | null>(null);
+  useLayoutEffect(() => {
+    if (!selected && !loadingRecord && scroll.current) {
+      const table = document.querySelector('[aria-label="Ledger"].tableScroll');
+      if (table) table.scrollLeft = scroll.current.x;
+      if (scroll.current.y) window.scrollTo(0, scroll.current.y);
+      scroll.current = null;
+    }
+  }, [selected, loadingRecord]);
+  const query = useQuery({ refetchOnWindowFocus: false, queryKey: [...resourceKey(session, 'ledger'), filters], queryFn: ({ signal }) => api.ledger(session, filters, signal) });
   const selectionScope = JSON.stringify([filters, search, sortField, descending]);
   // A changed view/revision discards the stored selection, so restoring a filter
   // cannot resurrect it and a refreshed ledger cannot mutate a silent subset.
@@ -66,10 +75,17 @@ export function LedgerPage() {
     finally { setLoadingRecord(false); }
   }
   async function edit(row: Schemas['LedgerItem']) {
+    scroll.current = { y: window.scrollY, x: document.querySelector('[aria-label="Ledger"].tableScroll')?.scrollLeft ?? 0 };
     setLoadingRecord(true); setFailure(undefined);
     try {
       setSelected(row.entry_type === 'journal' ? { journal: await api.journal(session, row.record_id) }
         : { transaction: await api.transaction(session, row.record_id) });
+      // A local patch preserves the list timestamp. Drop ordinary bulk
+      // baselines before editing so a changed filter cannot leave a subset.
+      if (bulkRecords && !bulkReview) {
+        setBulkRecords(undefined);
+        setBulkSelection({ scope: '', ids: [] });
+      }
     } catch (error) { setFailure(error); }
     finally { setLoadingRecord(false); }
   }
@@ -90,6 +106,16 @@ export function LedgerPage() {
   return <><PageHeader title="Transactions" description={<>Simple transactions and complete journals for {session.entity.name}.</>}
     actions={!loadingRecord && !selected && !copy && session.capabilities.includes('bookkeeping:write') && <>
       <Link className="button" to="/transactions/new">Add transaction</Link><Link to="/journals/new" className="button action-secondary">Add journal</Link></>} />
+    <div className="actions">
+      <ActionButton disabled={query.isFetching || choices.refreshing || loadingRecord}
+        onClick={() => { void query.refetch(); void choices.refresh(); }}>
+        {query.isRefetchError || choices.refreshFailed ? 'Retry refresh' : 'Refresh register'}
+      </ActionButton>
+      <span role="status">{query.isFetching || choices.refreshing ? 'Refreshing…' : ''}
+        {query.dataUpdatedAt > 0 && <> Last updated {new Date(query.dataUpdatedAt).toLocaleString()}</>}
+        {query.isRefetchError || choices.refreshFailed ? ' Refresh failed. Showing previous data.'
+          : query.data && query.isStale ? ' Data may be out of date.' : ''}</span>
+    </div>
     {loadingRecord ? <LoadingState label="Loading record…" /> : copy ? <TransactionCopyEditor draft={copy.draft} sourceId={copy.sourceId} onClose={() => { setCopy(undefined); setBulkRecords(undefined); setBulkSelection({ scope: '', ids: [] }); }} />
       : journalCopy ? <JournalCreateEditor draft={journalCopy} onClose={() => { setJournalCopy(undefined); setBulkRecords(undefined); setBulkSelection({ scope: '', ids: [] }); }} />
       : selected ? 'transaction' in selected ? <TransactionEditor row={selected.transaction} onClose={() => setSelected(undefined)} />
@@ -115,7 +141,7 @@ export function LedgerPage() {
         <Field id="sort-field" label="Sort entries by"><select id="sort-field" value={sortField} onChange={event => setSortField(event.target.value as keyof typeof sortFields)}>{Object.keys(sortFields).map(field => <option key={field}>{field}</option>)}</select></Field>
         <Field id="entry-order" label="Entry order"><select id="entry-order" value={descending ? 'Descending' : 'Ascending'} onChange={event => setDescending(event.target.value === 'Descending')}><option>Descending</option><option>Ascending</option></select></Field>
       </div><div className="actions filterActions"><ActionButton onClick={() => { setFilters({ kind: 'All', account_ids: [], category_ids: [], tag_ids: [] }); setSearch(''); setSortField('Date'); setDescending(true); }}>Clear filters</ActionButton></div></FilterPanel>
-      {!query.isPending && !query.isError && <p role="status">{rows.length} matching entries</p>}
+      {query.data && <p role="status">{rows.length} matching entries</p>}
       {choices.error && <ErrorNotice operation="read" error={choices.error} />}
       {failure !== undefined && <ErrorNotice error={failure} />}
       {bulkResult && <SuccessNotice>{bulkResult}</SuccessNotice>}
@@ -126,7 +152,7 @@ export function LedgerPage() {
         onCopy={(draft, sourceId) => setCopy({ draft, sourceId })}
         onJournalCopy={setJournalCopy}
         onApplied={message => { setBulkResult(message); setBulkRecords(undefined); setBulkSelection({ scope: '', ids: [] }); }} />}
-      {query.isPending ? <LoadingState label="Loading ledger…" /> : query.isError ? <ErrorNotice operation="read" error={query.error} onReview={() => void query.refetch()} />
+      {query.isPending ? <LoadingState label="Loading ledger…" /> : query.isLoadingError ? <ErrorNotice operation="read" error={query.error} onReview={() => void query.refetch()} />
         : rows.length === 0 ? <EmptyState title="No matching entries">Add an entry or adjust the filters.</EmptyState>
         : <LedgerTable key={JSON.stringify([filters, search, sortField, descending, rows.map(row => row.id)])}
             rows={rows} filters={filters} edit={edit} loadingRecord={loadingRecord} bulk={bulkRecords ? { selectedIds, disabled: bulkReview, onSelect: ids => setBulkSelection({ scope: selectionScope, ids }) } : undefined} />}
