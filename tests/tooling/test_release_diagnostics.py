@@ -1,5 +1,8 @@
 from datetime import datetime, timezone
 from pathlib import Path
+import shutil
+import subprocess
+import sys
 from types import SimpleNamespace
 from unittest.mock import Mock
 
@@ -15,6 +18,49 @@ def workflow(name):
     return yaml.load((WORKFLOWS / name).read_text(), Loader=yaml.BaseLoader)
 
 
+def test_nas_dispatch_shares_schedule_gates_queue_and_release_path():
+    window = workflow("commercial-schema-window.yml")
+    assert window["on"]["workflow_dispatch"]["inputs"]["release_date"]["required"] == "true"
+    assert set(window["on"]["workflow_dispatch"]["inputs"]) == {"release_date"}
+    shared = workflow("commercial-promote.yml")["jobs"]["deploy"]
+    for job in (window["jobs"]["production"], shared):
+        for condition in ("github.event_name == 'schedule'", "github.event_name == 'workflow_dispatch'",
+                          "github.ref == 'refs/heads/main'", "github.run_attempt == 1",
+                          "vars.COMMERCIAL_NAS_RELEASE_ENABLED == 'true'", "vars.NAS_RELEASE_ACTOR_ID != ''",
+                          "github.actor_id == vars.NAS_RELEASE_ACTOR_ID", "vars.COMMERCIAL_PRODUCTION_ENABLED == 'true'",
+                          "vars.COMMERCIAL_AUTO_PRODUCTION_ENABLED == 'true'"):
+            assert condition in job["if"]
+    assert shared["if"].count("github.actor_id != vars.NAS_RELEASE_ACTOR_ID") == 2
+    step = next(step for step in shared["steps"] if step.get("id") == "automatic")
+    assert step["env"]["NAS_RELEASE_DATE"] == "${{ github.event.inputs.release_date }}"
+
+
+@pytest.mark.parametrize(("event", "caller", "module"), [
+    ("workflow_dispatch", "commercial-preflight", "preflight"),
+    ("workflow_dispatch", "commercial-schema-window", "automatic_release"),
+    ("workflow_dispatch", "commercial-production", None),
+    ("workflow_dispatch", "unknown", None),
+    ("schedule", "commercial-schema-window", "automatic_release"),
+    ("workflow_run", "commercial-image", "automatic_release"),
+])
+def test_automatic_step_routes_by_event_and_exact_dispatch_caller(event, caller, module, monkeypatch):
+    bash = "C:/Program Files/Git/bin/bash.exe" if sys.platform == "win32" else "bash"
+    if not shutil.which(bash):
+        pytest.skip("Requires the Actions Bash shell")
+    job = workflow("commercial-promote.yml")["jobs"]["deploy"]
+    step = next(step for step in job["steps"] if step.get("id") == "automatic")
+    monkeypatch.setenv("GITHUB_REPOSITORY", "owner/repo")
+    monkeypatch.setenv("GITHUB_EVENT_NAME", event)
+    monkeypatch.setenv("GITHUB_WORKFLOW_REF", f"owner/repo/.github/workflows/{caller}.yml@refs/heads/main")
+    # Exercise the real case statement with a stub in place of the release command.
+    result = subprocess.run([bash, "--noprofile", "--norc", "-c", 'python() { echo "$@"; }\n' + step["run"]],
+                            capture_output=True, text=True)
+    if module:
+        assert result.returncode == 0 and result.stdout.strip() == f"-m tabula_rasa.deployment.{module}"
+    else:
+        assert result.returncode == 1 and not result.stdout
+
+
 def test_manual_inspection_dispatch_is_read_only_and_isolated_from_release_events():
     config = workflow("commercial-preflight.yml")
     assert set(config["on"]) == {"workflow_dispatch"}
@@ -24,9 +70,6 @@ def test_manual_inspection_dispatch_is_read_only_and_isolated_from_release_event
     assert job["uses"] == "./.github/workflows/commercial-promote.yml"
     shared = workflow("commercial-promote.yml")["jobs"]["deploy"]
     assert "commercial-preflight.yml@refs/heads/main" in shared["if"]
-    step = next(step for step in shared["steps"] if step.get("id") == "automatic")
-    assert "workflow_dispatch) python -m tabula_rasa.deployment.preflight ;;" in step["run"]
-    assert "schedule|workflow_run) python -m tabula_rasa.deployment.automatic_release ;;" in step["run"]
     with pytest.raises(TypeError):
         preflight.read_only("/test", "fixture", body={})
     with pytest.raises(release.ReleaseError, match="refused"):

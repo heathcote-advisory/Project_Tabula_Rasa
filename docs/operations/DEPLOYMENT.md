@@ -530,6 +530,84 @@ and count missing occurrences separately. Exclude reruns. Disable the probe
 workflow after the observation period (typically 24–48 hours) to stop its
 roughly 50 daily runner invocations. Leave the production schedule enabled.
 
+### Optional NAS release timer
+
+An approved DSM task can request the **Commercial schema release window**
+at 03:05 `America/New_York`. Keep the 03:00 GitHub schedule enabled as a
+fallback. Either can run first. Both use the same production queue, 03:00
+candidate cutoff, GitHub-side start window, live checks and digest/recovery
+generation attempt record. A second run can repeat preflight, but a healthy
+live image is skipped and an unresolved recorded attempt blocks another
+deployment. The NAS cannot select an image, change the cutoff or rearm a digest.
+
+#### Prepare and qualify the trigger
+
+1. Leave the repository variable `COMMERCIAL_NAS_RELEASE_ENABLED` unset.
+   Create a dedicated private GitHub App with webhooks disabled and only
+   Actions write plus required metadata read. Install it only on
+   `heathcote-advisory/Project_Tabula_Rasa`. GitHub's
+   [dispatch permission](https://docs.github.com/en/rest/actions/workflows#create-a-workflow-dispatch-event)
+   covers repository Actions operations beyond this workflow. Treat the key
+   as release-sensitive. Never reuse an operator's identity or token.
+2. Set the repository variable `NAS_RELEASE_ACTOR_ID` to the numeric account
+   ID of the app's bot (`<app-slug>[bot]`). This differs from the client ID,
+   app ID and installation ID. The shared promotion job excludes this identity
+   from manual staging and emergency production promotion. Keep production
+   environment access restricted to protected main.
+3. Use a restricted, encrypted NAS directory outside sync and backup payloads,
+   e.g. `/volume1/Tabula_Rasa_Postgres/config/release-trigger`. Limit access
+   to the approved task account and administrators. Place the app's private
+   key in `app.pem` and a UTF-8 `app.json` containing the app's string
+   `client_id` and positive integer `installation_id` there. Use owner-only
+   file permissions and verify DSM ACLs. The client obtains a new installation
+   token scoped to this repository and Actions write in memory on each run.
+4. Install reviewed copies of `scripts/nas_release_trigger.py`,
+   `scripts/operational_heartbeat.py` and
+   `deploy/nas/run_release_trigger.example.sh` in that directory. Name the
+   installed wrapper `run-release.sh`. Set its path and immutable local
+   image ID from the [receipt image build](../storage/RECEIPT_RECOVERY.md).
+   The wrapper overrides the entrypoint to use Python and its signing library
+   only. It mounts no receipt store, worker credentials, ledger configuration
+   or database secrets. Verify the host clock and time zone before testing.
+5. Run the following command once from the approved DSM task account.
+   The diagnostic uses the existing read-only production preflight. It
+   can wake the service. Check the returned run ID, bot identity, main ref,
+   phase timings and completion in GitHub. Confirm no deployment was created.
+
+```sh
+/bin/sh /volume1/Tabula_Rasa_Postgres/config/release-trigger/run-release.sh diagnose
+```
+
+#### Activate, monitor and disable
+
+After a successful diagnostic and separate release-owner approval, set
+`COMMERCIAL_NAS_RELEASE_ENABLED=true` in repository variables. Both existing
+production flags must remain enabled. Configure a daily 03:05 Eastern DSM
+task with failure notifications, no automatic retries and this command.
+
+```sh
+/bin/sh /volume1/Tabula_Rasa_Postgres/config/release-trigger/run-release.sh release
+```
+
+The client only sends from 03:00 inclusive to 03:15 exclusive Eastern.
+It passes that Eastern date to main. GitHub rejects a stale date, rerun
+or expired start window. Disabled or unauthorized jobs can be skipped.
+A confirmed GitHub run ID proves dispatch only. Inspect the job and release
+summary for the actual outcome. If the POST times out, inspect Actions and
+deployment history before any further action. Never blindly resend it.
+
+For an independent missing-dispatch alert, configure a dedicated daily Better
+Stack heartbeat with grace for the DST change and put its protected URL in
+`dispatch.heartbeat` beside the key. Only release mode signals it. A failed
+dispatch reports failure and a missing task leaves the heartbeat overdue.
+A successful heartbeat cannot confirm approval, scheduling latency or live
+promotion. Keep Actions failure notifications and verify the live revision.
+
+To disable the NAS path, turn off its repository flag and DSM task, then
+check queued and active runs. Disabling a flag cannot recall a running job.
+Revoke the dedicated key and installation before clearing the bot ID.
+The GitHub cron path operates independently.
+
 ### Plan a forward schema maintenance window
 
 Before interrupting service, use the actual operator terminal and existing

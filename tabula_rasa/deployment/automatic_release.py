@@ -16,6 +16,10 @@ def production_cutoff(environ, now):
     if environ.get("GITHUB_RUN_ATTEMPT") != "1":
         return None
     start = datetime.combine(now.astimezone(schema_window.EASTERN).date(), time(3), schema_window.EASTERN)
+    if environ.get("GITHUB_EVENT_NAME") == "workflow_dispatch":
+        # A delayed NAS invocation must never become tomorrow's release.
+        if environ.get("NAS_RELEASE_DATE") != start.date().isoformat():
+            return None
     start = start.astimezone(timezone.utc)
     configured = environ.get("PRODUCTION_RELEASE_START_WINDOW_MINUTES") or "15"
     if not re.fullmatch(r"[0-9]{1,3}", configured) or not 15 <= int(configured) <= 180:
@@ -306,6 +310,9 @@ def main():
     try:
         result = run(environ, emit=emit)
         emit(result)
+        if (environ.get("GITHUB_EVENT_NAME") == "workflow_dispatch" and result["status"] == "skipped"
+                and result.get("reason") != "already_live_and_ready"):
+            raise release.ReleaseError("NAS release skipped. Inspect the window and staging evidence.")
         if result["status"] == "smoke_passed":
             Path("release.json").write_text(json.dumps(result), encoding="utf-8")
             with open(environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
