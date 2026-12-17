@@ -8,6 +8,30 @@ from tabula_rasa.deployment import automatic_release, release, release_checkpoin
 from tests.tooling.test_schema_window import CANDIDATE, ENV, IMAGE, NOW, PRIOR, PRIOR_IMAGE, SERVICE
 
 
+@pytest.mark.parametrize("date", ["", "2026-10-31", "2026-11-02", "2026-11-01"])
+def test_nas_release_requires_current_eastern_date_and_normal_window(date):
+    env = {**ENV, "GITHUB_EVENT_NAME": "workflow_dispatch", "NAS_RELEASE_DATE": date}
+    cutoff = automatic_release.production_cutoff(env, NOW)
+    assert cutoff == (NOW - timedelta(minutes=5) if date == "2026-11-01" else None)
+    assert automatic_release.production_cutoff(env, NOW + timedelta(minutes=10)) is None
+    assert automatic_release.production_cutoff({**env, "GITHUB_RUN_ATTEMPT": "2"}, NOW) is None
+
+
+@pytest.mark.parametrize("reason", ["already_live_and_ready", "disabled_or_outside_safe_start_window",
+                                    "no_verified_live_staging_candidate_at_cutoff"])
+def test_nas_cli_distinguishes_missed_release_from_already_live(monkeypatch, tmp_path, reason):
+    monkeypatch.setenv("GITHUB_EVENT_NAME", "workflow_dispatch")
+    monkeypatch.setenv("GITHUB_STEP_SUMMARY", str(tmp_path / "summary"))
+    monkeypatch.setattr("sys.argv", ["automatic_release"])
+    monkeypatch.setattr(automatic_release, "run", Mock(return_value={"status": "skipped", "reason": reason}))
+    if reason == "already_live_and_ready":
+        automatic_release.main()
+    else:
+        with pytest.raises(SystemExit, match="NAS release skipped"):
+            automatic_release.main()
+    assert reason in (tmp_path / "summary").read_text()
+
+
 @pytest.mark.parametrize(("utc", "hour"), [("2026-03-08", 7), ("2026-11-01", 8)])
 def test_production_cutoff_follows_eastern_dst(utc, hour):
     start = datetime.fromisoformat(f"{utc}T{hour:02}:00:00+00:00")

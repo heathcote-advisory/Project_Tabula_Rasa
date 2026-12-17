@@ -1,5 +1,11 @@
 name: Commercial schema release window
 on:
+  workflow_dispatch:
+    inputs:
+      release_date:
+        description: Intended Eastern release date (YYYY-MM-DD)
+        type: string
+        required: true
   schedule:
     - cron: '0 3 * * *'
       timezone: America/New_York
@@ -9,7 +15,12 @@ permissions:
   packages: read
 jobs:
   production:
-    if: vars.COMMERCIAL_PRODUCTION_ENABLED == 'true' && vars.COMMERCIAL_AUTO_PRODUCTION_ENABLED == 'true'
+    if: >-
+      vars.COMMERCIAL_PRODUCTION_ENABLED == 'true' && vars.COMMERCIAL_AUTO_PRODUCTION_ENABLED == 'true' &&
+      (github.event_name == 'schedule' ||
+       (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' &&
+        github.run_attempt == 1 && vars.COMMERCIAL_NAS_RELEASE_ENABLED == 'true' &&
+        vars.NAS_RELEASE_ACTOR_ID != '' && github.actor_id == vars.NAS_RELEASE_ACTOR_ID))
     permissions:
       contents: read
       actions: read

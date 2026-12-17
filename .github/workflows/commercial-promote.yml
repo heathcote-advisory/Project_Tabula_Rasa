@@ -23,11 +23,16 @@ on:
 jobs:
   deploy:
     if: >-
-      (inputs.environment == 'staging' && (!inputs.automatic ||
+      (inputs.environment == 'staging' &&
+       ((!inputs.automatic && github.run_attempt == 1 && github.actor_id != vars.NAS_RELEASE_ACTOR_ID) ||
        (github.event_name == 'workflow_run' &&
         github.workflow_ref == format('{0}/.github/workflows/commercial-image.yml@refs/heads/main', github.repository) &&
         vars.COMMERCIAL_DEPLOY_ENABLED == 'true' && vars.COMMERCIAL_AUTO_STAGING_ENABLED == 'true'))) ||
-      (inputs.automatic && inputs.environment == 'production' && github.event_name == 'schedule' &&
+      (inputs.automatic && inputs.environment == 'production' &&
+       (github.event_name == 'schedule' ||
+        (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' &&
+         github.run_attempt == 1 && vars.COMMERCIAL_NAS_RELEASE_ENABLED == 'true' &&
+         vars.NAS_RELEASE_ACTOR_ID != '' && github.actor_id == vars.NAS_RELEASE_ACTOR_ID)) &&
        github.workflow_ref == format('{0}/.github/workflows/commercial-schema-window.yml@refs/heads/main', github.repository) &&
        vars.COMMERCIAL_PRODUCTION_ENABLED == 'true' && vars.COMMERCIAL_AUTO_PRODUCTION_ENABLED == 'true') ||
       (inputs.automatic && inputs.environment == 'production' && github.event_name == 'workflow_dispatch' &&
@@ -35,6 +40,7 @@ jobs:
        github.workflow_ref == format('{0}/.github/workflows/commercial-preflight.yml@refs/heads/main', github.repository) &&
        vars.COMMERCIAL_PRODUCTION_ENABLED == 'true' && vars.COMMERCIAL_AUTO_PRODUCTION_ENABLED == 'true') ||
       (!inputs.automatic && inputs.environment == 'production' && github.event_name == 'workflow_dispatch' &&
+       github.run_attempt == 1 && github.actor_id != vars.NAS_RELEASE_ACTOR_ID &&
        github.ref == 'refs/heads/main' && github.workflow_ref ==
        format('{0}/.github/workflows/commercial-production.yml@refs/heads/main', github.repository) &&
        vars.COMMERCIAL_PRODUCTION_ENABLED == 'true')
@@ -100,6 +106,7 @@ jobs:
           RELEASE_COMMIT: ${{ github.event.workflow_run.head_sha }}
           COMMERCIAL_AUTO_PRODUCTION_ENABLED: ${{ vars.COMMERCIAL_AUTO_PRODUCTION_ENABLED }}
           PRODUCTION_RECOVERY_GENERATION: ${{ vars.PRODUCTION_RECOVERY_GENERATION }}
+          NAS_RELEASE_DATE: ${{ github.event.inputs.release_date }}
           PRODUCTION_RELEASE_START_WINDOW_MINUTES: ${{ vars.PRODUCTION_RELEASE_START_WINDOW_MINUTES }}
           TABULA_RASA_ACCESS_MODE: ${{ vars.TABULA_RASA_ACCESS_MODE }}
           RENDER_SERVICE_ID: ${{ vars.RENDER_SERVICE_ID }}
@@ -115,9 +122,11 @@ jobs:
           NEON_ENDPOINT_ID: ${{ vars.NEON_ENDPOINT_ID }}
           NEON_RELEASE_API_KEY: ${{ secrets.NEON_RELEASE_API_KEY }}
         run: |
-          case "$GITHUB_EVENT_NAME" in
-            workflow_dispatch) python -m tabula_rasa.deployment.preflight ;;
-            schedule|workflow_run) python -m tabula_rasa.deployment.automatic_release ;;
+          case "$GITHUB_EVENT_NAME:$GITHUB_WORKFLOW_REF" in
+            workflow_dispatch:"$GITHUB_REPOSITORY/.github/workflows/commercial-preflight.yml@refs/heads/main")
+              python -m tabula_rasa.deployment.preflight ;;
+            workflow_dispatch:"$GITHUB_REPOSITORY/.github/workflows/commercial-schema-window.yml@refs/heads/main"|schedule:*|workflow_run:*)
+              python -m tabula_rasa.deployment.automatic_release ;;
             *) exit 1 ;;
           esac
       - name: Verify tested main image and metadata
@@ -203,7 +212,9 @@ jobs:
           overwrite: true
           retention-days: 7
       - name: Record production failure
-        if: failure() && inputs.environment == 'production' && (!inputs.automatic || github.event_name == 'schedule')
+        if: >-
+          failure() && inputs.environment == 'production' &&
+          github.workflow_ref != format('{0}/.github/workflows/commercial-preflight.yml@refs/heads/main', github.repository)
         run: |
           echo 'Production promotion failed. Inspect the failed step, release preflight and Render before retrying.' >> "$GITHUB_STEP_SUMMARY"
           echo 'For a live but unhealthy candidate, restrict ingress and use the reviewed compatible application rollback procedure.' >> "$GITHUB_STEP_SUMMARY"

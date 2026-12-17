@@ -350,7 +350,7 @@ def test_immediate_staging_and_scheduled_production_use_the_shared_environment_q
     workflows = Path(__file__).resolve().parents[2] / ".github" / "workflows"
     schedule = yaml.load((workflows / "commercial-schema-window.yml").read_text(), Loader=yaml.BaseLoader)
     shared = yaml.load((workflows / "commercial-promote.yml").read_text(), Loader=yaml.BaseLoader)["jobs"]
-    assert schedule["on"] == {"schedule": [{"cron": "0 3 * * *", "timezone": "America/New_York"}]}
+    assert schedule["on"]["schedule"] == [{"cron": "0 3 * * *", "timezone": "America/New_York"}]
     assert set(schedule["jobs"]) == {"production"}
     assert schedule["jobs"]["production"]["uses"] == "./.github/workflows/commercial-promote.yml"
     assert schedule["jobs"]["production"]["with"] == {"environment": "production", "automatic": "true"}
