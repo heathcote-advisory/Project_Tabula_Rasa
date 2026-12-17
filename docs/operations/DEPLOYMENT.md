@@ -601,9 +601,13 @@ task with failure notifications, no automatic retries and this command.
 /bin/sh /volume1/Tabula_Rasa_Postgres/config/release-trigger/run-release.sh release
 ```
 
-The client only sends from 03:00 inclusive to 03:15 exclusive Eastern.
-It passes that Eastern date to main. GitHub rejects a stale date, rerun
-or expired start window. Disabled or unauthorized jobs can be skipped.
+The NAS can request a release from 03:00 inclusive to 06:00 exclusive
+Eastern, including a manual run of the DSM task. It sends the Eastern date
+to main. GitHub checks the configured production start window against its
+own clock. A shorter configured window or a queue delay can prevent a
+release even when GitHub accepts the dispatch. The candidate cutoff stays
+at 03:00 Eastern. GitHub rejects stale dates and reruns. Disabled or
+unauthorized jobs can be skipped.
 A confirmed GitHub run ID proves dispatch only. Inspect the job and release
 summary for the actual outcome. If the POST times out, inspect Actions and
 deployment history before any further action. Never blindly resend it.

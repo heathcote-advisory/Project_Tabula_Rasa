@@ -50,8 +50,8 @@ def dispatch(mode, config, *, now, opener=None):
     payload = {'ref': 'main'}
     if mode == 'diagnose':
         workflow = 'commercial-preflight.yml'
-    elif mode == 'release' and local.hour == 3 and local.minute < 15:
-        # Stay inside even the shortest supported start window. GitHub checks its own clock.
+    elif mode == 'release' and 3 <= local.hour < 6:
+        # Allow the maximum supported window. GitHub enforces the configured duration at start.
         workflow = 'commercial-schema-window.yml'
         payload['inputs'] = {'release_date': local.date().isoformat()}
     else:
