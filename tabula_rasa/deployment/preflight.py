@@ -1,11 +1,10 @@
 """Manual, read-only diagnostics for the automatic production path."""
 
 import os
-from functools import partial
 from time import monotonic
 
 from . import automatic_release, release, schema_window
-from .smoke import NamedSmokeError, named_smoke
+from .smoke import NamedSmokeError
 
 
 def read_only(path, token, *, github=False):
@@ -39,14 +38,13 @@ def main():
         def emit(event):
             nonlocal phase, started
             if event["status"] == "preflight_check":
-                finish("PASS")
+                finish("RETRY" if event["check"] == "readiness_warmup" else "PASS")
                 phase, started = event["check"], monotonic()
                 print(f"Checking {phase}", flush=True)
 
         try:
             result = automatic_release.run(
                 env, preflight_only=True, emit=emit, read=read_only, github=read_only, database=inspect_database,
-                smoke=partial(named_smoke, emit=emit),
             )
             if result.get("reason") == "already_live_and_ready":
                 finish("PASS")

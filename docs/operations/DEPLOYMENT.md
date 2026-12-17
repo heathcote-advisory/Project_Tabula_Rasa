@@ -28,7 +28,16 @@ An observed HTTP 502, 503 or 504 from the sign-in page or one of its same-origin
 browser requests keeps the rolling handover pending within those same 21 attempts.
 Each retry rechecks the candidate and access boundary before opening the page again.
 The release summary records the shell path or resource class and numeric HTTP status.
-Preflight checks and protected private-origin maintenance smoke remain strict.
+
+Automatic production preflight and its manual diagnostic allow up to 300
+seconds for the serving instance to wake. Only the initial `/health/ready`
+probe retries Playwright request errors and HTTP 502, 503 or 504. Each request
+has at most 30 seconds and each pause at most three seconds, both bounded by
+the remaining time. HTTP 200 proceeds immediately. Other statuses or an
+exhausted deadline stop preflight. Version, access and sign-in checks remain
+strict. This allowance does not extend the release window or change staging,
+protected private-origin smoke or post-deployment handover.
+
 After automatic full-downtime schema maintenance, the shared public smoke also
 receives the verified prior revision. It checks version before readiness because
 the old application can correctly return readiness 503 against the new schema.
@@ -511,6 +520,7 @@ Eastern cutoff and must pass its own checks.
 Read the timed phases in the summary and the failed step's sanitized reason.
 For cold-start investigation, leave the service idle before dispatch, avoid
 other probes, then compare `first_readiness_request` with a second dispatch.
+The optional `readiness_warmup` phase covers retries after the initial request.
 A timeout alone cannot identify a provider cold start. Correlate with service
 events. An already-live candidate takes the existing shorter smoke path.
 An unavailable or expired staging proof stops inspection before production smoke.
