@@ -4,6 +4,7 @@ import time
 from types import SimpleNamespace
 
 GATEWAY_STATUSES = {502, 503, 504}
+PREFLIGHT_READINESS_SECONDS = 300
 MAINTENANCE_HANDOVER_SECONDS = 10 * 60
 HANDOVER_INTERVAL_SECONDS = 3
 MAINTENANCE_HANDOVER_ATTEMPTS = MAINTENANCE_HANDOVER_SECONDS // HANDOVER_INTERVAL_SECONDS + 1
@@ -78,14 +79,47 @@ def _named_http_ready(request, release, previous_release, maintenance):
     return True
 
 
+def _wait_for_readiness(request, sleep, monotonic, emit):
+    """Allow an idle production instance to start before strict smoke checks."""
+    from playwright.sync_api import Error
+
+    deadline = monotonic() + PREFLIGHT_READINESS_SECONDS
+    first = True
+    while True:
+        remaining_ms = int((deadline - monotonic()) * 1000)
+        if remaining_ms <= 0:
+            break
+        try:
+            status = request.get('/health/ready', timeout=min(30_000, remaining_ms)).status
+        except Error:
+            # Playwright reports connection failures and request timeouts as Error.
+            status = None
+        if status == 200:
+            if monotonic() <= deadline:
+                return
+            break
+        if status is not None and status not in GATEWAY_STATUSES:
+            raise NamedSmokeError(f'Readiness failed (HTTP {status}).')
+        if first:
+            emit({"status": "preflight_check", "check": "readiness_warmup"})
+            first = False
+        remaining = deadline - monotonic()
+        if remaining <= 0:
+            break
+        sleep(min(HANDOVER_INTERVAL_SECONDS, remaining))
+    raise NamedSmokeError(f'Production readiness did not converge within {PREFLIGHT_READINESS_SECONDS} seconds.')
+
+
 def named_probe(context, release, *, previous_release=None, maintenance=False, sleep=time.sleep,
-                monotonic=time.monotonic, verify_shell=None, emit=lambda _: None):
+                monotonic=time.monotonic, verify_shell=None, emit=lambda _: None, warmup=False):
     """Verify the whole public boundary within one maintenance handover budget."""
     if maintenance and previous_release is None:
         raise NamedSmokeError('Maintenance smoke requires the verified prior release.')
     if previous_release is None:
         emit({"status": "preflight_check", "check": "first_readiness_request"})
-    if not maintenance and context.request.get('/health/ready').status != 200:
+    if warmup and previous_release is None:
+        _wait_for_readiness(context.request, sleep, monotonic, emit)
+    elif not maintenance and context.request.get('/health/ready').status != 200:
         raise NamedSmokeError('Readiness failed.')
     if previous_release is None:
         emit({"status": "preflight_check", "check": "version_access_and_shell"})
@@ -124,7 +158,7 @@ def named_probe(context, release, *, previous_release=None, maintenance=False, s
         sleep(min(HANDOVER_INTERVAL_SECONDS, max(0, deadline - monotonic())) if maintenance else HANDOVER_INTERVAL_SECONDS)
 
 
-def named_smoke(origin, release, *, previous_release=None, maintenance=False, emit=lambda _: None):
+def named_smoke(origin, release, *, previous_release=None, maintenance=False, emit=lambda _: None, warmup=False):
     """No provider credentials, login transactions, session storage or private reads.
 
     Readiness checks PostgreSQL. This verifies the public sign-in shell and
@@ -174,7 +208,7 @@ def named_smoke(origin, release, *, previous_release=None, maintenance=False, em
 
                 try:
                     named_probe(context, release, previous_release=previous_release, maintenance=maintenance,
-                                verify_shell=verify_shell, emit=emit)
+                                verify_shell=verify_shell, emit=emit, warmup=warmup)
                 except Error:
                     raise NamedSmokeError('Public HTTP probe request failed.') from None
         finally:

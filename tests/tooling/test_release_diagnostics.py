@@ -48,6 +48,9 @@ def test_diagnostic_reports_only_safe_timing_and_refuses_invalid_context(tmp_pat
         assert preflight_only
         emit({"status": "preflight_started", "private": "sensitive"})
         emit({"status": "preflight_check", "check": "serving_release_smoke"})
+        if outcome == "pass":
+            emit({"status": "preflight_check", "check": "first_readiness_request"})
+            emit({"status": "preflight_check", "check": "readiness_warmup"})
         if outcome == "error":
             raise RuntimeError("sensitive")
         return {"status": "skipped" if outcome == "skipped" else "preflight_passed"}
@@ -65,6 +68,8 @@ def test_diagnostic_reports_only_safe_timing_and_refuses_invalid_context(tmp_pat
         return
     text = summary.read_text()
     assert "sensitive" not in text + capsys.readouterr().out
+    if outcome == "pass":
+        assert "RETRY first_readiness_request" in text and "PASS readiness_warmup" in text
     assert ("PASS" if outcome == "pass" else "FAIL") + " serving_release_smoke (" in text
 
 

@@ -5,6 +5,7 @@ import json
 import os
 import re
 from datetime import datetime, time, timedelta, timezone
+from functools import partial
 from pathlib import Path
 
 from . import production, release, schema_window, worker_compatibility
@@ -87,9 +88,11 @@ def journal(image, candidate, environ, *, github):
 
 def run(environ, *, read=release.api, github=release.api, metadata=release.image_metadata,
         verify=release.validated_main, database=schema_window.image_database, maintenance=schema_window.run,
-        smoke=named_smoke, now=schema_window.utc_now, emit=lambda _: None, preflight_only=False):
+        smoke=None, now=schema_window.utc_now, emit=lambda _: None, preflight_only=False):
     stage = environ["TABULA_RASA_ENVIRONMENT"]
     scheduled = stage == "production"
+    if smoke is None:
+        smoke = partial(named_smoke, warmup=True, emit=emit) if scheduled else named_smoke
     if preflight_only and not scheduled:
         raise release.ReleaseError("Diagnostics require production.")
 
@@ -311,7 +314,7 @@ def main():
             with open(environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
                 print("promoted=true", file=output)
     except Exception as error:
-        message = str(error) if isinstance(error, release.ReleaseError) else "Inspect the last release phase privately."
+        message = str(error) if isinstance(error, (release.ReleaseError, NamedSmokeError)) else "Inspect the last release phase privately."
         raise SystemExit(f"Automatic release blocked. {message}") from None
 
 

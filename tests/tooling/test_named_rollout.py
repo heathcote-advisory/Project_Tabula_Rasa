@@ -283,9 +283,72 @@ def test_ordinary_handover_keeps_readiness_strict(status):
     request.get.return_value.status = status
     with pytest.raises(ValueError, match='Readiness failed'):
         smoke.named_probe(SimpleNamespace(request=request), 'c' * 40,
-                          previous_release='d' * 40, sleep=sleep)
+                          previous_release='d' * 40, sleep=sleep, warmup=True)
     assert request.get.call_count == 1
     sleep.assert_not_called()
+
+
+def test_production_warmup_recovers_then_checks_the_entire_boundary():
+    from playwright.sync_api import Error, TimeoutError
+
+    failures = iter([TimeoutError('private'), Error('private'), 502, 503, 504, 200])
+    request, sleep, shell, emit = Mock(), Mock(), Mock(return_value=True), Mock()
+
+    def get(path, **kwargs):
+        if path == '/health/ready':
+            assert kwargs == {'timeout': 30000}
+            result = next(failures)
+            if isinstance(result, Error):
+                raise result
+            return SimpleNamespace(status=result)
+        return healthy_response(path)
+
+    request.get.side_effect = get
+    smoke.named_probe(SimpleNamespace(request=request), 'c' * 40, warmup=True,
+                      sleep=sleep, verify_shell=shell, emit=emit)
+    assert sleep.call_args_list == [call(3)] * 5
+    assert [c.args[0]['check'] for c in emit.call_args_list] == [
+        'first_readiness_request', 'readiness_warmup', 'version_access_and_shell']
+    assert request.get.call_args_list[6] == call('/version', timeout=5000)
+    assert sum(c.args[0] == '/api/v1/session' for c in request.get.call_args_list) == 3
+    shell.assert_called_once()
+
+
+@pytest.mark.parametrize('duration', [30, 27.25])
+def test_production_readiness_caps_requests_and_sleep_at_five_minutes(duration):
+    from playwright.sync_api import TimeoutError
+
+    elapsed = 0
+    request = Mock()
+
+    def get(path, *, timeout):
+        nonlocal elapsed
+        assert path == '/health/ready'
+        assert 0 < timeout <= min(30000, (300 - elapsed) * 1000)
+        elapsed += min(duration, timeout / 1000)
+        raise TimeoutError('private detail')
+
+    def sleep(seconds):
+        nonlocal elapsed
+        elapsed += seconds
+        assert elapsed <= 300
+
+    request.get.side_effect = get
+    with pytest.raises(smoke.NamedSmokeError, match='300 seconds') as error:
+        smoke.named_probe(SimpleNamespace(request=request), 'c' * 40, warmup=True,
+                          sleep=sleep, monotonic=lambda: elapsed)
+    assert elapsed == 300
+    assert 'private' not in str(error.value)
+
+
+@pytest.mark.parametrize('status', [401, 404, 500])
+def test_production_warmup_rejects_unexpected_status_immediately(status):
+    request, sleep = Mock(), Mock()
+    request.get.return_value.status = status
+    with pytest.raises(smoke.NamedSmokeError, match=f'HTTP {status}'):
+        smoke.named_probe(SimpleNamespace(request=request), 'c' * 40, warmup=True, sleep=sleep)
+    sleep.assert_not_called()
+    request.get.assert_called_once_with('/health/ready', timeout=30000)
 
 
 def healthy_response(path):
