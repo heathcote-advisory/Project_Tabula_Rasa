@@ -241,9 +241,11 @@ def test_scheduled_production_rechecks_staging_and_records_actual_outcome(monkey
 
     emitter = Mock()
 
+    monkeypatch.setattr(automatic_release, "named_smoke", smoke)
+
     def invoke():
         return automatic_release.run(environ, read=Mock(), verify=Mock(), database=Mock(),
-                                     smoke=smoke, now=lambda: NOW + timedelta(hours=8) if diagnostic else NOW,
+                                     now=lambda: NOW + timedelta(hours=8) if diagnostic else NOW,
                                      emit=emitter, preflight_only=diagnostic)
 
     diagnostic = outcome in {"diagnostic", "blocked"}
@@ -254,7 +256,7 @@ def test_scheduled_production_rechecks_staging_and_records_actual_outcome(monkey
         else:
             assert invoke() == {"status": "preflight_passed"}
         assert evidence.call_count == 2
-        smoke.assert_called_once_with(ENV["TABULA_RASA_PUBLIC_ORIGIN"], PRIOR["release"])
+        smoke.assert_called_once_with(ENV["TABULA_RASA_PUBLIC_ORIGIN"], PRIOR["release"], warmup=True, emit=emitter)
         record.assert_not_called()
         deploy.assert_not_called()
         return
@@ -273,14 +275,15 @@ def test_scheduled_production_rechecks_staging_and_records_actual_outcome(monkey
     result = invoke()
     if outcome == "unchanged":
         assert result["reason"] == "already_live_and_ready"
+        smoke.assert_called_once_with(ENV["TABULA_RASA_PUBLIC_ORIGIN"], candidate["release"], warmup=True, emit=emitter)
         record.assert_not_called()
         deploy.assert_not_called()
     else:
         assert result["image"] == IMAGE and result["restarted"]
         assert deploy.call_args.args[2] == IMAGE and evidence.call_count == 2
-        assert smoke.call_args_list == [call(ENV["TABULA_RASA_PUBLIC_ORIGIN"], PRIOR["release"]),
+        assert smoke.call_args_list == [call(ENV["TABULA_RASA_PUBLIC_ORIGIN"], PRIOR["release"], warmup=True, emit=emitter),
                                         call(ENV["TABULA_RASA_PUBLIC_ORIGIN"], candidate["release"],
-                                             previous_release=PRIOR["release"], emit=emitter)]
+                                             previous_release=PRIOR["release"], warmup=True, emit=emitter)]
         status.assert_called_once_with("success")
 
 
