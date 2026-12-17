@@ -22,6 +22,7 @@ def dispatch(mode, stamp, *, response=b'{"workflow_run_id": 42}'):
     opener.open.assert_called_once()
     request = opener.open.call_args.args[0]
     assert request.get_method() == 'POST'
+    assert request.get_header('X-github-api-version') == '2026-03-10'
     assert request.get_header('Authorization') == 'Bearer synthetic'
     return request.full_url, json.loads(request.data)
 

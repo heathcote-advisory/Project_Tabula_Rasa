@@ -562,7 +562,9 @@ deployment. The NAS cannot select an image, change the cutoff or rearm a digest.
 2. Set the repository variable `NAS_RELEASE_ACTOR_ID` to the numeric account
    ID of the app's bot (`<app-slug>[bot]`). This differs from the client ID,
    app ID and installation ID. The shared promotion job excludes this identity
-   from manual staging and emergency production promotion. Keep production
+   from manual staging and emergency production promotion. Both manual
+   paths require a fresh dispatch because reruns retain the original actor.
+   Review any prior attempt before starting a new one. Keep production
    environment access restricted to protected main.
 3. Use a restricted, encrypted NAS directory outside sync and backup payloads,
    e.g. `/volume1/Tabula_Rasa_Postgres/config/release-trigger`. Limit access

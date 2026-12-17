@@ -30,7 +30,12 @@ def test_nas_dispatch_shares_schedule_gates_queue_and_release_path():
                           "github.actor_id == vars.NAS_RELEASE_ACTOR_ID", "vars.COMMERCIAL_PRODUCTION_ENABLED == 'true'",
                           "vars.COMMERCIAL_AUTO_PRODUCTION_ENABLED == 'true'"):
             assert condition in job["if"]
-    assert shared["if"].count("github.actor_id != vars.NAS_RELEASE_ACTOR_ID") == 2
+    # Reruns retain the original actor ID, even if the NAS requests the rerun.
+    gate = "github.run_attempt == 1 && github.actor_id != vars.NAS_RELEASE_ACTOR_ID"
+    condition = " ".join(shared["if"].split())
+    assert f"(!inputs.automatic && {gate})" in condition
+    assert ("(!inputs.automatic && inputs.environment == 'production' && "
+            f"github.event_name == 'workflow_dispatch' && {gate} &&") in condition
     step = next(step for step in shared["steps"] if step.get("id") == "automatic")
     assert step["env"]["NAS_RELEASE_DATE"] == "${{ github.event.inputs.release_date }}"
 
