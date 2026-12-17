@@ -87,12 +87,21 @@ def journal(image, candidate, environ, *, github):
 
 def run(environ, *, read=release.api, github=release.api, metadata=release.image_metadata,
         verify=release.validated_main, database=schema_window.image_database, maintenance=schema_window.run,
-        smoke=named_smoke, now=schema_window.utc_now, emit=lambda _: None):
+        smoke=named_smoke, now=schema_window.utc_now, emit=lambda _: None, preflight_only=False):
     stage = environ["TABULA_RASA_ENVIRONMENT"]
     scheduled = stage == "production"
+    if preflight_only and not scheduled:
+        raise release.ReleaseError("Diagnostics require production.")
+
+    def check(name):
+        if preflight_only:
+            emit({"status": "preflight_check", "check": name})
+
     if scheduled and environ.get("COMMERCIAL_AUTO_PRODUCTION_ENABLED") != "true":
         return {"status": "skipped", "reason": "disabled_or_outside_safe_start_window"}
-    cutoff = production_cutoff(environ, now()) if scheduled else None
+    cutoff = None
+    if scheduled:
+        cutoff = now() if preflight_only else production_cutoff(environ, now())
     if scheduled and cutoff is None:
         return {"status": "skipped", "reason": "disabled_or_outside_safe_start_window"}
     if stage not in {"staging", "production"} or release.promotion_mode(environ) != "named_user":
@@ -102,6 +111,7 @@ def run(environ, *, read=release.api, github=release.api, metadata=release.image
     origin = environ["TABULA_RASA_PUBLIC_ORIGIN"]
     fingerprint = environ["TABULA_RASA_DEPLOY_DATABASE_SHA256"]
     if scheduled:
+        check("staging_live_image")
         staging_service = environ["STAGING_RENDER_SERVICE_ID"]
         staging_token = environ["STAGING_RENDER_API_KEY"]
         if not re.fullmatch(r"srv-[a-z0-9]+", staging_service) or staging_service == service or not staging_token:
@@ -109,6 +119,7 @@ def run(environ, *, read=release.api, github=release.api, metadata=release.image
         _, candidate = release.live_image(staging_service, staging_token, repository, read=read, metadata=metadata)
         if candidate is None:
             return {"status": "skipped", "reason": "no_live_staging_candidate"}
+        check("staging_provenance")
         run_id = staging_run(candidate, environ, cutoff, github=github)
         if run_id is None:
             return {"status": "skipped", "reason": "no_verified_live_staging_candidate_at_cutoff"}
@@ -135,7 +146,9 @@ def run(environ, *, read=release.api, github=release.api, metadata=release.image
             schemas=[candidate["schema"]],
         )
 
+    check("main_ci")
     verify(candidate["release"], environ)
+    check("render_service")
     state = schema_window.service_state(read, service, token)
     details = state["serviceDetails"]
     production.verify_render_origin(state, service, origin, token, read=read)
@@ -147,7 +160,9 @@ def run(environ, *, read=release.api, github=release.api, metadata=release.image
         "ENVIRONMENT": stage, "ACCESS_MODE": "named_user", "PUBLIC_ORIGIN": origin,
     }.items()):
         raise release.ReleaseError("Render runtime environment, access mode or origin does not match.")
+    check("render_database_binding")
     runtime_role = production.verify_render_database(service, token, fingerprint, read=read)
+    check("production_live_image")
     previous_image, previous = release.live_image(service, token, repository, read=read, metadata=metadata)
     if previous is None:
         raise release.ReleaseError("An existing verified live image is required.")
@@ -156,7 +171,7 @@ def run(environ, *, read=release.api, github=release.api, metadata=release.image
 
     def revalidate(*, check_start=True):
         if scheduled:
-            if check_start and production_cutoff(environ, now()) != cutoff:
+            if check_start and not preflight_only and production_cutoff(environ, now()) != cutoff:
                 raise release.ReleaseError("The safe 03:00 Eastern start budget elapsed.")
             if check_start:
                 production.production_target(environ, read=read)
@@ -168,11 +183,13 @@ def run(environ, *, read=release.api, github=release.api, metadata=release.image
         prior_status = attempt_status(image, environ, github=github)
         if prior_status not in {None, "success"}:
             raise release.ReleaseError("The live production digest has an unresolved automatic attempt.")
+        check("serving_release_smoke")
         smoke(origin, candidate["release"])
         return {"status": "skipped", "reason": "already_live_and_ready", "image": image}
 
     source = previous["schema"]
     if scheduled and environ.get("WINDOW_WORKER_ROLE"):
+        check("worker_compatibility")
         worker_proof = worker_compatibility.verify(
             selected.get("worker_compatibility"), {**candidate, "image": image}, environ,
             run_id=run_id, attempt=selected["staging_attempt"], schemas=[source, candidate["schema"]],
@@ -182,8 +199,10 @@ def run(environ, *, read=release.api, github=release.api, metadata=release.image
             row["schema"] for row in worker_proof["results"]
         )}
     changes_schema = source != candidate["schema"]
+    check("release_ancestry")
     release.verify_prior_release(candidate, previous, stage, maintenance=changes_schema)
     if changes_schema:
+        check("render_job_queue")
         schema_window.verify_no_jobs(read, service, token)
 
     def checkpoint(image, candidate, source, runtime_role, environ):
@@ -195,6 +214,10 @@ def run(environ, *, read=release.api, github=release.api, metadata=release.image
     def begin(*, check_start=True):
         nonlocal status
         proof = revalidate(check_start=check_start)
+        if preflight_only:
+            if attempt_status(image, environ, github=github):
+                raise release.ReleaseError("Production already attempted this digest.")
+            return proof
         if scheduled and status is None:
             status = journal(image, candidate, environ, github=github)
             if production_cutoff(environ, now()) != cutoff:
@@ -203,26 +226,37 @@ def run(environ, *, read=release.api, github=release.api, metadata=release.image
 
     try:
         if changes_schema:
+            check("maintenance_setup")
             result = maintenance(
                 environ, plan={"image": image, "previous_image": previous_image,
                                "render_service": service, "database_sha256": fingerprint},
                 read=read, metadata=metadata, verify=verify, check_database=database,
                 smoke_check=smoke, now=now, emit=emit, revalidate=begin, checkpoint=checkpoint,
+                preflight_only=preflight_only,
             )
+            if preflight_only and result["status"] == "preflight_passed":
+                return result
             if result["status"] != "smoke_passed":
                 raise release.ReleaseError("The schema-changing release did not finish verified.")
         else:
+            check("recovery_checkpoint")
             point = checkpoint(image, candidate, source, runtime_role, environ) if scheduled else {}
             if not scheduled:
                 database(image, candidate, source, runtime_role, environ, apply=False)
+            check("active_deployment")
             prior_deploy = release.active_deployment(service, token, read=read)
             if prior_deploy is None:
                 raise release.ReleaseError("The prior deployment is no longer active.")
             release.deployed_image(prior_deploy, previous_image, previous, repository)
+            check("serving_release_smoke")
             smoke(origin, previous["release"])
+            check("live_image_recheck")
             if release.live_image(service, token, repository, read=read, metadata=metadata) != (previous_image, previous):
                 raise release.ReleaseError("The live target changed during preflight.")
+            check("release_revalidation")
             proof = begin()
+            if preflight_only:
+                return {"status": "preflight_passed"}
             deploy, started = release.deploy_verified(
                 service, token, image, candidate, repository, read=read, record_request=True,
             )

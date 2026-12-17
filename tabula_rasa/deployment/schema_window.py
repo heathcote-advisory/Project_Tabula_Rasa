@@ -208,7 +208,8 @@ def image_database(image, candidate, source, runtime_role, environ, *, apply, ch
 
 def run(environ, *, read=release.api, metadata=release.image_metadata, verify=release.validated_main,
         check_database=image_database, check_closed=public_closed, check_reopened=public_reopened,
-        smoke_check=None, now=utc_now, emit=lambda _: None, plan=None, revalidate=None, checkpoint=None):
+        smoke_check=None, now=utc_now, emit=lambda _: None, plan=None, revalidate=None, checkpoint=None,
+        preflight_only=False):
     from .production import (
         check_production_prior, production_target, render_setting, staging_evidence,
         verify_render_database, verify_render_origin,
@@ -216,6 +217,8 @@ def run(environ, *, read=release.api, metadata=release.image_metadata, verify=re
     from .smoke import NamedSmokeError, named_smoke
 
     automatic = plan is not None
+    if preflight_only and not automatic:
+        raise release.ReleaseError("Diagnostics require the automatic preflight path.")
     protected = not automatic
     if not automatic:
         plan, reason = approval(environ, now())
@@ -316,6 +319,8 @@ def run(environ, *, read=release.api, metadata=release.image_metadata, verify=re
         emit({"status": "preflight_check", "check": "live_image_recheck"})
         if release.live_image(service, token, repository, read=read, metadata=metadata) != (previous_image, previous):
             raise release.ReleaseError("The live release changed during maintenance preflight.")
+        if preflight_only:
+            return {"status": "preflight_passed"}
     elif approval(environ, now())[0] is None:
         return {"status": "skipped", "reason": "preflight_exhausted_safe_start_budget"}
     resuming = False

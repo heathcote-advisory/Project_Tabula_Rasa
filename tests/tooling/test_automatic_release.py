@@ -152,13 +152,29 @@ def test_scheduled_worker_fence_uses_qualified_schemas_instead_of_manual_list(mo
         assert maintenance.call_args.args[0]["WINDOW_WORKER_COMPATIBLE_SCHEMAS"] == ",".join(
             [PRIOR["schema"], CANDIDATE["schema"]]
         )
+        release.live_image.side_effect = [(IMAGE, CANDIDATE), (PRIOR_IMAGE, PRIOR)]
+        monkeypatch.setattr(production, "production_target", Mock())
+        monkeypatch.setattr(automatic_release, "attempt_status", Mock(return_value=None))
+        monkeypatch.setattr(automatic_release, "journal", Mock())
+        def inspect(env, **kwargs):
+            assert kwargs["preflight_only"] is True
+            kwargs["revalidate"]()
+            return {"status": "preflight_passed"}
+
+        result = automatic_release.run(environ, read=Mock(), verify=Mock(), maintenance=inspect,
+                                       preflight_only=True, now=lambda: NOW + timedelta(hours=8))
+        assert result["status"] == "preflight_passed"
+        automatic_release.journal.assert_not_called()
+        production.production_target.assert_called_once()
     else:
         with pytest.raises(release.ReleaseError, match="both release schemas"):
             automatic_release.run(environ, read=Mock(), verify=Mock(), maintenance=maintenance, now=lambda: NOW)
         maintenance.assert_not_called()
 
 
-@pytest.mark.parametrize("outcome", ["promote", "unchanged", "staging_changed", "failed_smoke", "unexpected_smoke_error"])
+@pytest.mark.parametrize("outcome", [
+    "promote", "unchanged", "diagnostic", "blocked", "staging_changed", "failed_smoke", "unexpected_smoke_error",
+])
 def test_scheduled_production_rechecks_staging_and_records_actual_outcome(monkeypatch, outcome):
     from tabula_rasa.deployment import production, schema_window
 
@@ -184,7 +200,7 @@ def test_scheduled_production_rechecks_staging_and_records_actual_outcome(monkey
     evidence = Mock(side_effect=[proof, recheck])
     monkeypatch.setattr(production, "staging_evidence", evidence)
     monkeypatch.setattr(automatic_release, "verify_checkpoint", Mock(return_value={"checkpoint_lsn": "0/ABC"}))
-    monkeypatch.setattr(automatic_release, "attempt_status", Mock(return_value="success"))
+    monkeypatch.setattr(automatic_release, "attempt_status", Mock(return_value=None if outcome == "diagnostic" else "success"))
     status = Mock()
     record = Mock(return_value=status)
     monkeypatch.setattr(automatic_release, "journal", record)
@@ -203,7 +219,21 @@ def test_scheduled_production_rechecks_staging_and_records_actual_outcome(monkey
 
     def invoke():
         return automatic_release.run(environ, read=Mock(), verify=Mock(), database=Mock(),
-                                     smoke=smoke, now=lambda: NOW, emit=emitter)
+                                     smoke=smoke, now=lambda: NOW + timedelta(hours=8) if diagnostic else NOW,
+                                     emit=emitter, preflight_only=diagnostic)
+
+    diagnostic = outcome in {"diagnostic", "blocked"}
+    if diagnostic:
+        if outcome == "blocked":
+            with pytest.raises(release.ReleaseError, match="already attempted"):
+                invoke()
+        else:
+            assert invoke() == {"status": "preflight_passed"}
+        assert evidence.call_count == 2
+        smoke.assert_called_once_with(ENV["TABULA_RASA_PUBLIC_ORIGIN"], PRIOR["release"])
+        record.assert_not_called()
+        deploy.assert_not_called()
+        return
 
     if outcome in {"staging_changed", "failed_smoke", "unexpected_smoke_error"}:
         with pytest.raises(release.ReleaseError) as error:

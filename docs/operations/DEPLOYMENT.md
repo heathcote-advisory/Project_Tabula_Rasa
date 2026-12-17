@@ -499,6 +499,37 @@ verified by the operator under the [database recovery procedure](DATABASE_RECOVE
 Avoid concurrent Render configuration changes, manual deploys, or other migrators
 during the release window.
 
+### Diagnose release timing and production preflight
+
+Use **Production preflight diagnostics** in Actions on protected `main` for a
+fresh manual inspection. Both production enablement flags must be on. Dispatch
+a new run each time. The job shares the production queue and environment, so
+avoid occupying the release window. It uses the live staging image and evidence
+available at inspection time. Scheduled production still uses the fixed 03:00
+Eastern cutoff and must pass its own checks.
+
+Read the timed phases in the summary and the failed step's sanitized reason.
+For cold-start investigation, leave the service idle before dispatch, avoid
+other probes, then compare `first_readiness_request` with a second dispatch.
+A timeout alone cannot identify a provider cold start. Correlate with service
+events. An already-live candidate takes the existing shorter smoke path.
+An unavailable or expired staging proof stops inspection before production smoke.
+
+The diagnostic uses read-only GitHub permissions and the existing environment
+credentials for provider reads, database inspection and retained-history checks.
+It may wake an idle service. It stops before recording a deployment attempt,
+fencing a worker, suspending service, applying migrations or deploying an image.
+A pass cannot establish post-drain recovery or restart behavior.
+
+**Schedule timing probe** runs separately without checkout, credentials or
+API calls. Compare the 03:00, 03:17 and 03:43 Eastern daily expressions with
+the half-hour controls. Each summary reports runner time and a lower bound
+from the most recent matching slot. Delays spanning multiple slots can look
+short. Compare Actions run creation timestamps with job start timestamps
+and count missing occurrences separately. Exclude reruns. Disable the probe
+workflow after the observation period (typically 24–48 hours) to stop its
+roughly 50 daily runner invocations. Leave the production schedule enabled.
+
 ### Plan a forward schema maintenance window
 
 Before interrupting service, use the actual operator terminal and existing
