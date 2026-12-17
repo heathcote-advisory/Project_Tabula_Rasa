@@ -27,7 +27,13 @@ def dispatch(mode, stamp, *, response=b'{"workflow_run_id": 42}'):
     return request.full_url, json.loads(request.data)
 
 
-@pytest.mark.parametrize('stamp', ['2026-03-08T07:05:00+00:00', '2026-11-01T08:05:00+00:00'])
+@pytest.mark.parametrize('stamp', [
+    '2026-03-08T07:00:00+00:00',  # 03:00 EDT
+    '2026-11-01T08:05:00+00:00',  # 03:05 EST
+    '2026-12-17T08:15:00+00:00',  # 03:15 EST
+    '2026-12-17T09:30:00+00:00',  # 04:30 EST
+    '2026-03-08T09:59:59+00:00',  # 05:59:59 EDT
+])
 def test_only_eastern_date_and_main_reach_production(stamp):
     url, body = dispatch('release', stamp)
     assert url == ('https://api.github.com/repos/heathcote-advisory/Project_Tabula_Rasa/'
@@ -41,7 +47,7 @@ def test_diagnostic_uses_existing_non_deploying_workflow_outside_window():
     assert body == {'ref': 'main'}
 
 
-@pytest.mark.parametrize('mode,clock', [('release', '07:59'), ('release', '08:15'), ('other', '08:05')])
+@pytest.mark.parametrize('mode,clock', [('release', '07:59'), ('release', '11:00'), ('other', '08:05')])
 def test_invalid_invocation_never_reads_token_or_contacts_github(mode, clock):
     token, opener = Mock(), Mock()
     with pytest.raises(ValueError):

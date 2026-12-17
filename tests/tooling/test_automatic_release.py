@@ -15,6 +15,12 @@ def test_nas_release_requires_current_eastern_date_and_normal_window(date):
     assert cutoff == (NOW - timedelta(minutes=5) if date == "2026-11-01" else None)
     assert automatic_release.production_cutoff(env, NOW + timedelta(minutes=10)) is None
     assert automatic_release.production_cutoff({**env, "GITHUB_RUN_ATTEMPT": "2"}, NOW) is None
+    extended = {**env, "PRODUCTION_RELEASE_START_WINDOW_MINUTES": "180"}
+    start = NOW - timedelta(minutes=5)
+    assert automatic_release.production_cutoff(extended, start + timedelta(minutes=179)) == (
+        start if date == "2026-11-01" else None
+    )
+    assert automatic_release.production_cutoff(extended, start + timedelta(minutes=180)) is None
 
 
 @pytest.mark.parametrize("reason", ["already_live_and_ready", "disabled_or_outside_safe_start_window",
