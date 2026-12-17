@@ -527,7 +527,7 @@ the half-hour controls. Each summary reports runner time and a lower bound
 from the most recent matching slot. Delays spanning multiple slots can look
 short. Compare Actions run creation timestamps with job start timestamps
 and count missing occurrences separately. Exclude reruns. Disable the probe
-workflow after the observation period (typically 24–48 hours) to stop its
+workflow after the observation period (typically 24â€“48 hours) to stop its
 roughly 50 daily runner invocations. Leave the production schedule enabled.
 
 ### Plan a forward schema maintenance window
