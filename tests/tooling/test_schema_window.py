@@ -360,7 +360,7 @@ def test_immediate_staging_and_scheduled_production_use_the_shared_environment_q
     assert "github.event_name == 'schedule'" in shared["deploy"]["if"]
 
 
-@pytest.mark.parametrize("failure", [None, "smoke", "worker_drain"])
+@pytest.mark.parametrize("failure", [None, "smoke", "worker_drain", "diagnostic"])
 def test_automatic_production_drains_worker_through_verified_restart(staging, monkeypatch, failure):
     staging.full_downtime = True
     staging.settings["ENVIRONMENT"] = "production"
@@ -386,8 +386,14 @@ def test_automatic_production_drains_worker_through_verified_restart(staging, mo
             env, plan=plan, read=staging.read, metadata=lambda image, _: staging.candidate if image == IMAGE else PRIOR,
             verify=Mock(), check_database=staging.db, check_closed=staging.closed, check_reopened=staging.reopened,
             smoke_check=staging.smoke, now=lambda: NOW, revalidate=lambda **_: {}, checkpoint=checkpoint,
+            preflight_only=failure == "diagnostic",
         )
-    if failure:
+    if failure == "diagnostic":
+        assert run() == {"status": "preflight_passed"}
+        assert staging.actions == ["inspect", "smoke_old", "checkpoint"]
+        fence.drain.assert_not_called()
+        fence.restore.assert_not_called()
+    elif failure:
         with pytest.raises(release.ReleaseError, match="Inspect the worker login fence"):
             run()
         fence.restore.assert_not_called()

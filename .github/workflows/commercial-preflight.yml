@@ -1,0 +1,16 @@
+name: Production preflight diagnostics
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+  packages: read
+  deployments: read
+jobs:
+  inspect:
+    if: github.ref == 'refs/heads/main' && github.run_attempt == 1
+    uses: ./.github/workflows/commercial-promote.yml
+    with:
+      environment: production
+      automatic: true
+    secrets: inherit

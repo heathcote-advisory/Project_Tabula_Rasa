@@ -1,0 +1,50 @@
+name: Schedule timing probe
+on:
+  schedule:
+    - cron: '0 3 * * *'
+      timezone: America/New_York
+    - cron: '17 3 * * *'
+      timezone: America/New_York
+    - cron: '43 3 * * *'
+      timezone: America/New_York
+    - cron: '0 0-2,4-23 * * *'
+      timezone: America/New_York
+    - cron: '30 * * * *'
+      timezone: America/New_York
+permissions: {}
+jobs:
+  measure:
+    if: github.run_attempt == 1
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Record schedule and runner time
+        shell: python
+        env:
+          SCHEDULE: ${{ github.event.schedule }}
+        run: |
+          import os
+          from datetime import datetime, timedelta, timezone
+          from zoneinfo import ZoneInfo
+
+          now = datetime.now(timezone.utc)
+          cron = os.environ["SCHEDULE"]
+          minute, hours, *_ = cron.split()
+          eastern = ZoneInfo("America/New_York")
+          slot = now.replace(second=0, microsecond=0)
+          # Walk actual UTC minutes so repeated and missing local hours are handled.
+          for _ in range(26 * 60):
+              local = slot.astimezone(eastern)
+              if local.minute == int(minute) and (
+                  hours == "*" or (local.hour == 3) == (hours == "3")
+              ):
+                  break
+              slot -= timedelta(minutes=1)
+          else:
+              raise ValueError("No matching schedule slot")
+          line = (f"Schedule `{cron}` Eastern, runner UTC `{now.isoformat()}`, "
+                  f"latest matching slot `{local.isoformat()}`, "
+                  f"minimum delay {(now - slot).total_seconds():.1f}s")
+          print(line)
+          with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as summary:
+              print(line, file=summary)

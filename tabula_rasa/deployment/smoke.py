@@ -83,8 +83,12 @@ def named_probe(context, release, *, previous_release=None, maintenance=False, s
     """Verify the whole public boundary within one maintenance handover budget."""
     if maintenance and previous_release is None:
         raise NamedSmokeError('Maintenance smoke requires the verified prior release.')
+    if previous_release is None:
+        emit({"status": "preflight_check", "check": "first_readiness_request"})
     if not maintenance and context.request.get('/health/ready').status != 200:
         raise NamedSmokeError('Readiness failed.')
+    if previous_release is None:
+        emit({"status": "preflight_check", "check": "version_access_and_shell"})
     started = monotonic()
     deadline = started + MAINTENANCE_HANDOVER_SECONDS
     checks = MAINTENANCE_HANDOVER_ATTEMPTS if maintenance else 21 if previous_release is not None else 1
