@@ -80,7 +80,7 @@ def _named_http_ready(request, release, previous_release, maintenance):
 
 
 def _wait_for_readiness(request, sleep, monotonic, emit):
-    """Allow an idle production instance to start before strict smoke checks."""
+    """Allow an idle serving instance to start before strict smoke checks."""
     from playwright.sync_api import Error
 
     deadline = monotonic() + PREFLIGHT_READINESS_SECONDS
@@ -107,7 +107,7 @@ def _wait_for_readiness(request, sleep, monotonic, emit):
         if remaining <= 0:
             break
         sleep(min(HANDOVER_INTERVAL_SECONDS, remaining))
-    raise NamedSmokeError(f'Production readiness did not converge within {PREFLIGHT_READINESS_SECONDS} seconds.')
+    raise NamedSmokeError(f'Preflight readiness did not converge within {PREFLIGHT_READINESS_SECONDS} seconds.')
 
 
 def named_probe(context, release, *, previous_release=None, maintenance=False, sleep=time.sleep,

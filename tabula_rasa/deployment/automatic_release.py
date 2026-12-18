@@ -96,7 +96,7 @@ def run(environ, *, read=release.api, github=release.api, metadata=release.image
     stage = environ["TABULA_RASA_ENVIRONMENT"]
     scheduled = stage == "production"
     if smoke is None:
-        smoke = partial(named_smoke, warmup=True, emit=emit) if scheduled else named_smoke
+        smoke = partial(named_smoke, warmup=True, emit=emit)
     if preflight_only and not scheduled:
         raise release.ReleaseError("Diagnostics require production.")
 
