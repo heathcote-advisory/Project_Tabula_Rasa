@@ -34,10 +34,13 @@ a prepared generator from recreating the schedule. Missing-original and used sch
 cannot be deleted. Use End to stop future recurrence while preserving history.
 
 **Generate due occurrences** is an explicit, confirmed command with a cutoff date. Its
-response reports confirmed generated and attention counts. Repeating the action uses
-existing stable schedule/date identities and does not duplicate occurrences. Listing
-schedules, loading details, visiting other pages and loading the runtime never invoke
-reconciliation. This technical command is not a durable scheduler itself. [Jobs
+response reports confirmed generated and attention counts.
+The confirmation closes when the server returns the result. The schedule list
+refreshes in the background. If loading fails, **Reload** retries the list
+without repeating generation or clearing the confirmed result.
+Repeating generation uses stable schedule/date identities and does not duplicate
+occurrences. Listing schedules, loading details, visiting other pages and loading
+the runtime never invoke reconciliation. This technical command is not a durable scheduler itself. [Jobs
 operations](../operations/JOBS_AND_AUDIT.md) owns recurring job execution's opt-in
 durable authority: when enabled, this same explicit command queues bounded jobs and
 reports queued schedules; the browser asks the user to refresh later. Timer/explicit

@@ -18,7 +18,7 @@ from .reference_data import reference_record
 from .repository import EntityRepository, insert, new_object, record, replace, serialized
 from .concurrency import AGGREGATE_TABLES, lock_aggregates
 from .operations import repository_operation, selected_baselines
-from .source_accounting import occurrence_fields, write_occurrence, check_occurrence_schedule, confirm_occurrence
+from .source_accounting import expense_fields, payee_names, write_occurrence, check_occurrence_schedule, confirm_occurrence
 from .documents import receipt_reference, write_document_links
 
 
@@ -106,27 +106,36 @@ class PostgresTransactionRepository(_AccountingRepository):
         """SQL has no workbook preparation or process-local read cache."""
 
     def project(self, connection, row):
+        return self.project_many(connection, [row])[0]
+
+    def project_many(self, connection, rows):
+        lines = {row['id']: [] for row in rows}
+        for line in connection.execute(text(
+            'SELECT * FROM postings WHERE entity_id=:scope AND entry_id=ANY(:ids) ORDER BY position'
+        ), {'scope': self.entity_id, 'ids': list(lines)}).mappings():
+            lines[line['entry_id']].append(line)
+        payees = payee_names(connection, self.entity_id, rows)
+        ordinary = expense_fields(connection, self.entity_id,
+                                  [r['id'] for r in rows if not r['mixed_use_source_id']], mixed=False)
+        mixed = expense_fields(connection, self.entity_id,
+                               [r['mixed_use_source_id'] for r in rows if r['mixed_use_source_id']], mixed=True)
+        return [self._project(row, lines[row['id']], payees, ordinary, mixed) for row in rows]
+
+    @staticmethod
+    def _project(row, lines, payees, ordinary, mixed):
         result = record(row, 'entries', ('id', 'description', 'reference', 'created_at', 'payee_id'))
         result['txn_date'] = row['txn_date'].isoformat()
         kind = result['kind'] = row['simple_kind']
-        first, second = self.lines(connection, row['id'])
+        first, second = lines
         result.update(amount=serialized(first['amount']),
                       account_id=first['account_id'] if kind == 'Income' else second['account_id'],
                       to_account_id=first['account_id'] if kind == 'Transfer' else '',
                       category_id=(first['category_id'] or second['category_id'] or ''))
-        result['payee'] = connection.scalar(text('SELECT name FROM payees WHERE entity_id=:scope AND id=:id'),
-                                            {'scope': self.entity_id, 'id': row['payee_id']}) or ''
+        result['payee'] = payees.get(row['payee_id'], '')
         source = row['mixed_use_source_id']
-        result.update(self.tag_fields(connection, row['id'], source=source))
+        result.update(mixed[source] if source else ordinary[row['id']])
         result['source_type'] = 'mixed_use_expense' if source else 'depreciation' if row['depreciation_asset_id'] else ''
         result['source_id'] = source or row['depreciation_asset_id'] or ''
-        result.update(occurrence_fields(connection, self.entity_id, entry_id=row['id'], source_id=source))
-        docs = connection.execute(text(
-            'SELECT d.* FROM document_links l JOIN documents d ON d.entity_id=l.entity_id AND d.id=l.document_id '
-            'WHERE l.entity_id=:scope AND ' + ('l.mixed_use_source_id=:id' if source else 'l.entry_id=:id')
-            + ' ORDER BY l.position'
-        ), {'scope': self.entity_id, 'id': source or row['id']}).mappings()
-        result['receipt_references'] = [self.receipt_reference(doc) for doc in docs]
         return result
 
     @staticmethod
@@ -138,7 +147,7 @@ class PostgresTransactionRepository(_AccountingRepository):
             raise StorageValidationError('Unknown transaction kind')
         selected = None if account_ids is None else set(account_ids)
         with self.operation(read_only=True) as connection:
-            results = [self.project(connection, row) for row in self.entry_rows(connection, start=start, end=end)]
+            results = self.project_many(connection, self.entry_rows(connection, start=start, end=end))
             return [row for row in results if (kind is None or row['kind'] == kind)
                     and (selected is None or {row['account_id'], row['to_account_id']} & selected)]
 

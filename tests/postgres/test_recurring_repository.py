@@ -3,14 +3,69 @@
 from datetime import date
 
 import pytest
-from sqlalchemy import text
+from sqlalchemy import event, text
 
 from tabula_rasa.errors import StorageConflictError, StorageError, StorageValidationError
 from tabula_rasa.infrastructure.postgres.accounting import PostgresTransactionRepository
 from tabula_rasa.infrastructure.postgres.recurring import PostgresRecurringRepository
 from tabula_rasa.recurrence import occurrence_id
+from tests.postgres._support import simple_entry
 from tests.postgres.core_support import seed_core, expense
 from tests.postgres.secondary_support import schedule, mixed, document
+
+
+def test_recurring_reads_are_bounded_and_preserve_current_occurrences(database):
+    alpha, beta = seed_core(database)
+    first = alpha.recurring.create_expense(schedule_id='monthly', **schedule(end_date='2026-03-01'))
+    alpha.recurring.create_mixed_expense(schedule_id='mixed', **{**schedule(), **mixed()})
+    beta.recurring.create_expense(schedule_id='monthly', **schedule(amount='99'))
+    beta.recurring.reconcile(as_of='2026-06-01')
+    initial = first['transaction']
+    alpha.transactions.update(initial['id'], expected=initial, txn_date='2026-01-15', amount='18')
+
+    def statements(operation):
+        queries = []
+
+        def count(_conn, _cursor, statement, *_):
+            queries.append(statement)
+
+        event.listen(database.engine, 'before_cursor_execute', count)
+        try:
+            operation()
+        finally:
+            event.remove(database.engine, 'before_cursor_execute', count)
+        return len(queries)
+
+    def counts():
+        return (statements(alpha.recurring.list), statements(alpha.transactions.list),
+                statements(lambda: alpha.recurring.reconcile(as_of='2026-01-01')))
+
+    baseline = counts()
+    assert max(baseline) <= 25
+    with database.transaction() as connection:
+        for index in range(50):
+            simple_entry(connection, entry_id=f'unrelated-{index}')
+    alpha.mixed_use.create(source_id='other', linked_transaction_id='other-entry', **mixed())
+    assert counts() == baseline
+    snapshot = PostgresRecurringRepository(database, 'alpha', transactions=alpha.transactions,
+                                          mixed_use=alpha.mixed_use).snapshot()
+    assert len(snapshot.transactions) == 2 and len(snapshot.mixed_sources) == 1
+    for index in range(5):
+        identity = f'historical-{index}'
+        alpha.recurring.create_expense(schedule_id=identity, **schedule())
+        alpha.recurring.end(identity)
+    assert counts() == baseline
+    assert alpha.recurring.get('monthly')['next_due_date'] == '2026-02-01'
+    assert len(alpha.recurring.reconcile(as_of='2026-04-01')['generated']) == 5
+    assert counts() == baseline
+    assert alpha.recurring.reconcile(as_of='2026-04-01')['generated'] == []
+    detail = alpha.recurring.detail('monthly')
+    assert detail['schedule']['latest_current_occurrence_date'] == '2026-03-01'
+    assert detail['schedule']['next_due_date'] == ''
+    assert [(row['txn_date'], row['amount']) for row in detail['transactions']] == [
+        ('2026-03-01', '12.50'), ('2026-02-01', '12.50'), ('2026-01-15', '18.00')]
+    assert [row['amount'] for row in alpha.recurring.detail('mixed')['transactions']] == ['33.33'] * 4
+    assert beta.recurring.get('monthly')['latest_current_occurrence_date'] == '2026-06-01'
 
 
 def test_schedule_crud_baselines_attention_and_entity_isolation(database):

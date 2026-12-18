@@ -59,7 +59,7 @@ export function ProtectedEditor<T extends FieldValues>({ session, loaded, title,
       setSuccess('Changes saved.');
     }
     setConfirmRemove(false); setPendingSave(undefined); setPendingCommand(undefined);
-  }, command => !!registerSave && command.action === 'save');
+  }, { registerSave: command => !!registerSave && command.action === 'save' });
   async function submit(action: 'save' | 'remove' | 'command', values?: T, command?: EditorCommand) {
     setFailure(undefined); setSuccess('');
     try { await mutation.mutateAsync({ action, values, command }); }

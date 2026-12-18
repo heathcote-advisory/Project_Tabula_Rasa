@@ -1,7 +1,9 @@
 """Secondary slices through HTTP/services/native PostgreSQL, with two entities."""
 
+from concurrent.futures import ThreadPoolExecutor
 from copy import deepcopy
 from datetime import date
+from threading import Event
 
 import pytest
 from sqlalchemy import text
@@ -9,6 +11,7 @@ from sqlalchemy import text
 from tabula_rasa.depreciation_posting import depreciation_entry_id
 from tabula_rasa.errors import StorageValidationError
 from tabula_rasa.infrastructure.postgres.accounting import PostgresTransactionRepository
+from tabula_rasa.infrastructure.postgres.recurring import PostgresRecurringRepository
 from tests.postgres.secondary_support import asset, mixed
 from tests.postgres.test_http_baselines import HEADERS, PREFIX, commercial as commercial, snapshot
 
@@ -24,6 +27,40 @@ def create(client, resource, data):
 def schedule(**changes):
     return dict(schedule_id='schedule', name='Synthetic subscription', start_date='2026-01-01',
                 recurrence_unit='month', amount='10.00', account_id='cash', category_id='office', **changes)
+
+
+@pytest.mark.parametrize('generating', [False, True])
+def test_register_available_during_recurring_requests(commercial, monkeypatch, generating):
+    _, _, (client, _), _ = commercial
+    create(client, 'recurring', schedule())
+    paused, resume = Event(), Event()
+    # Hold a read snapshot open, or pause just after the first independent commit.
+    owner, method = ((PostgresTransactionRepository, 'create_occurrence') if generating
+                     else (PostgresRecurringRepository, 'project_many'))
+    original = getattr(owner, method)
+
+    def pause(self, *args, **kwargs):
+        result = original(self, *args, **kwargs)
+        paused.set()
+        assert resume.wait(10)
+        return result
+
+    monkeypatch.setattr(owner, method, pause)
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        request = (pool.submit(client.post, PREFIX + 'recurring/reconcile', headers=HEADERS,
+                               json={'through_date': '2026-03-01'}) if generating
+                   else pool.submit(client.get, PREFIX + 'recurring'))
+        try:
+            assert paused.wait(10)
+            for path in ('/health/live', PREFIX + 'ledger', PREFIX + 'transactions'):
+                response = pool.submit(client.get, path).result(timeout=5)
+                assert response.status_code == 200
+                if path != '/health/live':
+                    linked = [row for row in response.json()['items'] if row.get('recurring_schedule_id') == 'schedule']
+                    assert len(linked) == (2 if generating else 1)
+        finally:
+            resume.set()
+        assert request.result(timeout=10).status_code == 200
 
 
 def test_recurring_initial_atomicity_provenance_readonly_navigation_and_explicit_generation(database, commercial):

@@ -746,6 +746,9 @@ and mixed-use creation commit the schedule and initial occurrence together.
 Protected Pause/Resume/End actions require confirmation; End retains history.
 Generate due occurrences is an explicit confirmed command. Page loads never
 reconcile recurring schedules.
+The confirmation closes when the server returns the result. The schedule list
+refreshes in the background. If loading fails, **Reload** retries the list
+without repeating generation or clearing the confirmed result.
 
 With the entity's durable-worker authority explicitly enabled under the recurring-job policy,
 Generate due occurrences queues the same bounded schedule jobs as the timer.
