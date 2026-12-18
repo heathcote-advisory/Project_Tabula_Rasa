@@ -8,10 +8,36 @@ from sqlalchemy import event, text
 from tabula_rasa.errors import StorageConflictError, StorageError, StorageValidationError
 from tabula_rasa.infrastructure.postgres.accounting import PostgresTransactionRepository
 from tabula_rasa.infrastructure.postgres.recurring import PostgresRecurringRepository
+from tabula_rasa.infrastructure.postgres.source_accounting import payee_names, tags_by_owner
 from tabula_rasa.recurrence import occurrence_id
 from tests.postgres._support import simple_entry
 from tests.postgres.core_support import seed_core, expense
 from tests.postgres.secondary_support import schedule, mixed, document
+
+
+def test_empty_projection_batches_skip_sql_and_payees_stay_scoped(database):
+    alpha, beta = seed_core(database)
+    repo = PostgresRecurringRepository(database, 'alpha', transactions=alpha.transactions, mixed_use=alpha.mixed_use)
+    local = alpha.payees.create('Local vendor')['id']
+    foreign = beta.payees.create('Other vendor')['id']
+    with database.transaction(read_only=True) as connection:
+        queries = []
+
+        @event.listens_for(connection, 'before_cursor_execute')
+        def count(_conn, _cursor, statement, *_):
+            queries.append(statement)
+
+        for repository in (repo, repo.transactions, repo.mixed):
+            assert repository.project_many(connection, []) == []
+        assert tags_by_owner(connection, 'alpha', 'schedule_tags', 'schedule_id', []) == {}
+        unnamed = [{'payee_id': None}, {'payee_id': ''}]
+        assert payee_names(connection, 'alpha', []) == {}
+        assert payee_names(connection, 'alpha', unnamed) == {}
+        assert not queries
+
+        rows = [*unnamed, {'payee_id': local}, {'payee_id': local}, {'payee_id': foreign}]
+        assert payee_names(connection, 'alpha', rows) == {local: 'Local vendor'}
+        assert len(queries) == 1
 
 
 def test_recurring_reads_are_bounded_and_preserve_current_occurrences(database):

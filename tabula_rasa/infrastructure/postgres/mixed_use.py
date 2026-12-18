@@ -28,6 +28,8 @@ class PostgresMixedUseRepository(EntityRepository):
         return self.project_many(connection, [row])[0]
 
     def project_many(self, connection, rows):
+        if not rows:
+            return []
         fields = expense_fields(connection, self.entity_id, [row['id'] for row in rows], mixed=True)
         payees = payee_names(connection, self.entity_id, rows)
         return [self._project(row, fields[row['id']], payees) for row in rows]

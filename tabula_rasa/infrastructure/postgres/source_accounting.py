@@ -29,6 +29,8 @@ def write_occurrence(connection, scope, data, *, entry_id=None, source_id=None):
 
 
 def tags_by_owner(connection, scope, table, column, identities):
+    if not identities:
+        return {}
     fields = {identity: {'tag_ids': [], 'tags': []} for identity in identities}
     for owner, tag_id, name in connection.execute(text(
         f'SELECT l.{column},t.id,t.name FROM {table} l JOIN tags t ON t.entity_id=l.entity_id AND t.id=l.tag_id '
@@ -67,9 +69,12 @@ def expense_fields(connection, scope, identities, *, mixed):
 
 
 def payee_names(connection, scope, rows):
+    ids = list({row['payee_id'] for row in rows if row['payee_id']})
+    if not ids:
+        return {}
     return dict(connection.execute(text(
         'SELECT id,name FROM payees WHERE entity_id=:scope AND id=ANY(:ids)'
-    ), {'scope': scope, 'ids': list({row['payee_id'] for row in rows if row['payee_id']})}).all())
+    ), {'scope': scope, 'ids': ids}).all())
 
 
 def write_tags(connection, scope, table, column, identity, tags):

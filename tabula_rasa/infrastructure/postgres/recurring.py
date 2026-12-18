@@ -39,6 +39,8 @@ class PostgresRecurringRepository(EntityRepository):
         return self.project_many(connection, [row])[0]
 
     def project_many(self, connection, rows):
+        if not rows:
+            return []
         tags = tags_by_owner(connection, self.entity_id, 'schedule_tags', 'schedule_id', [row['id'] for row in rows])
         return [self._project(row, tags[row['id']]) for row in rows]
 

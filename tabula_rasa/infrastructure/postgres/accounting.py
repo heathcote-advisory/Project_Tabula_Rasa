@@ -109,6 +109,8 @@ class PostgresTransactionRepository(_AccountingRepository):
         return self.project_many(connection, [row])[0]
 
     def project_many(self, connection, rows):
+        if not rows:
+            return []
         lines = {row['id']: [] for row in rows}
         for line in connection.execute(text(
             'SELECT * FROM postings WHERE entity_id=:scope AND entry_id=ANY(:ids) ORDER BY position'
