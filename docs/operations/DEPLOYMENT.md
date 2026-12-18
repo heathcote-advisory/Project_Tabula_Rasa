@@ -29,14 +29,15 @@ browser requests keeps the rolling handover pending within those same 21 attempt
 Each retry rechecks the candidate and access boundary before opening the page again.
 The release summary records the shell path or resource class and numeric HTTP status.
 
-Automatic production preflight and its manual diagnostic allow up to 300
-seconds for the serving instance to wake. Only the initial `/health/ready`
-probe retries Playwright request errors and HTTP 502, 503 or 504. Each request
-has at most 30 seconds and each pause at most three seconds, both bounded by
-the remaining time. HTTP 200 proceeds immediately. Other statuses or an
+Automatic staging and production preflights and the manual production
+diagnostic allow up to 300 seconds for the serving instance to wake.
+Only the initial `/health/ready` probe retries Playwright request errors
+and HTTP 502, 503 or 504. Each request has at most 30 seconds and each
+pause at most three seconds, both bounded by the remaining time.
+HTTP 200 proceeds immediately. Other statuses or an
 exhausted deadline stop preflight. Version, access and sign-in checks remain
-strict. This allowance does not extend the release window or change staging,
-protected private-origin smoke or post-deployment handover.
+strict. This allowance does not extend the production release window or
+change protected private-origin smoke or post-deployment handover.
 
 After automatic full-downtime schema maintenance, the shared public smoke also
 receives the verified prior revision. It checks version before readiness because

@@ -288,7 +288,7 @@ def test_ordinary_handover_keeps_readiness_strict(status):
     sleep.assert_not_called()
 
 
-def test_production_warmup_recovers_then_checks_the_entire_boundary():
+def test_preflight_warmup_recovers_then_checks_the_entire_boundary():
     from playwright.sync_api import Error, TimeoutError
 
     failures = iter([TimeoutError('private'), Error('private'), 502, 503, 504, 200])
@@ -315,7 +315,7 @@ def test_production_warmup_recovers_then_checks_the_entire_boundary():
 
 
 @pytest.mark.parametrize('duration', [30, 27.25])
-def test_production_readiness_caps_requests_and_sleep_at_five_minutes(duration):
+def test_preflight_readiness_caps_requests_and_sleep_at_five_minutes(duration):
     from playwright.sync_api import TimeoutError
 
     elapsed = 0
@@ -334,7 +334,7 @@ def test_production_readiness_caps_requests_and_sleep_at_five_minutes(duration):
         assert elapsed <= 300
 
     request.get.side_effect = get
-    with pytest.raises(smoke.NamedSmokeError, match='300 seconds') as error:
+    with pytest.raises(smoke.NamedSmokeError, match='Preflight readiness did not converge within 300 seconds') as error:
         smoke.named_probe(SimpleNamespace(request=request), 'c' * 40, warmup=True,
                           sleep=sleep, monotonic=lambda: elapsed)
     assert elapsed == 300
@@ -342,7 +342,7 @@ def test_production_readiness_caps_requests_and_sleep_at_five_minutes(duration):
 
 
 @pytest.mark.parametrize('status', [401, 404, 500])
-def test_production_warmup_rejects_unexpected_status_immediately(status):
+def test_preflight_warmup_rejects_unexpected_status_immediately(status):
     request, sleep = Mock(), Mock()
     request.get.return_value.status = status
     with pytest.raises(smoke.NamedSmokeError, match=f'HTTP {status}'):

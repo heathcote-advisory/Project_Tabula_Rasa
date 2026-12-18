@@ -293,6 +293,29 @@ def test_scheduled_production_rechecks_staging_and_records_actual_outcome(monkey
         status.assert_called_once_with("success")
 
 
+@pytest.mark.parametrize("ready", [True, False])
+def test_automatic_staging_warms_serving_instance_before_downtime(staging_release, monkeypatch, ready):
+    from tabula_rasa.deployment.smoke import NamedSmokeError
+
+    stage, invoke = staging_release
+    stage.smoke = None  # Exercise the default automatic release probe.
+    smoke = Mock(side_effect=None if ready else NamedSmokeError("Readiness timed out."))
+    monkeypatch.setattr(automatic_release, "named_smoke", smoke)
+
+    if ready:
+        assert invoke()["status"] == "smoke_passed"
+        assert smoke.call_args.kwargs["previous_release"] == PRIOR["release"]
+        assert smoke.call_args.kwargs["maintenance"] is True
+    else:
+        with pytest.raises(release.ReleaseError, match="Readiness timed out"):
+            invoke()
+        assert stage.actions == ["inspect"]
+    preflight = smoke.call_args_list[0]
+    assert preflight.args == (ENV["TABULA_RASA_PUBLIC_ORIGIN"], PRIOR["release"])
+    assert preflight.kwargs["warmup"] is True
+    assert callable(preflight.kwargs["emit"])
+
+
 def test_immediate_staging_uses_verified_full_downtime_on_free(staging_release):
     stage, invoke = staging_release
     stage.reopened = Mock(side_effect=AssertionError('The full public smoke already verified this origin.'))
