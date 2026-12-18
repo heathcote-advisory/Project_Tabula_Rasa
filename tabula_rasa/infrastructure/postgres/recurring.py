@@ -19,7 +19,7 @@ from .mixed_use import PostgresMixedUseRepository
 from .operations import repository_operation
 from .repository import EntityRepository, insert, new_object, record, replace
 from .snapshots import check_expected_snapshot
-from .source_accounting import tag_fields, write_occurrence, write_tags
+from .source_accounting import tags_by_owner, write_occurrence, write_tags
 
 
 SCHEDULE_COLUMNS = tuple(field for field in SCHEDULE_FIELDS if field not in {'kind', 'tag_ids'})
@@ -36,13 +36,21 @@ class PostgresRecurringRepository(EntityRepository):
         self.mixed = PostgresMixedUseRepository(database, entity_id)
 
     def project(self, connection, row):
+        return self.project_many(connection, [row])[0]
+
+    def project_many(self, connection, rows):
+        tags = tags_by_owner(connection, self.entity_id, 'schedule_tags', 'schedule_id', [row['id'] for row in rows])
+        return [self._project(row, tags[row['id']]) for row in rows]
+
+    @staticmethod
+    def _project(row, tags):
         result = record(row, 'recurring_schedules', SCHEDULE_COLUMNS)
         for field in ('anchor_date', 'start_date', 'end_date'):
             result[field] = row[field].isoformat() if row[field] else ''
         result.update(kind='Expense', recurrence_interval=str(row['recurrence_interval']))
         if row['business_use_percentage'] is not None:
             result['business_use_percentage'] = format(row['business_use_percentage'].normalize(), 'f')
-        result.update(tag_fields(connection, self.entity_id, 'schedule_tags', 'schedule_id', row['id']))
+        result.update(tags)
         return result
 
     @staticmethod
@@ -64,10 +72,28 @@ class PostgresRecurringRepository(EntityRepository):
 
     def snapshot(self, *, fresh=False):
         with repository_operation(self.database, read_only=True, require_outer=True) as connection:
+            # Start at occurrence ownership. A mixed projection inherits the
+            # association from its source, even if its posting date changed.
+            params = {'scope': self.entity_id}
+            entries = connection.execute(text("""
+                SELECT e.* FROM recurring_occurrences o
+                JOIN entries e ON e.entity_id=o.entity_id AND e.id=o.entry_id
+                WHERE o.entity_id=:scope AND e.projection_kind='simple' AND e.mixed_use_source_id IS NULL
+                UNION ALL
+                SELECT e.* FROM recurring_occurrences o
+                JOIN entries e ON e.entity_id=o.entity_id AND e.mixed_use_source_id=o.mixed_use_source_id
+                WHERE o.entity_id=:scope AND e.projection_kind='simple'
+                ORDER BY txn_date DESC, created_at DESC, id DESC
+            """), params).mappings().all()
+            sources = connection.execute(text("""
+                SELECT * FROM mixed_use_sources WHERE entity_id=:scope AND id IN (
+                    SELECT mixed_use_source_id FROM recurring_occurrences WHERE entity_id=:scope)
+                ORDER BY id
+            """), params).mappings().all()
             return RecurringSnapshot(
-                [self.project(connection, row) for row in self.rows(connection, 'recurring_schedules')],
-                [self.transactions.project(connection, row) for row in self.transactions.entry_rows(connection)],
-                [self.mixed.project(connection, row) for row in self.rows(connection, 'mixed_use_sources')],
+                self.project_many(connection, self.rows(connection, 'recurring_schedules')),
+                self.transactions.project_many(connection, entries),
+                self.mixed.project_many(connection, sources),
                 self.transactions.references(connection),
             )
 

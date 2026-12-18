@@ -56,7 +56,7 @@ export function RecurrenceFields<T extends { recurrence_unit: string; recurrence
 function GenerateOccurrences() {
   const session = useEntity(); const [through, setThrough] = useState(localDate); const [confirm, setConfirm] = useState(false);
   const [result, setResult] = useState<Schemas['ReconcileResult']>(); const [failure, setFailure] = useState<unknown>();
-  const mutation = useProtectedMutation(session, () => api.reconcileRecurring(session, { through_date: through }));
+  const mutation = useProtectedMutation(session, () => api.reconcileRecurring(session, { through_date: through }), { backgroundRefresh: true });
   async function generate() {
     setResult(undefined); setFailure(undefined);
     try { setResult(await mutation.mutateAsync()); } catch (error) { setFailure(error); }

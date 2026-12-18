@@ -23,6 +23,40 @@ it.each([0, 2])('reports %i queued schedules without claiming synchronous genera
   expect(reconcile).toHaveBeenCalledTimes(1);
 });
 
+it('confirms generation before refresh and reloads a failed list without regenerating', async () => {
+  let rejectRefresh!: (error: Error) => void;
+  const refresh = new Promise<never>((_, reject) => { rejectRefresh = reject; });
+  const list = vi.spyOn(api, 'recurring').mockResolvedValueOnce({ items: [] }).mockReturnValueOnce(refresh)
+    .mockResolvedValue({ items: [schedule] });
+  const reconcile = vi.spyOn(api, 'reconcileRecurring').mockResolvedValue({ generated_count: 3, attention_count: 0, execution_mode: 'explicit', queued_count: 0 });
+  render(<MemoryRouter><ScopeBoundary session={session}><RecurringPage /></ScopeBoundary></MemoryRouter>);
+  await screen.findByText('No records to edit');
+  await userEvent.click(screen.getByRole('button', { name: 'Generate due occurrences' }));
+  await userEvent.click(screen.getByRole('button', { name: 'Confirm generation' }));
+  expect(await screen.findByText(/Generated 3 occurrence/)).toBeVisible();
+  expect(screen.queryByRole('alertdialog')).toBeNull();
+  expect(list).toHaveBeenCalledTimes(2);
+  rejectRefresh(new ApiError('unexpected'));
+  expect(await screen.findByText('Loading failed')).toBeVisible();
+  expect(screen.getByText(/Generated 3 occurrence/)).toBeVisible();
+  await userEvent.click(screen.getByRole('button', { name: 'Reload' }));
+  expect(await screen.findByText('Subscription')).toBeVisible();
+  expect(reconcile).toHaveBeenCalledTimes(1);
+});
+
+it('reports a failed generation separately from a pending list refresh', async () => {
+  vi.spyOn(api, 'recurring').mockResolvedValueOnce({ items: [] }).mockReturnValue(new Promise<never>(() => {}));
+  const reconcile = vi.spyOn(api, 'reconcileRecurring').mockRejectedValue(new ApiError('unexpected'));
+  render(<MemoryRouter><ScopeBoundary session={session}><RecurringPage /></ScopeBoundary></MemoryRouter>);
+  await screen.findByText('No records to edit');
+  await userEvent.click(screen.getByRole('button', { name: 'Generate due occurrences' }));
+  await userEvent.click(screen.getByRole('button', { name: 'Confirm generation' }));
+  expect(await screen.findByText('Action unsuccessful')).toBeVisible();
+  expect(screen.queryByRole('alertdialog')).toBeNull();
+  expect(screen.queryByText(/Generated .* occurrence/)).toBeNull();
+  expect(reconcile).toHaveBeenCalledTimes(1);
+});
+
 const schedule: Schemas['Recurring'] = { id: 'schedule', baseline: 'loaded', name: 'Subscription', source_kind: 'transaction', status: 'active',
   start_date: '2026-01-01', recurrence_unit: 'month', recurrence_interval: '1', end_date: '', amount: '10.00', total_expense: '',
   business_use_percentage: '100', allocation_rationale: '', account_id: 'cash', category_id: 'office', payee_id: '', tag_ids: [], description: '', reference: '',

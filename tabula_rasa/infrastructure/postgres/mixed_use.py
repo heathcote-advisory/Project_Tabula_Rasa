@@ -11,7 +11,7 @@ from .accounting import PostgresTransactionRepository
 from .concurrency import lock_aggregates
 from .operations import repository_operation, selected_baselines
 from .repository import EntityRepository, insert, new_object, record, replace
-from .source_accounting import occurrence_fields, tag_fields, write_occurrence, write_tags, check_occurrence_schedule, confirm_occurrence
+from .source_accounting import expense_fields, payee_names, write_occurrence, write_tags, check_occurrence_schedule, confirm_occurrence
 
 
 SOURCE_FIELDS = ('id', 'total_expense', 'allocated_amount', 'account_id', 'category_id', 'payee_id',
@@ -25,24 +25,26 @@ class PostgresMixedUseRepository(EntityRepository):
         self.transactions = PostgresTransactionRepository(database, entity_id)
 
     def project(self, connection, row):
+        return self.project_many(connection, [row])[0]
+
+    def project_many(self, connection, rows):
+        fields = expense_fields(connection, self.entity_id, [row['id'] for row in rows], mixed=True)
+        payees = payee_names(connection, self.entity_id, rows)
+        return [self._project(row, fields[row['id']], payees) for row in rows]
+
+    @staticmethod
+    def _project(row, fields, payees):
         result = record(row, 'mixed_use_sources', SOURCE_FIELDS)
         result.update(kind='Expense', txn_date=row['txn_date'].isoformat(),
                       business_use_percentage=format(row['business_use_percentage'].normalize(), 'f'),
                       linked_transaction_id=row['expected_projection_entry_id'],
                       ledger_status='linked' if row['relationship_state'] == 'complete' else row['relationship_state'])
-        result.update(tag_fields(connection, self.entity_id, 'mixed_use_tags', 'source_id', row['id']))
-        result.update(occurrence_fields(connection, self.entity_id, source_id=row['id']))
-        result['payee'] = connection.scalar(text('SELECT name FROM payees WHERE entity_id=:scope AND id=:id'),
-                                            {'scope': self.entity_id, 'id': row['payee_id']}) or ''
-        result['receipt_references'] = [self.transactions.receipt_reference(doc) for doc in connection.execute(text(
-            'SELECT d.* FROM document_links l JOIN documents d ON d.entity_id=l.entity_id AND d.id=l.document_id '
-            'WHERE l.entity_id=:scope AND l.mixed_use_source_id=:id ORDER BY l.position'
-        ), {'scope': self.entity_id, 'id': row['id']}).mappings()]
+        result.update(fields, payee=payees.get(row['payee_id'], ''))
         return result
 
     def sources(self, *, fresh=False):
         with self.operation(read_only=True) as connection:
-            return [self.project(connection, row) for row in self.rows(connection, 'mixed_use_sources')]
+            return self.project_many(connection, self.rows(connection, 'mixed_use_sources'))
 
     def complete_pair(self, connection, row):
         if row['relationship_state'] != 'complete':

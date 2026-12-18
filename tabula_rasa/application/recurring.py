@@ -34,6 +34,13 @@ from .transactions import TransactionService
 from .mixed_use import MixedUseService
 
 
+def _by_schedule(rows):
+    grouped = {}
+    for row in rows:
+        grouped.setdefault(str(row.get("recurring_schedule_id") or "").strip(), []).append(row)
+    return grouped
+
+
 class RecurringService:
     def __init__(
         self,
@@ -55,14 +62,16 @@ class RecurringService:
         projections = {
             str(record.get("id", "")): record for record in snapshot.transactions
         }
-        records = dict(
-            transactions=snapshot.transactions,
-            mixed_sources=snapshot.mixed_sources,
-            projections=projections,
-        )
+        transactions = _by_schedule(snapshot.transactions)
+        sources = _by_schedule(snapshot.mixed_sources)
         schedules = []
         for stored in snapshot.schedules:
             schedule = decode_schedule(stored)
+            records = dict(
+                transactions=transactions.get(schedule["id"], ()),
+                mixed_sources=sources.get(schedule["id"], ()),
+                projections=projections,
+            )
             try:
                 schedule["next_due_date"] = next_due_for_schedule(schedule, **records)
             except (StorageValidationError, ValueError, TypeError):
@@ -217,16 +226,8 @@ class RecurringService:
         attention: dict[str, str] = {}
         transactions = snapshot.transactions
         mixed_sources = snapshot.mixed_sources
-        transactions_by_schedule: dict[str, list[Any]] = {}
-        mixed_sources_by_schedule: dict[str, list[Any]] = {}
-        for row in transactions:
-            transactions_by_schedule.setdefault(
-                str(row.get("recurring_schedule_id", "") or "").strip(), []
-            ).append(row)
-        for row in mixed_sources:
-            mixed_sources_by_schedule.setdefault(
-                str(row.get("recurring_schedule_id", "") or "").strip(), []
-            ).append(row)
+        transactions_by_schedule = _by_schedule(transactions)
+        mixed_sources_by_schedule = _by_schedule(mixed_sources)
         projections = {str(row.get("id", "")): row for row in transactions}
         accounts = snapshot.references.accounts
         categories = snapshot.references.categories
@@ -246,7 +247,7 @@ class RecurringService:
         for row in (*transactions, *mixed_sources):
             if (
                 str(row.get("recurring_schedule_id", "") or "").strip()
-                not in schedule_ids
+                not in schedule_values
             ):
                 _validate_recurring_provenance(row, "Recurring occurrence")
         mixed_sources_by_id = {str(row.get("id", "")): row for row in mixed_sources}
@@ -335,7 +336,8 @@ class RecurringService:
                         attention[schedule["id"]] = _PENDING_INITIAL_LINK
                         continue
                 if schedule["status"] != "active":
-                    self._clear_attention(schedule["id"])
+                    if schedule.get("attention_code"):
+                        self._clear_attention(schedule["id"])
                     continue
                 end = (
                     min(cutoff, schedule["end_date"])
@@ -345,15 +347,15 @@ class RecurringService:
                 existing = existing_recurring_dates(
                     schedule["id"],
                     schedule.get("source_kind", "transaction"),
-                    transactions=transactions,
-                    mixed_sources=mixed_sources,
+                    transactions=transactions_by_schedule.get(schedule["id"], ()),
+                    mixed_sources=mixed_sources_by_schedule.get(schedule["id"], ()),
                     projections=projections,
                 )
                 latest = latest_current_occurrence_date(
                     schedule["id"],
                     schedule.get("source_kind"),
-                    transactions=transactions,
-                    mixed_sources=mixed_sources,
+                    transactions=transactions_by_schedule.get(schedule["id"], ()),
+                    mixed_sources=mixed_sources_by_schedule.get(schedule["id"], ()),
                     projections=projections,
                 )
                 candidate_start = _as_date(schedule["start_date"])
@@ -407,5 +409,6 @@ class RecurringService:
                 if raise_on_error:
                     raise
             else:
-                self._clear_attention(schedule["id"])
+                if schedule.get("attention_code"):
+                    self._clear_attention(schedule["id"])
         return {"generated": generated, "attention": attention}

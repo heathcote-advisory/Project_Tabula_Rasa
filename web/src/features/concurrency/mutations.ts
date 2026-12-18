@@ -4,13 +4,19 @@ import { resourceKey } from '../../api/query';
 
 const affectedResources = ['vehicles', 'accounts', 'categories', 'payees', 'tags', 'transactions', 'journals', 'mileage', 'documents', 'ledger', 'reports', 'assets', 'recurring', 'mixed-use'];
 
-export function useProtectedMutation<T, R = unknown>(session: Session, mutationFn: (data: T) => Promise<R>, registerSave?: (data: T) => boolean) {
+export function useProtectedMutation<T, R = unknown>(session: Session, mutationFn: (data: T) => Promise<R>, options: {
+  registerSave?: (data: T) => boolean;
+  backgroundRefresh?: boolean;
+} = {}) {
   const cache = useQueryClient();
   return useMutation({ mutationFn, retry: false, onSettled: (_, error, data) => {
-    const resources = !error && registerSave?.(data)
+    const resources = !error && options.registerSave?.(data)
       ? ['transactions', 'journals', 'reports', 'assets', 'recurring', 'mixed-use']
       : affectedResources;
-    return Promise.all(resources.map(resource => cache.invalidateQueries({ queryKey: resourceKey(session, resource) })));
+    const refresh = Promise.all(resources.map(resource => cache.invalidateQueries({ queryKey: resourceKey(session, resource) })));
+    // Active queries own their read errors and reload controls.
+    if (options.backgroundRefresh) return;
+    return refresh;
   } });
 }
 
