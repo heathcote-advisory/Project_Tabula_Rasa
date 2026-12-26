@@ -112,7 +112,7 @@ hosted execution. Keep credentials and recovery contents in private custody.
 | Main CI and image publication | Successful main-push Repository CI; image build publishes an immutable GHCR digest with release SHA, schema and verified linux/amd64 runtime digest | Failed CI/build supplies no eligible release. Inspect the failed job; do not deploy a moving tag. |
 | Automatic staging | Enabled staging job verifies the candidate and prior live image, checks supersession, checks the bound schema, applies any supported forward path, restarts and passes named-user smoke | Inspect the exact failed step and live provider state. A successful build or healthy prior image does not prove candidate success. |
 | Staging handoff | Record release SHA, requested/runtime digests, schema, run ID/attempt, Render deployment, origin, verification time and successful staging artifact | Production requires evidence from successful immediate staging promotion, no older than seven days, with the same immutable image still live. A same-image redeployment must pass current version/readiness checks. Manual staging or rollback alone is insufficient. |
-| Schema-changing promotion | Staging starts immediately. Enabled production starts at the next eligible 03:00 Eastern window. Maintenance applies a reviewed forward path after isolating and draining writers. | A missing safeguard blocks promotion. Once maintenance starts, inspect the failed phase and use the incident procedure. |
+| Schema-changing promotion | Staging starts immediately. Enabled production starts at the next eligible 03:00 Eastern window unless an operator starts [intraday maintenance](#intraday-production-maintenance) sooner. Maintenance applies a reviewed forward path after isolating and draining writers. | A missing safeguard blocks promotion. Once maintenance starts, inspect the failed phase and use the incident procedure. |
 | Production activation | Owner approves unattended promotion once after hosted verification and configuration review. Routine releases use the exact staging-verified digest. | Keep unattended promotion disabled until authorized. Review any failed attempt before rearming. |
 | Emergency manual production promotion | Dispatch on protected main with the exact staged digest, automatic staging run, expected live production image and recovery-record hash | Preflight must pass again with the candidate's verified code before migration/deploy. Changed staging or production state requires fresh review. |
 | Production verification | Provider requested/runtime digest relationship, expected version, readiness and named-user smoke all pass; retain summary and timestamps | A live but unhealthy named candidate requires operator containment and the reviewed compatible rollback/forward-repair decision. No automatic schema downgrade. |
@@ -347,7 +347,7 @@ Ordinary manual promotions require the deployed database to already match the
 candidate image's schema. A schema mismatch requires a reviewed maintenance or
 compatibility procedure before retrying.
 
-Automatic staging and scheduled production can apply reviewed forward schema
+Automatic staging, scheduled production and intraday maintenance can apply reviewed forward schema
 changes under the [approved forward release procedure](#schedule-an-approved-forward-release).
 Unknown or unsupported revisions stop before migration. PostgreSQL `upgrade`
 owns forward migrations. Startup and readiness never run it. Bootstrap is
@@ -508,6 +508,42 @@ reference format and live bindings. Backup retention and restore readiness are
 verified by the operator under the [database recovery procedure](DATABASE_RECOVERY.md).
 Avoid concurrent Render configuration changes, manual deploys, or other migrators
 during the release window.
+
+### Intraday production maintenance
+
+Use **Actions → Intraday production maintenance** for an authorized release
+outside the nightly schedule. This can interrupt service. The ordinary
+**Promote commercial production** workflow still requires a compatible
+schema. Intraday maintenance shares the nightly production queue, flags,
+writer isolation, recovery checks, migration rules and attempt record.
+
+1. Review the [maintenance plan](#plan-a-forward-schema-maintenance-window).
+   Confirm operator coverage, recovery evidence and a fresh backup before
+   dispatch. Both production enablement flags must be on. Use a release
+   operator account with repository write access. The configured NAS dispatch
+   identity cannot use this workflow.
+2. Verify the current main commit passed Repository CI and the **Commercial
+   release image** build and automatic staging deployment. Run **Production
+   preflight diagnostics** and review the result. Copy the numeric ID after
+   `/actions/runs/` from the release image run, not the CI or diagnostics run.
+3. Choose **Run workflow** on `main`, enter that staging run ID and type
+   `RELEASE` to authorize production deployment and possible downtime.
+   The staged revision must match main at dispatch. The staging artifact and
+   successful build and deployment must already exist at dispatch time.
+   The 30-minute start limit includes queue time and preflight. After expiry
+   inspect the result before submitting a fresh request. Reruns are excluded.
+4. Verify the job actually ran and inspect the summary for `smoke_passed`,
+   the matching release and digest, and the recovery checkpoint. A healthy
+   `already_live_and_ready` result requires no action. A skipped job does
+   not establish release success. Follow the [incident procedure](INCIDENT_RESPONSE.md#scheduled-schema-window-failure)
+   for failed attempts. Neither the nightly job nor a new dispatch can retry
+   an unresolved attempt by changing the trigger.
+
+The normal 03:00 Eastern cutoff still applies to scheduled and NAS releases.
+The manual path uses GitHub's workflow creation time as its own cutoff.
+It cannot select an arbitrary image, supply a migration list or override
+worker qualification. For schema changes the workflow verifies another
+recovery point after draining writers and before applying the upgrade.
 
 ### Diagnose release timing and production preflight
 

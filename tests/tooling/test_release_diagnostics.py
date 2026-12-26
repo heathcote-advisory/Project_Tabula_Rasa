@@ -1,21 +1,41 @@
 from datetime import datetime, timezone
 from pathlib import Path
-import shutil
-import subprocess
-import sys
 from types import SimpleNamespace
 from unittest.mock import Mock
 
 import pytest
 import yaml
 
-from tabula_rasa.deployment import preflight, release, smoke
+from tabula_rasa.deployment import preflight, promotion_event, release, smoke
 
 WORKFLOWS = Path(__file__).resolve().parents[2] / ".github/workflows"
 
 
 def workflow(name):
     return yaml.load((WORKFLOWS / name).read_text(), Loader=yaml.BaseLoader)
+
+
+def test_intraday_dispatch_uses_production_queue_and_excludes_nas():
+    config = workflow("commercial-maintenance.yml")
+    assert set(config["on"]) == {"workflow_dispatch"}
+    fields = config["on"]["workflow_dispatch"]["inputs"]
+    assert set(fields) == {"staging_run", "confirm"}
+    assert all(field["required"] == "true" and field["type"] == "string" for field in fields.values())
+    assert config["permissions"]["deployments"] == "write"
+    job = config["jobs"]["production"]
+    assert job["uses"] == "./.github/workflows/commercial-promote.yml"
+    assert job["with"] == {"environment": "production", "automatic": "true",
+                           "staging_run": "${{ inputs.staging_run }}"}
+    shared = workflow("commercial-promote.yml")["jobs"]["deploy"]
+    for clause in ("github.event_name == 'workflow_dispatch'", "github.ref == 'refs/heads/main'",
+                   "github.run_attempt == 1", "github.actor_id != vars.NAS_RELEASE_ACTOR_ID",
+                   "vars.COMMERCIAL_PRODUCTION_ENABLED == 'true'", "vars.COMMERCIAL_AUTO_PRODUCTION_ENABLED == 'true'"):
+        assert clause in job["if"] and clause in shared["if"]
+    assert ("(github.actor_id != vars.NAS_RELEASE_ACTOR_ID && github.workflow_ref == "
+            "format('{0}/.github/workflows/commercial-maintenance.yml@refs/heads/main', github.repository))"
+            in " ".join(shared["if"].split()))
+    step = next(step for step in shared["steps"] if step.get("id") == "automatic")
+    assert step["env"]["MAINTENANCE_CONFIRM"] == "${{ github.event.inputs.confirm }}"
 
 
 def test_nas_dispatch_shares_schedule_gates_queue_and_release_path():
@@ -42,28 +62,33 @@ def test_nas_dispatch_shares_schedule_gates_queue_and_release_path():
 
 @pytest.mark.parametrize(("event", "caller", "module"), [
     ("workflow_dispatch", "commercial-preflight", "preflight"),
+    ("workflow_dispatch", "commercial-maintenance", "automatic_release"),
     ("workflow_dispatch", "commercial-schema-window", "automatic_release"),
     ("workflow_dispatch", "commercial-production", None),
     ("workflow_dispatch", "unknown", None),
+    ("schedule", "commercial-maintenance", None),
+    ("workflow_run", "commercial-preflight", None),
     ("schedule", "commercial-schema-window", "automatic_release"),
     ("workflow_run", "commercial-image", "automatic_release"),
 ])
 def test_automatic_step_routes_by_event_and_exact_dispatch_caller(event, caller, module, monkeypatch):
-    bash = "C:/Program Files/Git/bin/bash.exe" if sys.platform == "win32" else "bash"
-    if not shutil.which(bash):
-        pytest.skip("Requires the Actions Bash shell")
     job = workflow("commercial-promote.yml")["jobs"]["deploy"]
     step = next(step for step in job["steps"] if step.get("id") == "automatic")
+    assert step["run"] == "python -m tabula_rasa.deployment.promotion_event"
     monkeypatch.setenv("GITHUB_REPOSITORY", "owner/repo")
     monkeypatch.setenv("GITHUB_EVENT_NAME", event)
     monkeypatch.setenv("GITHUB_WORKFLOW_REF", f"owner/repo/.github/workflows/{caller}.yml@refs/heads/main")
-    # Exercise the real case statement with a stub in place of the release command.
-    result = subprocess.run([bash, "--noprofile", "--norc", "-c", 'python() { echo "$@"; }\n' + step["run"]],
-                            capture_output=True, text=True)
+    commands = Mock()
+    monkeypatch.setattr(promotion_event.preflight, "main", commands.preflight)
+    monkeypatch.setattr(promotion_event.automatic_release, "main", commands.automatic_release)
     if module:
-        assert result.returncode == 0 and result.stdout.strip() == f"-m tabula_rasa.deployment.{module}"
+        promotion_event.main()
+        assert len(commands.mock_calls) == 1
+        getattr(commands, module).assert_called_once_with()
     else:
-        assert result.returncode == 1 and not result.stdout
+        with pytest.raises(SystemExit, match="Unexpected promotion"):
+            promotion_event.main()
+        assert not commands.mock_calls
 
 
 def test_manual_inspection_dispatch_is_read_only_and_isolated_from_release_events():

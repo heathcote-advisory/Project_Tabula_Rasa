@@ -145,11 +145,46 @@ def test_production_attempt_is_recorded_and_a_failed_digest_requires_rearming():
     assert all("body" not in call.kwargs for call in github.call_args_list)
 
 
-@pytest.mark.parametrize("include_source", [True, False])
-def test_scheduled_worker_fence_uses_qualified_schemas_instead_of_manual_list(monkeypatch, include_source):
+INTRADAY = {
+    "GITHUB_WORKFLOW_REF": "owner/repo/.github/workflows/commercial-maintenance.yml@refs/heads/main",
+    "GITHUB_REF": "refs/heads/main", "GITHUB_EVENT_NAME": "workflow_dispatch", "GITHUB_RUN_ID": "987",
+    "GITHUB_SHA": CANDIDATE["release"], "GH_TOKEN": "fixture", "MAINTENANCE_CONFIRM": "RELEASE",
+    "PRODUCTION_STAGING_RUN": "123", "TABULA_RASA_ENVIRONMENT": "production",
+    "COMMERCIAL_AUTO_PRODUCTION_ENABLED": "true", "STAGING_RENDER_SERVICE_ID": "srv-other",
+    "STAGING_RENDER_API_KEY": "fixture",
+}
+NOON = NOW + timedelta(hours=9)
+
+
+@pytest.mark.parametrize("change", [
+    {"GITHUB_REF": "refs/heads/other"}, {"GITHUB_EVENT_NAME": "schedule"}, {"GITHUB_RUN_ATTEMPT": "2"},
+    {"MAINTENANCE_CONFIRM": "release"}, {"PRODUCTION_STAGING_RUN": "12x"},
+])
+def test_invalid_dispatch_never_reaches_providers(change):
+    provider = Mock()
+    with pytest.raises(release.ReleaseError, match="Dispatch from main"):
+        automatic_release.run({**ENV, **INTRADAY, **change}, read=provider, github=provider, now=lambda: NOON)
+    provider.assert_not_called()
+
+
+@pytest.mark.parametrize("age, overrides", [
+    (30, {}), (-1, {}), (1, {"GITHUB_SHA": PRIOR["release"]}), (1, {"PRODUCTION_STAGING_RUN": "456"}),
+])
+def test_dispatch_rejects_expired_or_changed_selection(monkeypatch, age, overrides):
+    github = Mock(return_value={"created_at": (NOON - timedelta(minutes=age)).isoformat()})
+    monkeypatch.setattr(release, "live_image", Mock(return_value=(IMAGE, CANDIDATE)))
+    monkeypatch.setattr(automatic_release, "staging_run", Mock(return_value="123"))
+    with pytest.raises(release.ReleaseError, match="expired|Live staging"):
+        automatic_release.run({**ENV, **INTRADAY, **overrides}, github=github, now=lambda: NOON)
+    github.assert_called_once_with("/repos/owner/repo/actions/runs/987", "fixture", github=True)
+
+
+@pytest.mark.parametrize("mode", ["scheduled", "missing_source", "intraday", "expired"])
+def test_production_worker_fence_uses_qualified_schemas_instead_of_manual_list(monkeypatch, mode):
     from tabula_rasa.deployment import production, schema_window, worker_compatibility
     from tests.tooling.test_worker_compatibility import ENV as WORKER_ENV
 
+    include_source = mode != "missing_source"
     environ = {**ENV, **WORKER_ENV, "TABULA_RASA_ENVIRONMENT": "production",
                "COMMERCIAL_AUTO_PRODUCTION_ENABLED": "true", "STAGING_RENDER_SERVICE_ID": "srv-stageother",
                "STAGING_RENDER_API_KEY": "fixture", "WINDOW_WORKER_ROLE": "recurring_worker",
@@ -177,7 +212,38 @@ def test_scheduled_worker_fence_uses_qualified_schemas_instead_of_manual_list(mo
     monkeypatch.setattr(release, "verify_prior_release", Mock())
     monkeypatch.setattr(schema_window, "verify_no_jobs", Mock())
     maintenance = Mock(return_value={"status": "smoke_passed"})
-    if include_source:
+    if mode in {"intraday", "expired"}:
+        monkeypatch.setattr(production, "production_target", Mock())
+        monkeypatch.setattr(automatic_release, "journal", Mock())
+
+        def maintain(env, **kwargs):
+            assert not kwargs["preflight_only"]
+            assert env["PRODUCTION_STAGING_RUN"] == "123"
+            assert kwargs["plan"]["image"] == IMAGE
+            assert env["WINDOW_WORKER_COMPATIBLE_SCHEMAS"] == ",".join([PRIOR["schema"], CANDIDATE["schema"]])
+            kwargs["revalidate"]()
+            kwargs["revalidate"](check_start=False)
+            return {"status": "smoke_passed"}
+
+        requested = NOON - timedelta(minutes=4)
+        github = Mock(return_value={"created_at": requested.isoformat()})
+        after_record = requested + timedelta(minutes=30) if mode == "expired" else NOON
+        clock = Mock(side_effect=[NOON, NOON, after_record])
+
+        def dispatch():
+            return automatic_release.run({**environ, **INTRADAY}, github=github, verify=Mock(),
+                                         maintenance=maintain, now=clock)
+
+        if mode == "expired":
+            with pytest.raises(release.ReleaseError, match="expired"):
+                dispatch()
+            automatic_release.journal.return_value.assert_called_once_with("failure")
+        else:
+            assert dispatch()["status"] == "smoke_passed"
+            automatic_release.journal.assert_called_once()
+            automatic_release.journal.return_value.assert_called_once_with("success")
+            assert production.staging_evidence.call_args.kwargs["cutoff"] == requested
+    elif include_source:
         automatic_release.run(environ, read=Mock(), verify=Mock(), maintenance=maintenance, now=lambda: NOW)
         assert maintenance.call_args.args[0]["WINDOW_WORKER_COMPATIBLE_SCHEMAS"] == ",".join(
             [PRIOR["schema"], CANDIDATE["schema"]]

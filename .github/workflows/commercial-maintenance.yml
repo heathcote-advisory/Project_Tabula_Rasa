@@ -1,0 +1,29 @@
+name: Intraday production maintenance
+on:
+  workflow_dispatch:
+    inputs:
+      staging_run:
+        description: Successful Commercial release image run ID for the current main commit
+        required: true
+        type: string
+      confirm:
+        description: Type RELEASE to deploy to production now and allow downtime for migrations
+        required: true
+        type: string
+permissions:
+  contents: read
+  actions: read
+  packages: read
+  deployments: write
+jobs:
+  production:
+    if: >-
+      github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' &&
+      github.run_attempt == 1 && github.actor_id != vars.NAS_RELEASE_ACTOR_ID &&
+      vars.COMMERCIAL_PRODUCTION_ENABLED == 'true' && vars.COMMERCIAL_AUTO_PRODUCTION_ENABLED == 'true'
+    uses: ./.github/workflows/commercial-promote.yml
+    with:
+      environment: production
+      automatic: true
+      staging_run: ${{ inputs.staging_run }}
+    secrets: inherit
