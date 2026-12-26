@@ -113,8 +113,36 @@ it('preserves staged files when navigation is cancelled and clears them on restr
   expect(screen.queryByRole('region', { name: 'Tabula Rasa source rows' })).not.toBeInTheDocument();
 });
 
+it('shows every resolved posting including the final zero and blocks a closed month', async () => {
+  const rows = Array.from({ length: 21 }, (_, i) => ({
+    Reference: 'QBO-21', Memo: 'Links', Date: '2026-01-01', 'Account type': 'account',
+    Account: 'Bank', Debit: '', Credit: '0.00', Payee: 'Vendor', Description: `Link ${i + 1}`,
+  }));
+  vi.spyOn(api, 'previewJournalCsv').mockResolvedValue({
+    columns: Object.keys(rows[0]), source_rows: rows, total_rows: 21, journal_count: 1,
+    ready: 0, debits: '0.00', credits: '0.00', duplicates: [], conflicts: [], missing_targets: [],
+    errors: ['Row 2: accounting period is closed.'],
+    journals: [{ reference: 'QBO-21', status: 'blocked', locked: true, debits: '0.00', credits: '0.00',
+      postings: rows.map((_, i) => ({ row: i + 2, target: 'Assets › Bank', payee: 'Vendor' })) }],
+  });
+  render(<RouterProvider router={createTestRouter(['/data'])} />);
+  const section = within(await screen.findByRole('region', { name: 'Import journal CSV' }));
+  await userEvent.upload(section.getByLabelText('Journal CSV file'), file);
+  await userEvent.click(await section.findByText(/Blocked.*Closed period/));
+  const table = within(section.getByRole('region', { name: 'Postings for QBO-21' }));
+  expect(table.getAllByRole('row')).toHaveLength(22);
+  expect(table.getAllByText('Assets › Bank')).toHaveLength(21);
+  expect(table.getAllByText('Vendor')).toHaveLength(21);
+  const last = table.getAllByRole('row').at(-1)!;
+  expect(within(last).getByText('Link 21')).toBeVisible();
+  const cells = within(last).getAllByRole('cell');
+  expect(cells[2]).toBeEmptyDOMElement();
+  expect(cells[3]).toHaveTextContent('0.00');
+  expect(section.getByRole('button', { name: 'Import journals' })).toBeDisabled();
+});
+
 it('previews complete journals, blocks invalid or identical files and submits explicitly', async () => {
-  const preview: Schemas['JournalCsvPreview'] = { columns: ['Reference'], source_rows: [{ Reference: 'QBO-7' }],
+  const preview: Schemas['JournalCsvPreview'] = { columns: ['Reference'], journals: [], source_rows: [{ Reference: 'QBO-7' }],
     journal_count: 2, total_rows: 5, ready: 2, debits: '290.25', credits: '290.25', duplicates: [], conflicts: [], missing_targets: [], errors: [] };
   vi.spyOn(api, 'previewJournalCsv').mockResolvedValueOnce({ ...preview, errors: ['Row 3: Missing both account and amount.'] })
     .mockResolvedValueOnce({ ...preview, duplicates: ['QBO-7', 'QBO-8'], ready: 0 }).mockResolvedValue(preview);

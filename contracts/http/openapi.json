@@ -3256,6 +3256,77 @@
         "title": "JournalCreate",
         "type": "object"
       },
+      "JournalCsvGroup": {
+        "additionalProperties": false,
+        "properties": {
+          "credits": {
+            "title": "Credits",
+            "type": "string"
+          },
+          "debits": {
+            "title": "Debits",
+            "type": "string"
+          },
+          "locked": {
+            "title": "Locked",
+            "type": "boolean"
+          },
+          "postings": {
+            "items": {
+              "$ref": "#/components/schemas/JournalCsvPosting"
+            },
+            "title": "Postings",
+            "type": "array"
+          },
+          "reference": {
+            "title": "Reference",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "ready",
+              "duplicate",
+              "blocked"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "reference",
+          "status",
+          "locked",
+          "debits",
+          "credits",
+          "postings"
+        ],
+        "title": "JournalCsvGroup",
+        "type": "object"
+      },
+      "JournalCsvPosting": {
+        "additionalProperties": false,
+        "properties": {
+          "payee": {
+            "title": "Payee",
+            "type": "string"
+          },
+          "row": {
+            "title": "Row",
+            "type": "integer"
+          },
+          "target": {
+            "title": "Target",
+            "type": "string"
+          }
+        },
+        "required": [
+          "row",
+          "target",
+          "payee"
+        ],
+        "title": "JournalCsvPosting",
+        "type": "object"
+      },
       "JournalCsvPreview": {
         "additionalProperties": false,
         "properties": {
@@ -3299,6 +3370,13 @@
             "title": "Journal Count",
             "type": "integer"
           },
+          "journals": {
+            "items": {
+              "$ref": "#/components/schemas/JournalCsvGroup"
+            },
+            "title": "Journals",
+            "type": "array"
+          },
           "missing_targets": {
             "items": {
               "type": "string"
@@ -3329,6 +3407,7 @@
           "columns",
           "source_rows",
           "total_rows",
+          "journals",
           "journal_count",
           "ready",
           "debits",

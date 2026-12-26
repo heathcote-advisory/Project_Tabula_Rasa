@@ -8,7 +8,7 @@ from uuid import NAMESPACE_URL, uuid5
 
 from .import_files import read_csv_upload
 from tabula_rasa.errors import StorageValidationError
-from tabula_rasa.hierarchy import import_index
+from tabula_rasa.hierarchy import hierarchy_paths, import_index
 from tabula_rasa.journal import prepare_journal_postings
 from tabula_rasa.reference_data import as_bool
 
@@ -71,14 +71,16 @@ def _same(entry, current):
             == [[line[k] for k in keys] for line in current["postings"]])
 
 
-def plan_journals(rows, scope, refs, existing):
+def plan_journals(rows, scope, refs, existing, *, closed_months=()):
     """Return preview and complete candidates. Any error blocks the entire batch."""
     with localcontext() as context:
         context.prec = 32  # 1,000 numeric(28,2) values
-        return _plan(rows, scope, refs, existing)
+        return _plan(rows, scope, refs, existing, closed_months)
 
 
-def _plan(rows, scope, refs, existing):
+def _plan(rows, scope, refs, existing, closed_months):
+    paths = {"account": hierarchy_paths(refs.accounts.values()), "category": hierarchy_paths(refs.categories.values())}
+    journals = []
     targets = {"account": import_index(refs.accounts.values(), str), "category": import_index(refs.categories.values(), str)}
     payees = import_index(refs.payees.values(), str)
     errors, duplicates, pending = [], [], []
@@ -95,9 +97,14 @@ def _plan(rows, scope, refs, existing):
         start = len(errors)
         identity = journal_identity(scope, reference)
         lines = []
+        journal = dict(reference=reference, status="blocked", locked=False, postings=[])
+        journals.append(journal)
+        group_debit = group_credit = Decimal(0)
         if not re.fullmatch(r"QBO-[0-9]+", reference):
             errors.append(f"Row {first_number}: expected QBO- followed by a numeric transaction ID.")
         for number, row in group:
+            posting = dict(row=number, target="", payee="")
+            journal["postings"].append(posting)
             try:
                 if any("\x00" in cell for cell in row.values()):
                     raise ValueError("Remove null characters.")
@@ -108,25 +115,33 @@ def _plan(rows, scope, refs, existing):
                 if not re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}", row["Date"]):
                     raise ValueError("Expected YYYY-MM-DD.")
                 try:
-                    date.fromisoformat(row["Date"])
+                    month = date.fromisoformat(row["Date"]).replace(day=1)
+                    journal["locked"] = month in closed_months
                 except ValueError:
                     raise ValueError("Invalid calendar date.") from None
                 dr, cr = _money(row["Debit"]), _money(row["Credit"])
-                debit += dr
-                credit += cr
+                group_debit += dr
+                group_credit += cr
                 if bool(row["Debit"]) == bool(row["Credit"]):
                     raise ValueError("Enter exactly one debit or credit, including explicit zero.")
                 kind = row["Account type"]
                 if kind not in targets:
                     raise ValueError("Account type must be account or category.")
+                target_id = _resolve(targets[kind], kind, row["Account"], missing)
+                posting["target"] = paths[kind][target_id]
+                payee_id = _resolve(payees, "payee", row["Payee"], missing) if row["Payee"] else ""
+                if payee_id:
+                    posting["payee"] = refs.payees[payee_id]["name"]
                 lines.append(dict(
                     id=str(uuid5(identity, str(len(lines)))), target_type=kind,
-                    target_id=_resolve(targets[kind], kind, row["Account"], missing),
-                    payee_id=_resolve(payees, "payee", row["Payee"], missing) if row["Payee"] else "",
+                    target_id=target_id, payee_id=payee_id,
                     side="Debit" if row["Debit"] else "Credit", amount=dr + cr, description=row["Description"],
                 ))
             except ValueError as error:
                 errors.append(f"Row {number}: {error}")
+        journal.update(debits=format(group_debit, ".2f"), credits=format(group_credit, ".2f"))
+        debit += group_debit
+        credit += group_credit
         matches = existing.get(reference, [])
         before_match = len(errors)
         if len(matches) > 1:
@@ -147,14 +162,18 @@ def _plan(rows, scope, refs, existing):
             continue
         entry = dict(entry_id=str(identity), txn_date=first["Date"], description=first["Memo"].strip(),
                      reference=reference, postings=postings)
-        if not matches:
-            pending.append(entry)
-        elif _same(entry, matches[0]):
+        if matches and _same(entry, matches[0]):
+            journal["status"] = "duplicate"
             duplicates.append(reference)
-        else:
+        elif matches:
             conflicts.append(reference)
             errors.append(f"Row {first_number}: reference conflicts with a changed journal.")
+        elif journal["locked"]:
+            errors.append(f"Row {first_number}: accounting period is closed. Review the date or contact the bookkeeper.")
+        else:
+            journal["status"] = "ready"
+            pending.append(entry)
 
-    return dict(journal_count=len(groups), total_rows=len(rows), ready=len(pending),
+    return dict(journals=journals, journal_count=len(groups), total_rows=len(rows), ready=len(pending),
                 debits=format(debit, ".2f"), credits=format(credit, ".2f"),
                 duplicates=duplicates, conflicts=conflicts, missing_targets=list(missing), errors=errors), pending

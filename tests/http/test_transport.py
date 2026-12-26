@@ -62,6 +62,35 @@ def client(runtime):
         yield client
 
 
+def test_journal_preview_keeps_all_postings_and_rejects_invalid_files(client, runtime):
+    from tabula_rasa.application.journal_csv import plan_journals
+    from tabula_rasa.application.journals import JournalService
+    from tests.test_journal_csv import HEADER, ZERO, references
+
+    repository = Mock()
+    repository.import_csv.side_effect = lambda rows, commit: plan_journals(rows, "alpha", references(), {})[0]
+    runtime.services.return_value.journals = JournalService(repository)
+    path = "/api/v1/entities/alpha/imports/journals/preview"
+    headers = {"Content-Type": "application/octet-stream", "Origin": "http://testserver", "X-CSRF-Token": "test-csrf"}
+    content = (HEADER + ZERO * 10 + ZERO.splitlines()[0]).encode()
+    assert client.post(path, headers=headers, content=content).status_code == 403
+    runtime.resolve_context = lambda _: RequestContext(
+        "actor", "organization", "alpha", frozenset({"bookkeeping:read", "bookkeeping:write", "bookkeeping:import"}),
+        "session-1", "test-csrf",
+    )
+    response = client.post(path, headers=headers, content=content)
+    assert response.status_code == 200
+    preview = response.json()
+    assert len(preview["source_rows"]) == len(preview["journals"][0]["postings"]) == 21
+    assert preview["journals"][0]["postings"][-1] == {"row": 22, "target": "Trading Asset", "payee": ""}
+    assert preview["source_rows"][-1]["Debit"] == "0.00" and preview["source_rows"][-1]["Credit"] == ""
+    invalid = client.post(path, headers=headers, content=b"bad header").json()
+    assert invalid["errors"] and invalid["journals"] == [] and invalid["ready"] == 0
+    assert client.post(path.replace("alpha", "beta"), headers=headers, content=content).status_code == 403
+    repository.import_csv.assert_called_once()
+    assert repository.import_csv.call_args.kwargs == {"commit": False}
+
+
 def test_read_and_create_delegate_without_transport_domain_rules(client, runtime):
     response = client.get("/api/v1/entities/alpha/accounts?active_only=false")
     assert response.status_code == 200

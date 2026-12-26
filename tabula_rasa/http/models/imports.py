@@ -51,7 +51,23 @@ class TransactionImportResult(DTO):
     transaction_ids: list[str]
 
 
+class JournalCsvPosting(DTO):
+    row: int
+    target: str
+    payee: str
+
+
+class JournalCsvGroup(DTO):
+    reference: str
+    status: Literal["ready", "duplicate", "blocked"]
+    locked: bool
+    debits: str
+    credits: str
+    postings: list[JournalCsvPosting]
+
+
 class JournalCsvPreview(TransactionCsvPreview):
+    journals: list[JournalCsvGroup]
     journal_count: int
     ready: int
     debits: str

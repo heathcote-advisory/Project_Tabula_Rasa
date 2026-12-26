@@ -102,7 +102,7 @@ async def preview_journal_csv(entity_id: str, request: Request, context: Context
             try:
                 summary = service.import_csv(content)
             except StorageValidationError as error:
-                return JournalCsvPreview(columns=COLUMNS, source_rows=[], total_rows=0, journal_count=0,
+                return JournalCsvPreview(columns=COLUMNS, journals=[], source_rows=[], total_rows=0, journal_count=0,
                                          ready=0, debits="0.00", credits="0.00", duplicates=[],
                                          conflicts=[], missing_targets=[], errors=[str(error)])
         return JournalCsvPreview(columns=COLUMNS, **summary)

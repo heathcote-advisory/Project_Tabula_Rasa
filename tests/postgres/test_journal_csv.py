@@ -43,6 +43,27 @@ def test_preview_concurrent_retries_register_edit_and_isolation(database, commer
     assert len(alpha.journals.list()) == 3
 
 
+def test_period_preview_is_scoped_and_close_after_preview_blocks_the_batch(database, commercial):
+    from tests.postgres.test_periods import close, operator
+    from tabula_rasa.infrastructure.postgres.periods import PostgresPeriodRepository
+
+    alpha, beta, (client, _), _ = commercial
+    close(database, beta, "2026-01-01")
+    result = upload(client, "journals/preview", DATA).json()
+    assert result["ready"] == 2
+    assert result["journals"][1]["postings"][0] == {"row": 4, "target": "sales", "payee": "Vendor"}
+    close(database, alpha, "2026-01-01")
+    before = snapshot(database)
+    assert upload(client, "journals", DATA).status_code == 422
+    result = upload(client, "journals/preview", DATA).json()
+    assert [group["status"] for group in result["journals"]] == ["ready", "blocked"]
+    assert "Row 4: accounting period is closed" in result["errors"][0]
+    assert snapshot(database) == before
+    with operator(database):
+        PostgresPeriodRepository(database, "alpha").configure(enabled=False, reason="Disable control")
+    assert upload(client, "journals/preview", DATA).json()["ready"] == 2
+
+
 def test_commit_revalidates_references_and_rolls_back(database, commercial, monkeypatch):
     alpha, beta, (client, _), _ = commercial
     beta.accounts.create("Foreign", "Bank")
@@ -86,6 +107,9 @@ def test_remap_flat_records_in_place_and_replay(commercial):
         assert saved["id"] == flat["id"] and len(service.list()) == count
         with pytest.raises(StorageValidationError):
             service.update(root["id"], parent_id=flat["id"])
+    preview = upload(client, "journals/preview", data).json()["journals"][0]
+    assert preview["status"] == "duplicate"
+    assert [line["target"] for line in preview["postings"]] == [" › ".join(item[1]) for item in targets]
     assert upload(client, "journals", data).json()["imported_count"] == 0
     journal = next(row for row in alpha.journals.list() if row["reference"] == "QBO-8")
     assert [p["target_id"] for p in journal["postings"]] == [target[-1]["id"] for target in targets]

@@ -3289,6 +3289,33 @@ export interface components {
             /** Txn Date */
             txn_date: string;
         };
+        /** JournalCsvGroup */
+        JournalCsvGroup: {
+            /** Credits */
+            credits: string;
+            /** Debits */
+            debits: string;
+            /** Locked */
+            locked: boolean;
+            /** Postings */
+            postings: components["schemas"]["JournalCsvPosting"][];
+            /** Reference */
+            reference: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "ready" | "duplicate" | "blocked";
+        };
+        /** JournalCsvPosting */
+        JournalCsvPosting: {
+            /** Payee */
+            payee: string;
+            /** Row */
+            row: number;
+            /** Target */
+            target: string;
+        };
         /** JournalCsvPreview */
         JournalCsvPreview: {
             /** Columns */
@@ -3305,6 +3332,8 @@ export interface components {
             errors?: string[];
             /** Journal Count */
             journal_count: number;
+            /** Journals */
+            journals: components["schemas"]["JournalCsvGroup"][];
             /** Missing Targets */
             missing_targets: string[];
             /** Ready */

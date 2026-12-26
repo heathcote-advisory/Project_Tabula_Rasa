@@ -554,8 +554,12 @@ unlink-retains-file guidance. Read-only users retain inspection/downloads;
 unconfigured storage offers availability/reload without attachment controls.
 Data & backup provides imports, financial CSV downloads, accountant handoff and
 Google Drive connection controls according to the selected business and user role.
-The journal CSV section previews whole entries, posting counts, debit and credit
-totals, duplicate references and row errors before explicit confirmation. Errors
+The journal CSV section groups every posting by reference. Each expandable
+journal shows date, memo, posting count, debit and credit totals, closed-period
+status and whether it is ready, duplicate or blocked. Show all posting rows in
+source order with resolved target paths and payees, amounts and descriptions.
+New entries in enforced closed months block confirmation. Identical entries are
+skipped even in closed months. Show file totals and row errors above the groups. Errors
 or an all-duplicate file disable import. Zero amounts remain visible on the selected
 side in journal editors, the grouped register and downloads. Blank amounts are incomplete.
 Top-level sections share the same available width and responsive gutters.
