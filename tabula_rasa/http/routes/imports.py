@@ -4,11 +4,12 @@ from fastapi import APIRouter, Query, Request
 from starlette.concurrency import run_in_threadpool
 
 from tabula_rasa.application.import_files import prepare_csv_import, prepare_quickbooks_import
+from tabula_rasa.application.journal_csv import COLUMNS
 from tabula_rasa.errors import StorageValidationError
 from ..errors import ERROR_RESPONSES
 from ..models.imports import (
     ImportAccountProposal, ImportCategoryProposal, ImportSummary, QuickBooksImportPreview,
-    TransactionCsvPreview, TransactionImportResult,
+    TransactionCsvPreview, TransactionImportResult, JournalCsvPreview, JournalImportResult,
 )
 from .services import Context, service_operation
 from .import_upload import BINARY_UPLOAD, read_import_upload
@@ -88,4 +89,33 @@ async def import_quickbooks_transactions(entity_id: str, request: Request, conte
         with service_operation(request, context, "imports") as service:
             rows = service.import_quickbooks(prepared.rows, auto_create=auto_create)
         return TransactionImportResult(imported_count=len(rows), transaction_ids=[row["id"] for row in rows])
+    return await run_in_threadpool(commit)
+
+
+@router.post("/journals/preview", response_model=JournalCsvPreview,
+             operation_id="preview_journal_csv", openapi_extra=BINARY_UPLOAD)
+async def preview_journal_csv(entity_id: str, request: Request, context: Context):
+    content = await read_import_upload(request)
+
+    def preview():
+        with service_operation(request, context, "journals") as service:
+            try:
+                summary = service.import_csv(content)
+            except StorageValidationError as error:
+                return JournalCsvPreview(columns=COLUMNS, source_rows=[], total_rows=0, journal_count=0,
+                                         ready=0, debits="0.00", credits="0.00", duplicates=[],
+                                         conflicts=[], missing_targets=[], errors=[str(error)])
+        return JournalCsvPreview(columns=COLUMNS, **summary)
+    return await run_in_threadpool(preview)
+
+
+@router.post("/journals", response_model=JournalImportResult,
+             operation_id="import_journal_csv", openapi_extra=BINARY_UPLOAD)
+async def import_journal_csv(entity_id: str, request: Request, context: Context):
+    content = await read_import_upload(request)
+
+    def commit():
+        with service_operation(request, context, "journals") as service:
+            summary = service.import_csv(content, commit=True)
+        return JournalImportResult(imported_count=summary["ready"])
     return await run_in_threadpool(commit)

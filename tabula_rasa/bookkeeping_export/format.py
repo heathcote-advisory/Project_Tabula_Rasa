@@ -65,7 +65,7 @@ def content_digest(domains):
     return hashlib.sha256(canonical_json(domains).encode("utf-8")).hexdigest()
 
 
-def validate_domains(domains, entity_id, *, inventory=None):
+def validate_domains(domains, entity_id, *, inventory=None, revision=None):
     inventory = DOMAINS if inventory is None else inventory
     if not isinstance(domains, dict) or set(domains) != set(inventory):
         raise ExportError("domain_coverage")
@@ -105,7 +105,7 @@ def validate_domains(domains, entity_id, *, inventory=None):
                 if row[field] is not None and row[field] not in indexes[target]:
                     raise ExportError("relationship")
     from .validation import validate_bookkeeping
-    return validate_bookkeeping(domains, indexes)
+    return validate_bookkeeping(domains, indexes, current_rules=revision == "0034_zero_journals")
 
 
 def build_artifact(snapshot):
@@ -124,7 +124,7 @@ def build_artifact(snapshot):
                 raise ExportError("record_format")
             domains[name].append({field: encoded_value(row[field], kind) for field, kind in spec.fields.items()})
         domains[name].sort(key=lambda row: tuple(row[field] for field in spec.key))
-    diagnostics = validate_domains(domains, snapshot.entity_id, inventory=inventory)
+    diagnostics = validate_domains(domains, snapshot.entity_id, inventory=inventory, revision=snapshot.database_schema_version)
     return {"manifest": {
         "format": FORMAT_NAME, "format_version": next(version for version, spec in INVENTORIES.items() if inventory is spec),
         "database_schema_version": snapshot.database_schema_version, "entity_id": snapshot.entity_id,
@@ -156,7 +156,7 @@ def validate_artifact(artifact, *, entity_id):
     inventory = INVENTORIES[manifest["format_version"]]
     if inventory is not domains_for_revision(manifest["database_schema_version"]):
         raise ExportError("unsupported_database_schema")
-    diagnostics = validate_domains(artifact["domains"], entity_id, inventory=inventory)
+    diagnostics = validate_domains(artifact["domains"], entity_id, inventory=inventory, revision=manifest["database_schema_version"])
     expected_counts = {name: len(rows) for name, rows in artifact["domains"].items()}
     if (not isinstance(manifest["counts"], dict) or manifest["counts"] != expected_counts
             or any(type(value) is not int for value in manifest["counts"].values())):

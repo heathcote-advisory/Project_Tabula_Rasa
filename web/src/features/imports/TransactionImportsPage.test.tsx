@@ -112,3 +112,28 @@ it('preserves staged files when navigation is cancelled and clears them on restr
   expect(screen.getByLabelText('Transaction CSV file')).toHaveValue('');
   expect(screen.queryByRole('region', { name: 'Tabula Rasa source rows' })).not.toBeInTheDocument();
 });
+
+it('previews complete journals, blocks invalid or identical files and submits explicitly', async () => {
+  const preview: Schemas['JournalCsvPreview'] = { columns: ['Reference'], source_rows: [{ Reference: 'QBO-7' }],
+    journal_count: 2, total_rows: 5, ready: 2, debits: '290.25', credits: '290.25', duplicates: [], conflicts: [], missing_targets: [], errors: [] };
+  vi.spyOn(api, 'previewJournalCsv').mockResolvedValueOnce({ ...preview, errors: ['Row 3: Missing both account and amount.'] })
+    .mockResolvedValueOnce({ ...preview, duplicates: ['QBO-7', 'QBO-8'], ready: 0 }).mockResolvedValue(preview);
+  const commit = vi.spyOn(api, 'importJournalCsv').mockResolvedValue({ imported_count: 2 });
+  render(<RouterProvider router={createTestRouter(['/data'])} />);
+  const section = within(await screen.findByRole('region', { name: 'Import journal CSV' }));
+  await userEvent.upload(section.getByLabelText('Journal CSV file'), file);
+  await section.findByText(/Row 3: Missing both/);
+  const button = section.getByRole('button', { name: 'Import journals' });
+  expect(button).toBeDisabled();
+  const review = section.getByRole('button', { name: 'Review this file again' });
+  await userEvent.click(review);
+  await section.findByText(/Identical journals will be skipped: QBO-7, QBO-8/);
+  expect(button).toBeDisabled();
+  await userEvent.click(review);
+  await waitFor(() => expect(button).toBeEnabled());
+  expect(section.getAllByText('290.25')).toHaveLength(2);
+  expect(commit).not.toHaveBeenCalled();
+  await userEvent.click(button);
+  await section.findByText('Imported 2 journals.');
+  expect(commit).toHaveBeenCalledWith(session, file);
+});

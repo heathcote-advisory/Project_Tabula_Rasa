@@ -148,6 +148,29 @@ sizing are deployment concerns; selected business entity context remains mandato
 every repository query/mutation. A DB URL is not an entity selector or commercial
 authorization grant. identity and tenancy supplies authenticated membership.
 
+## Journal and hierarchy deployment
+
+Revision 0034_zero_journals replaces the deferred entry and hierarchy checks.
+It leaves existing rows, IDs, names, grants and parent links unchanged. Ordinary
+journal postings can be zero. Compatible acyclic parents can nest. The existing
+entity-qualified keys and locks remain in force. Journal CSV retries use the
+business and reference as identity and the journal audit trail. Simple-entry
+import records remain limited to simple transactions.
+
+Validate first with a disposable PostgreSQL test database configured through
+TABULA_RASA_TEST_DATABASE_URL. From the repository root run
+
+```sh
+python -m pytest tests/test_journal_csv.py tests/test_hierarchy.py tests/test_ledger_reporting.py tests/postgres/test_journal_csv.py tests/postgres/test_integrity.py tests/postgres/test_migrations.py
+npm --prefix web run test -- src/features/imports src/features/workflows/journalDraft.test.ts
+```
+
+For an approved release, take a verified backup, pause writers in the maintenance
+window, apply the normal upgrade below, verify health at 0034_zero_journals,
+and release the matching API and web build together before reopening writes.
+Use forward fixes or verified recovery. Older validators reject nested and
+zero-valued records. No automatic remapping or data backfill runs.
+
 ## Schema versions and migration policy
 
 `python -m tabula_rasa.infrastructure.postgres upgrade` applies all revisions
@@ -166,7 +189,7 @@ This is a foundation readiness diagnostic, not an application health endpoint.
 
 Baseline revision **`0001_initial`** contains all 26 ADR tables, named
 row-local constraints, entity-qualified FKs, required indexes, immutable object
-identities, and deferred entry balance/shape and two-level hierarchy checks.
+identities, and deferred entry balance/shape and acyclic hierarchy checks.
 It includes category-kind revalidation and the owned-event requirement for
 zero-valued depreciation entries. Opening balances remain signed account values;
 they are not duplicated as entries. Document tables hold metadata/links only.
@@ -320,7 +343,7 @@ finally:
 
 Defaults use the same definitions as Sheets and seed only when **both** accounts
 and categories are empty. Names, active states, signed openings, classifications
-and two-level hierarchies retain the current domain rules. Account deletion is
+and acyclic hierarchies retain the current domain rules. Account deletion is
 not a supported port. Category and managed-reference deletion refuse remaining
 references. Payee/tag merges repoint every canonical owner atomically, including
 journal line payees and mixed-source, schedule, asset and mileage associations.

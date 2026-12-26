@@ -210,7 +210,7 @@ def test_posting_namespaces_keep_distinct_baselines_and_events(empty_database, p
     assert reader(database).verify()['mismatches'] == 0
     with pytest.raises(DatabaseError):
         with database.transaction() as connection:
-            connection.execute(text("""UPDATE postings SET amount=0
+            connection.execute(text("""UPDATE postings SET amount=-1
                 WHERE entity_id='alpha' AND projection_kind='journal'"""))
     assert reader(database).query(target_type='postings', action='update') == changed
     assert reader(database, 'beta').query() == beta_before

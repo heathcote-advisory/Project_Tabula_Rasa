@@ -1,4 +1,4 @@
-"""Shared validation for the ledger's two-level item hierarchies."""
+"""Shared validation for the ledger's item hierarchies."""
 
 from __future__ import annotations
 
@@ -22,18 +22,60 @@ def _parent_id(item: Mapping[str, Any]) -> str:
     return str(value).strip() if value else ""
 
 
-def hierarchy_paths(items: Iterable[Mapping[str, Any]]) -> dict[str, str]:
-    """Return stable display paths while keeping stored names unchanged."""
-    records = [dict(item) for item in items]
-    by_id = {_item_id(item): item for item in records}
-    paths: dict[str, str] = {}
-    for item_id, item in by_id.items():
-        name = str(item.get("name") or "")
-        parent_id = _parent_id(item)
-        parent = by_id.get(parent_id) if parent_id else None
-        parent_name = parent.get("name") or "" if parent is not None else ""
-        paths[item_id] = f"{parent_name} › {name}" if parent_name else name
+def ancestor_ids(item_id, by_id, *, strict=False):
+    """Nearest first. Reports keep malformed cyclic rows visible as standalone items."""
+    visited = {item_id}
+    result = []
+    while item_id in by_id:
+        item_id = _parent_id(by_id[item_id])
+        if not item_id or item_id not in by_id:
+            break
+        if item_id in visited:
+            if strict:
+                raise HierarchyValidationError("Hierarchy contains a cycle")
+            return []
+        visited.add(item_id)
+        result.append(item_id)
+    return result
+
+
+def hierarchy_paths(items: Iterable[Mapping[str, Any]], *, separator=" › ") -> dict[str, str]:
+    """Return complete paths without modifying stored names."""
+    by_id = {_item_id(item): item for item in items}
+    paths = {}
+    for identity in by_id:
+        names = [by_id[key].get("name") for key in (identity, *ancestor_ids(identity, by_id))]
+        paths[identity] = separator.join(str(name) for name in reversed(names) if name)
     return paths
+
+
+def import_names(items):
+    """Yield literal names and full paths, retaining collisions for the caller."""
+    records = list(items)
+    display = hierarchy_paths(records)
+    qbo = hierarchy_paths(records, separator=":")
+    ascii_paths = hierarchy_paths(records, separator=" > ")
+    for item in records:
+        identity = _item_id(item)
+        names = [item["name"]]
+        if identity and _parent_id(item):
+            names.extend([display[identity], qbo[identity], ascii_paths[identity]])
+        for name in dict.fromkeys(names):
+            yield name, item
+
+
+def import_index(items, normalize, *, categories=False):
+    """Keep ambiguous paths in the index so they cannot trigger auto-creation."""
+    index = {}
+    for name, item in import_names(items):
+        key = normalize(name)
+        if categories:
+            key = (key, str(item["kind"]).strip().title())
+        if key in index and index[key] is not item:
+            index[key] = None
+        else:
+            index[key] = item
+    return index
 
 
 def ordered_hierarchy(
@@ -42,7 +84,7 @@ def ordered_hierarchy(
     group_field: str | None = None,
     group_order: Iterable[str] = (),
 ) -> list[dict[str, Any]]:
-    """Order Layer 1 items with their Layer 2 children.
+    """Order parents before all their descendants.
 
     When ``group_field`` and ``group_order`` are supplied, roots are grouped
     in the requested order before their names are compared. Children remain
@@ -72,15 +114,12 @@ def ordered_hierarchy(
             roots.append(item)
     ordered: list[dict[str, Any]] = []
     visited: set[str] = set()
-    for root in sorted(roots, key=sort_key):
-        ordered.append(root)
-        visited.add(_item_id(root))
-        for child in sorted(
-            children.get(_item_id(root), []),
-            key=sort_key,
-        ):
-            ordered.append(child)
-            visited.add(_item_id(child))
+    stack = sorted(roots, key=sort_key, reverse=True)
+    while stack:
+        item = stack.pop()
+        ordered.append(item)
+        visited.add(_item_id(item))
+        stack.extend(sorted(children.get(_item_id(item), []), key=sort_key, reverse=True))
     ordered.extend(
         sorted(
             (
@@ -115,14 +154,16 @@ def eligible_parent_ids(
     compatibility_value: str,
     item_id: str = "",
 ) -> list[str]:
-    """Return eligible Layer 1 parents for a create or edit form."""
+    """Return eligible parents for a create or edit form."""
     parent_ids = []
     normalized_item_id = item_id.strip()
-    for item in ordered_hierarchy(items):
+    records = ordered_hierarchy(items)
+    by_id = {_item_id(item): item for item in records}
+    for item in records:
         candidate_id = _item_id(item)
         if (
             candidate_id
-            and not _parent_id(item)
+            and normalized_item_id not in ancestor_ids(candidate_id, by_id)
             and candidate_id != normalized_item_id
             and item.get(compatibility_field) == compatibility_value
         ):
@@ -137,13 +178,13 @@ def has_hierarchy_children(
     return any(_parent_id(item) == item_id for item in items)
 
 
-def validate_two_level_hierarchy(
+def validate_hierarchy(
     items: Iterable[Mapping[str, Any]],
     *,
     compatibility_field: str,
     item_label: str,
 ) -> None:
-    """Validate stable parent IDs, compatibility, and the two-level limit."""
+    """Validate stable parent IDs, compatibility, and absence of cycles."""
     records = [dict(item) for item in items]
     ids = [_item_id(item).strip() for item in records]
     if any(not item_id for item_id in ids) or len(ids) != len(set(ids)):
@@ -165,10 +206,7 @@ def validate_two_level_hierarchy(
             raise HierarchyValidationError(
                 f"{item_label} parent does not exist"
             )
-        if _parent_id(parent):
-            raise HierarchyValidationError(
-                f"{item_label} hierarchy may contain only two levels"
-            )
+        ancestor_ids(item_id, by_id, strict=True)
         if item.get(compatibility_field) != parent.get(compatibility_field):
             raise HierarchyValidationError(
                 f"{item_label} parent must have the same "

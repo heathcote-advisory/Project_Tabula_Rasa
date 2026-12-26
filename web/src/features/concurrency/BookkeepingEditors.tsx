@@ -113,7 +113,7 @@ export function JournalFields({ form, creating = false }: { form: UseFormReturn<
       <TextField form={form} name={`postings.${index}.description`} label="Description" multiline /></FormSection>
       <div className="actions"><ActionButton disabled={lines.fields.length <= 2} onClick={() => lines.remove(index)}>Remove posting {index + 1}</ActionButton></div>
     </div>; })}
-    <div className="actions"><ActionButton onClick={() => lines.append({ id: crypto.randomUUID(), target_type: 'account', target_id: '', side: 'Debit', amount: '0.00', payee_id: '', new_payee_name: '', description: '' })}>Add posting</ActionButton></div>
+    <div className="actions"><ActionButton onClick={() => lines.append({ id: crypto.randomUUID(), target_type: 'account', target_id: '', side: 'Debit', amount: '', payee_id: '', new_payee_name: '', description: '' })}>Add posting</ActionButton></div>
     <div role="status"><dl className="journalTotals"><div><dt>Total Debits:</dt>{' '}<dd>{totals.debit}</dd></div>
       <div><dt>Total Credits:</dt>{' '}<dd>{totals.credit}</dd></div><div><dt>Difference:</dt>{' '}<dd>{totals.difference}</dd></div></dl></div>
     {totals.entriesValid && !totals.balanced

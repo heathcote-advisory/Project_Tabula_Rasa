@@ -176,7 +176,7 @@ class TestGoogleSheetsStorage(GoogleSheetsStorageTestCase):
         )
         parent_row[parent_index] = child["id"]
 
-        with pytest.raises(StorageValidationError, match="only two levels"):
+        with pytest.raises(StorageValidationError, match="cycle"):
             self.storage.export_backup_zip(
                 backup_receipt_manifest(self.storage)
             )
@@ -454,7 +454,6 @@ class TestGoogleSheetsStorage(GoogleSheetsStorageTestCase):
                 second["id"]: third["id"],
                 third["id"]: first["id"],
             },
-            {first["id"]: second["id"], second["id"]: third["id"]},
             {first["id"]: liability["id"]},
         ]
 

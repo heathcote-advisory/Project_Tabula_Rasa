@@ -41,6 +41,13 @@ class JournalService:
             clean_text(entry_id, "Journal entry ID", required=True), fresh=fresh
         )
 
+    def import_csv(self, content: bytes, *, commit: bool = False):
+        from .journal_csv import read_journal_csv
+
+        rows = read_journal_csv(content)
+        summary = self._repository.import_csv(rows, commit=commit)
+        return {**summary, "source_rows": rows[:20]}
+
     def create(
         self,
         *,

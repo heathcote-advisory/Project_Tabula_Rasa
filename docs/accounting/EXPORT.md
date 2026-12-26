@@ -119,7 +119,7 @@ completeness, relationships and accounting meaning beyond JSON Schema.
 | Manifest field | Meaning |
 | --- | --- |
 | `format`, `format_version` | `tabula-rasa-bookkeeping`, integer `3` for current exports; independent of Sheets/archive format 13 |
-| `database_schema_version` | Observed supported PostgreSQL revision. Format v3 starts at `0033_annual_depreciation`. Format v2 covers `0024_mileage_vehicles` through `0032_journal_parity`. Archived v1 revisions through `0023_business_currency` retain their original inventory. |
+| `database_schema_version` | Observed supported PostgreSQL revision. Format v3 starts at `0033_annual_depreciation`. Revision `0034_zero_journals` also accepts nested compatible trees and zero ordinary journal lines. Earlier artifacts retain their original validation. Format v2 covers `0024_mileage_vehicles` through `0032_journal_parity`. Archived v1 revisions through `0023_business_currency` retain their original inventory. |
 | `entity_id` | Explicit selected business entity; also present on every entity-local record |
 | `snapshot_at` | Database transaction-start instant in UTC; all reads use that transaction's coherent snapshot |
 | `counts` | Count for every included canonical collection, including zero counts |

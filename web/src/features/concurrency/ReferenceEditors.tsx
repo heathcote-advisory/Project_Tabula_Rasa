@@ -19,8 +19,16 @@ function hasChildren(rows: { parent_id?: string | null }[], id: string) {
 }
 
 function eligibleParents<T extends { id: string; parent_id?: string | null }>(rows: T[], id: string, compatible: (row: T) => boolean) {
-  if (hasChildren(rows, id)) return [];
-  return rows.filter(row => row.id !== id && !row.parent_id && compatible(row));
+  const parents = new Map(rows.map(row => [row.id, row.parent_id]));
+  return rows.filter(row => {
+    if (!compatible(row)) return false;
+    const seen = new Set([id]);
+    for (let key: string | null | undefined = row.id; key; key = parents.get(key)) {
+      if (seen.has(key)) return false;
+      seen.add(key);
+    }
+    return true;
+  });
 }
 
 const metadata = (row: { id: string; baseline: string }) => ({ id: row.id, baseline: row.baseline });

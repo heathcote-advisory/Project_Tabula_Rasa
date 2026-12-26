@@ -81,6 +81,7 @@ ROUTE_POLICIES = MappingProxyType({
     'prepare_journal_copy': RoutePolicy('POST', 'read'),
     'copy_mixed_use_draft': RoutePolicy('POST', 'read'),
     **{name: RoutePolicy('POST', 'import') for name in (
+        'preview_journal_csv', 'import_journal_csv',
         'prepare_transaction_csv', 'preview_quickbooks_transactions', 'preview_quickbooks_mileage',
         'import_transaction_csv', 'import_quickbooks_transactions', 'import_quickbooks_mileage',
     )},

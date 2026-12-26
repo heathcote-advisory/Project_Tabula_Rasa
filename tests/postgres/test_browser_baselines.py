@@ -340,7 +340,7 @@ def test_edit_choices_preserve_only_field_specific_inactive_references(commercia
 
 
 @pytest.mark.parametrize('resource', ['accounts', 'categories'])
-def test_parent_choices_follow_two_level_compatibility(commercial, commercial_server, resource, native_browser):
+def test_parent_choices_exclude_descendants_and_incompatible_groups(commercial, commercial_server, resource, native_browser):
     alpha, _, clients, ids = commercial
     if resource == 'accounts':
         child = alpha.accounts.create('Hierarchy child', 'Other', '0', classification='Asset', parent_id='cash')
@@ -357,12 +357,12 @@ def test_parent_choices_follow_two_level_compatibility(commercial, commercial_se
         page = browser.new_page()
         page.goto(commercial_server + '/' + resource)
         page.get_by_role('button', name=edit_label(resource, root), exact=True).click()
-        expect(page.get_by_label(field, exact=True).locator('option')).to_have_count(1)
+        expect(page.get_by_label(field, exact=True).locator(f'option[value="{child["id"]}"]')).to_have_count(0)
         page.get_by_role('button', name='Back to records', exact=True).click()
         page.get_by_role('button', name=edit_label(resource, child), exact=True).click()
         parent = page.get_by_label(field, exact=True)
         expect(parent.locator(f'option[value="{child["id"]}"]')).to_have_count(0)
-        expect(parent.locator(f'option[value="{sibling["id"]}"]')).to_have_count(0)
+        expect(parent.locator(f'option[value="{sibling["id"]}"]')).to_have_count(1)
         expect(parent.locator(f'option[value="{other["id"]}"]')).to_have_count(0)
         expect(parent.locator(f'option[value="{root["id"]}"]')).to_have_count(1)
         page.get_by_label(group, exact=True).select_option(new_group)

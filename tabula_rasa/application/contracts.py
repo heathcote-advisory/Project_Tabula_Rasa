@@ -28,7 +28,7 @@ class AccountChanges(TypedDict, total=False):
 
 
 class CategoryRecord(TypedDict):
-    """A stable category identity and its existing two-level hierarchy."""
+    """A stable category identity and its hierarchy."""
 
     id: str
     name: str

@@ -8,6 +8,7 @@ from datetime import date
 from decimal import Decimal
 from typing import Any
 
+from tabula_rasa.hierarchy import ancestor_ids, ordered_hierarchy
 from tabula_rasa.accounting_postings import accounting_postings, category_activity
 
 
@@ -63,7 +64,7 @@ def account_balances(
 def rollup_account_values(
     accounts: Iterable[Mapping[str, Any]], values: Mapping[str, Any]
 ) -> dict[str, Any]:
-    """Add each Layer 2 value to its Layer 1 parent's value."""
+    """Add each direct amount once to each ancestor."""
     records = [dict(account) for account in accounts]
     normalized_values = {
         str(key or "").strip(): value
@@ -77,11 +78,10 @@ def rollup_account_values(
         for account in records
         if str(account.get("id") or "").strip()
     }
-    for account in records:
-        account_id = str(account.get("id") or "").strip()
-        parent_id = str(account.get("parent_id") or "").strip()
-        if account_id and parent_id in rollups and account_id != parent_id:
-            rollups[parent_id] += normalized_values.get(account_id, 0)
+    by_id = {str(row["id"]).strip(): row for row in records if row.get("id")}
+    for identity in by_id:
+        for parent in ancestor_ids(identity, by_id):
+            rollups[parent] += normalized_values.get(identity, 0)
     return rollups
 
 
@@ -264,7 +264,7 @@ def category_activity_rollups(
     end: date | str | None = None,
     journals: Iterable[Mapping[str, Any]] = (),
 ) -> list[dict[str, Any]]:
-    """Return Layer 1 rollups and Layer 2 direct activity without duplication."""
+    """Return subtree rollups and direct activity without duplication."""
     category_rows = []
     for category in categories:
         row = dict(category)
@@ -288,90 +288,22 @@ def category_activity_rollups(
         category_id = posting["target_id"].strip()
         totals[category_id if category_id in by_id else ""] += category_activity(posting)
 
-    children: dict[str, list[dict[str, Any]]] = defaultdict(list)
-    roots: list[dict[str, Any]] = []
-    valid_parent_ids = {
-        str(category.get("id") or "")
-        for category in category_rows
-        if category.get("kind") == kind and category.get("id")
-    }
-    for category in category_rows:
-        category_id = str(category.get("id") or "")
-        if category.get("kind") != kind or not category_id:
-            continue
-        raw_parent_id = category.get("parent_id")
-        parent_id = str(raw_parent_id).strip() if raw_parent_id else ""
-        if parent_id and parent_id in valid_parent_ids:
-            children[parent_id].append(category)
-        else:
-            roots.append(category)
-
-    rows: list[dict[str, Any]] = []
-    visited: set[str] = set()
-    for root in sorted(
-        roots,
-        key=lambda item: str(item.get("name") or "").casefold(),
-    ):
-        root_id = str(root.get("id") or "")
-        child_rows = sorted(
-            children.get(root_id, []),
-            key=lambda item: str(item.get("name") or "").casefold(),
-        )
-        direct_total = totals[root_id]
-        child_totals = [
-            totals[str(child.get("id") or "")] for child in child_rows
-        ]
-        if direct_total == 0 and all(total == 0 for total in child_totals):
-            continue
-        rollup_total = direct_total + sum(child_totals, start=Decimal("0"))
-        rows.append(
-            {
-                "id": root_id,
-                "category": root.get("name") or "",
-                "parent_id": "",
-                "layer": 1,
-                "direct_total": float(direct_total),
-                "rollup_total": float(rollup_total),
-            }
-        )
-        visited.add(root_id)
-        rows.extend(
-            {
-                "id": str(child.get("id") or ""),
-                "category": child.get("name") or "",
-                "parent_id": root_id,
-                "layer": 2,
-                "direct_total": float(totals[str(child.get("id") or "")]),
-                "rollup_total": float(totals[str(child.get("id") or "")]),
-            }
-            for child in child_rows
-            if totals[str(child.get("id") or "")] != 0
-        )
-        visited.update(str(child.get("id") or "") for child in child_rows)
-
-    for category in sorted(
-        category_rows,
-        key=lambda item: str(item.get("name") or "").casefold(),
-    ):
-        category_id = str(category.get("id") or "")
-        if (
-            category.get("kind") != kind
-            or not category_id
-            or category_id in visited
-        ):
-            continue
-        direct_total = totals[category_id]
-        if direct_total != 0:
-            rows.append(
-                {
-                    "id": category.get("id", ""),
-                    "category": category.get("name") or "",
-                    "parent_id": "",
-                    "layer": 1,
-                    "direct_total": float(direct_total),
-                    "rollup_total": float(direct_total),
-                }
-            )
+    visible = set()
+    for identity in by_id:
+        if totals[identity]:
+            visible.add(identity)
+            visible.update(ancestor_ids(identity, by_id))
+    rollups = rollup_account_values(by_id.values(), totals)
+    rows = []
+    for category in ordered_hierarchy(by_id.values()):
+        identity = category["id"]
+        if identity in visible:
+            ancestors = list(ancestor_ids(identity, by_id))
+            rows.append({
+                "id": identity, "category": category.get("name") or "",
+                "parent_id": ancestors[0] if ancestors else "", "layer": len(ancestors) + 1,
+                "direct_total": float(totals[identity]), "rollup_total": float(rollups[identity]),
+            })
 
     if totals[""] != 0:
         uncategorized_total = float(totals[""])

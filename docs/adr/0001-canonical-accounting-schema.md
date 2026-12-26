@@ -27,7 +27,7 @@ reverse migration.
 | --- | --- |
 | `application/contracts.py`, `accounting_contracts.py`, `reporting_contracts.py`, `services.py` | Capability boundaries, stable records, expected snapshots, and normalized reporting models. |
 | `accounting_postings.py`, `journal.py`, `transaction.py`, `ledger_reporting.py` | Simple-to-posting translation, balancing/reference rules, current earnings, signs, and hierarchy rollups. |
-| `reference_data.py`, `hierarchy.py` | Normalized reference names, classifications, and two-level hierarchies. |
+| `reference_data.py`, `hierarchy.py` | Normalized reference names, classifications, and acyclic hierarchies. |
 | `application/recurring.py`, `recurring.py`, `recurrence.py` | Cadence, stable occurrence identities, conversion, and per-schedule failure isolation. |
 | `mixed_use.py`, `mixed_use_records.py`, `application/mixed_use.py` | Currency-rounded allocation, source authority, projection preparation, and immutable provenance. |
 | `asset.py`, `depreciation.py`, `depreciation_posting.py`, `application/assets.py` | Quarterly schedules, overrides, retirement, posted-period locks, and source-owned non-cash expenses. |
@@ -144,7 +144,7 @@ stops rather than changing future generation seeds implicitly.
 | Value | Storage and compatibility rule |
 | --- | --- |
 | Money | `numeric(28,2)`; exact Decimal conversion, finite values only. Normalize cents in the existing domain owner before SQL; reject overflow and reject persisted-source values that would change accounting meaning. No `money`, binary float, or locale-formatted text. |
-| Posting amount | Nonnegative unsigned money plus `side` (`Debit`/`Credit`). Ordinary simple amounts and journal lines are positive; only a source-owned depreciation period may have zero amounts. |
+| Posting amount | Nonnegative unsigned money plus `side` (`Debit`/`Credit`). Ordinary journals allow explicit zero lines. Simple amounts remain positive except for source-owned zero depreciation periods. |
 | Opening balance | Signed money. Debit-positive, credit-negative; do not force liabilities/equity to positive values. |
 | Percentage | `numeric(8,5)`, `0 < value <= 100`; preserve the domain's five-place precision and Decimal rounding. |
 | Mileage | `numeric(28,1)`, finite and `> 0`; current one-decimal normalization. No conversion to monetary entries. |
@@ -193,8 +193,8 @@ automatically.
 | Table | Additional columns | Keys, constraints, and indexes |
 | --- | --- | --- |
 | `business_entities` | `id text` PK; `name text`; `currency_code text DEFAULT 'USD'`; `created_at`, `updated_at`, `incarnation_id`, `version` as above. No `entity_id` on the root itself. | Nonblank identity/name/incarnation; currency CHECK `USD`; positive version. No user/member/OAuth/password columns. |
-| `accounts` | `name text`, `name_key text`, `type text`, `classification text`, `opening_balance money DEFAULT 0`, `active boolean DEFAULT true`, `parent_id text?` FK accounts. | Unique `(entity_id,name_key)` including inactive records. Type CHECK `Bank/Cash/Credit card/Short-term debt/Equity/Other`; classification CHECK `Asset/Liability/Equity`. Fixed type/classification CHECK as in `reference_data.py`; Other may use any classification. `parent_id != id`; deferred two-level/same-classification hierarchy enforcement. Index `(entity_id,parent_id)`. |
-| `categories` | `name text`, `name_key text`, `kind text`, `parent_id text?` FK categories. | Kind CHECK `Income/Expense`; unique `(entity_id,kind,name_key)`; `parent_id != id`; deferred two-level/same-kind hierarchy enforcement. Index `(entity_id,parent_id)`. No active flag in the current category contract. |
+| `accounts` | `name text`, `name_key text`, `type text`, `classification text`, `opening_balance money DEFAULT 0`, `active boolean DEFAULT true`, `parent_id text?` FK accounts. | Unique `(entity_id,name_key)` including inactive records. Type CHECK `Bank/Cash/Credit card/Short-term debt/Equity/Other`; classification CHECK `Asset/Liability/Equity`. Fixed type/classification CHECK as in `reference_data.py`; Other may use any classification. `parent_id != id`; deferred acyclic/same-classification hierarchy enforcement. Index `(entity_id,parent_id)`. |
+| `categories` | `name text`, `name_key text`, `kind text`, `parent_id text?` FK categories. | Kind CHECK `Income/Expense`; unique `(entity_id,kind,name_key)`; `parent_id != id`; deferred acyclic/same-kind hierarchy enforcement. Index `(entity_id,parent_id)`. No active flag in the current category contract. |
 | `payees` | `name text`, `name_key text`, `active boolean DEFAULT true`. | Unique `(entity_id,name_key)` including inactive rows; create reuses/reactivates the existing identity as current services require. |
 | `tags` | `name text`, `name_key text`, `active boolean DEFAULT true`. | Unique `(entity_id,name_key)` including inactive rows. A Tag is reusable across entries, mixed sources, schedules, assets, and mileage. |
 
@@ -368,8 +368,9 @@ total 100 at 25% creates an Expense of 25 only. A depreciation period 10 uses
 the same Expense mapping against its non-cash Other/Asset account.
 
 Advanced journals use the original ordered posting IDs, targets, sides,
-amounts, payees, and descriptions. They have at least two positive lines with
-contiguous positions 1..N, at least one debit and credit, and equal totals.
+amounts, payees, and descriptions. They have at least two nonnegative lines with
+contiguous positions 1..N and equal debit and credit totals. An all-zero
+ordinary journal can consist entirely of postings on one side.
 Targets are account/category
 FKs; `target_type/target_id` are decoded from the target choice. Never convert
 a simple pair to a journal merely because it has two balanced lines.
@@ -434,8 +435,8 @@ Required deferred checkers run on relevant INSERT/UPDATE/DELETE paths and
 inspect the final aggregate for:
 
 - Entry completeness and balance, simple exact two-line shape/IDs/targets,
-  journal positive line/position rules, and the zero-depreciation exception.
-- Account/category two-level hierarchy and classification/kind agreement.
+  journal nonnegative amounts and contiguous positions, and the zero-depreciation exception.
+- Account/category acyclic hierarchy and classification/kind agreement.
   Changes to parent as well as child rows recheck affected descendants.
 - Mixed complete-pair ownership/identity, date, amount, targets, payee,
   reference, deterministic description, tags, and source receipt projection.

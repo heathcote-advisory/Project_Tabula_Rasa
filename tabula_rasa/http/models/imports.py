@@ -49,3 +49,17 @@ class TransactionImportResult(DTO):
     status: Literal["fully_applied"] = "fully_applied"
     imported_count: int
     transaction_ids: list[str]
+
+
+class JournalCsvPreview(TransactionCsvPreview):
+    journal_count: int
+    ready: int
+    debits: str
+    credits: str
+    duplicates: list[str]
+    conflicts: list[str]
+    missing_targets: list[str]
+
+
+class JournalImportResult(DTO):
+    imported_count: int

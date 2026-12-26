@@ -4,6 +4,7 @@ from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any, Protocol
 
+from tabula_rasa.hierarchy import import_index
 from tabula_rasa.quickbooks_import import (
     fingerprint,
     missing_references,
@@ -138,8 +139,8 @@ def preview_quickbooks(
 
 def csv_transaction_inputs(rows: Iterable[ImportRow], context: TransactionImportContext):
     """Shared CSV field/reference mapping; transaction rules validate the commands."""
-    accounts = {str(item['name']).casefold(): item for item in context.accounts}
-    categories = {(str(item['name']).casefold(), item['kind']): item for item in context.categories}
+    accounts = import_index(context.accounts, str.casefold)
+    categories = import_index(context.categories, str.casefold, categories=True)
     result = []
     for index, row in enumerate(rows, 2):
         kind = clean_text(row.get('Type'), 'Type', required=True).title()
@@ -150,7 +151,7 @@ def csv_transaction_inputs(rows: Iterable[ImportRow], context: TransactionImport
         account = accounts.get(account_name.casefold())
         category = categories.get((category_name.casefold(), kind))
         if account is None or category is None:
-            raise StorageValidationError(f'CSV row {index}: unknown account or category')
+            raise StorageValidationError(f'CSV row {index}: unknown account or category, or ambiguous path')
         result.append({
             'txn_date': row.get('Date'), 'kind': kind, 'amount': row.get('Amount'),
             'account_id': account['id'], 'category_id': category['id'],

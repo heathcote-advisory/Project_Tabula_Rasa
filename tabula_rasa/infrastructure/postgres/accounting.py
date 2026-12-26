@@ -352,15 +352,20 @@ class PostgresJournalRepository(_AccountingRepository):
     projection = 'journal'
     expected_fields = ('id', 'txn_date', 'description', 'reference', 'tag_ids', 'created_at', 'updated_at', 'postings')
 
+    @staticmethod
+    def posting_fields(line):
+        posting = {key: serialized(line[key]) for key in ('id', 'position', 'side', 'amount', 'payee_id', 'description')}
+        posting.update(parent_entry_id=line['entry_id'], target_type='account' if line['account_id'] else 'category',
+                       target_id=line['account_id'] or line['category_id'])
+        return posting
+
     def project(self, connection, row):
         result = record(row, 'entries', ('id', 'description', 'reference', 'created_at', 'updated_at'))
         result.update(self.tag_fields(connection, row['id']))
         result['txn_date'] = row['txn_date'].isoformat()
         postings = []
         for line in self.lines(connection, row['id']):
-            posting = {key: serialized(line[key]) for key in ('id', 'position', 'side', 'amount', 'payee_id', 'description')}
-            posting.update(parent_entry_id=row['id'], target_type='account' if line['account_id'] else 'category',
-                           target_id=line['account_id'] or line['category_id'])
+            posting = self.posting_fields(line)
             posting['payee'] = connection.scalar(text('SELECT name FROM payees WHERE entity_id=:scope AND id=:id'),
                                                  {'scope': self.entity_id, 'id': line['payee_id']}) or ''
             postings.append(posting)
@@ -390,12 +395,59 @@ class PostgresJournalRepository(_AccountingRepository):
             tags = self.prepare_tags(tag_ids, refs, {})
             lines = prepare_journal_postings(identity, postings, accounts=refs.accounts, categories=refs.categories,
                                              payees=refs.payees, create_payee=create_payee)
-            insert(connection, 'entries', new_object(self.entity_id, id=identity, projection_kind='journal',
-                         txn_date=iso_date(txn_date), description=clean_text(description, 'Description'),
-                         reference=clean_text(reference, 'Reference')))
-            self.write_lines(connection, identity, lines)
+            self.insert_journal(connection, entry_id=identity, txn_date=txn_date, description=description,
+                                reference=reference, postings=lines)
             self.write_tags(connection, identity, tags)
             return self.project(connection, self.entry(connection, identity))
+
+    def insert_journal(self, connection, *, entry_id, txn_date, description, reference, postings):
+        insert(connection, 'entries', new_object(self.entity_id, id=entry_id, projection_kind='journal',
+                     txn_date=iso_date(txn_date), description=clean_text(description, 'Description'),
+                     reference=clean_text(reference, 'Reference')))
+        self.write_lines(connection, entry_id, postings)
+
+    def import_matches(self, connection, rows, *, lock):
+        from tabula_rasa.application.journal_csv import journal_identity
+
+        references = {row['Reference'] for row in rows if '\x00' not in row['Reference']}
+        identities = {str(journal_identity(self.entity_id, ref)): ref for ref in references}
+        matches = connection.execute(text(
+            'SELECT id, reference, description, txn_date, projection_kind FROM entries '
+            'WHERE entity_id=:scope AND (reference=ANY(:refs) OR id=ANY(:ids)) ORDER BY id'
+            + (' FOR UPDATE' if lock else '')
+        ), {'scope': self.entity_id, 'refs': sorted(references), 'ids': list(identities)}).mappings()
+        existing, journals = {}, {}
+        for row in matches:
+            current = dict(row, txn_date=row['txn_date'].isoformat(), postings=[])
+            if row['projection_kind'] == 'journal':
+                journals[row['id']] = current
+            for ref in {row['reference'], identities.get(row['id'])}:
+                if ref in references:
+                    existing.setdefault(ref, []).append(current)
+        if journals:
+            lines = connection.execute(text(
+                'SELECT * FROM postings WHERE entity_id=:scope AND entry_id=ANY(:ids) ORDER BY entry_id, position'
+            ), {'scope': self.entity_id, 'ids': list(journals)}).mappings()
+            for line in lines:
+                journals[line['entry_id']]['postings'].append(self.posting_fields(line))
+        return existing
+
+    def import_csv(self, rows, *, commit):
+        from tabula_rasa.application.journal_csv import plan_journals
+
+        with self.operation(read_only=not commit) as connection:
+            if commit:
+                # Serialize retries before taking the fresh reference and entry snapshots.
+                self.lock_entity(connection)
+            refs = self.references(connection, lock=commit)
+            existing = self.import_matches(connection, rows, lock=commit)
+            summary, pending = plan_journals(rows, self.entity_id, refs, existing)
+            if commit:
+                if summary['errors']:
+                    raise StorageValidationError('Review the journal file again before importing.')
+                for entry in pending:
+                    self.insert_journal(connection, **entry)
+            return summary
 
     def update(self, entry_id, *, expected, txn_date=None, description=None, postings=None,
                reference=None, tag_ids=None, create_payee=None):

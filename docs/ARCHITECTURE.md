@@ -136,12 +136,12 @@ remain separate from the frozen Sheets format.
 
 - Transfers change account balances but do not affect income or expenses.
 - Mileage is separate from financial transactions.
-- Accounts and categories have at most two layers. Parent and child accounts
+- Accounts and categories form acyclic trees. Parent and child accounts
   share a balance-sheet classification; parent and child categories share an
   Income or Expense kind.
 - Stable account and category IDs remain attached to transactions when a
   record is renamed, promoted, or reparented.
-- Account family totals combine direct parent activity with direct child
+- Account family totals combine direct parent activity with direct descendant
   activity exactly once. Category summaries preserve direct activity and child
   detail without double-counting.
 - Account subtype and balance-sheet classification are separate. Bank and Cash

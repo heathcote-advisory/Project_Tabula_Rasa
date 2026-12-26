@@ -79,9 +79,11 @@ def test_hierarchy_parent_changes_revalidate_children(database):
         account(connection, account_id="parent")
         account(connection, account_id="child", parent="parent")
         account(connection, account_id="other")
+    with database.transaction() as connection:
+        connection.execute(text("UPDATE accounts SET parent_id = 'other' WHERE id = 'parent'"))
     with pytest.raises(DatabaseError, match="invariant"):
         with database.transaction() as connection:
-            connection.execute(text("UPDATE accounts SET parent_id = 'other' WHERE id = 'parent'"))
+            connection.execute(text("UPDATE accounts SET parent_id = 'child' WHERE id = 'other'"))
     with pytest.raises(DatabaseError, match="invariant"):
         with database.transaction() as connection:
             connection.execute(text("UPDATE accounts SET classification = 'Equity' WHERE id = 'parent'"))
@@ -116,4 +118,4 @@ def test_journal_preserves_separate_posting_namespace_and_balanced_lines(databas
         assert connection.scalar(text("SELECT count(*) FROM entries WHERE projection_kind = 'journal'")) == 1
     with pytest.raises(DatabaseError, match="invariant"):
         with database.transaction() as connection:
-            connection.execute(text("UPDATE postings SET amount = 0 WHERE projection_kind = 'journal'"))
+            connection.execute(text("UPDATE postings SET amount = 0 WHERE projection_kind = 'journal' AND position=1"))
