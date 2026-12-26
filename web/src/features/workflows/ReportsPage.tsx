@@ -8,7 +8,9 @@ import { resourceKey } from '../../api/query';
 import { useEntity } from '../../app/context';
 import { ErrorNotice, LoadingState, Notice } from '../../components/States';
 import { ActionButton, PageHeader, SectionHeader, TableRegion } from '../../components/VisualPrimitives';
-import { DateRangeFields } from '../../components/DateRangeFields';
+import { ReportControls } from './ReportControls';
+import { Statement } from './Statement';
+import { reportDates, type ReportOptions } from './reportDates';
 
 // Decimal strings stay intact. Styling never computes or rounds accounting values.
 function Metric({ label, value, signed = false }: { label: string; value?: string | null; signed?: boolean }) {
@@ -27,9 +29,15 @@ function StatementTable({ title, rows }: { title: string; rows: Schemas['Balance
 
 export function ReportsPage({ dashboard = false }: { dashboard?: boolean }) {
   const session = useEntity();
-  const [filters, setFilters] = useState<{ start?: string; end?: string }>({});
-  const query = useQuery({ queryKey: [...resourceKey(session, 'reports'), filters], queryFn: ({ signal }) => api.reports(session, filters, signal) });
+  const [options, setOptions] = useState<ReportOptions>({ period: 'Custom', mode: 'None', anchor: '', amount: true, percent: true });
+  const dates = reportDates(options);
+  const filters = { ...dates?.filters, details: !dashboard || undefined };
+  const currency = session.entity.currency_code;
+  const query = useQuery({ enabled: !!dates, queryKey: [...resourceKey(session, 'reports'), filters],
+    queryFn: ({ signal }) => api.reports(session, filters, signal) });
   const report = query.data;
+  const statements = report?.statements;
+  const priorDifference = statements?.balance_sheet.at(-1)?.comparison;
   const difference = report?.balance_sheet.difference;
   const balanced = difference != null && /^-?0(?:\.0+)?$/.test(difference);
   return <><PageHeader title={dashboard ? 'Dashboard' : 'Reports'} description={<>Bookkeeping summary for {session.entity.name}.</>}
@@ -42,15 +50,16 @@ export function ReportsPage({ dashboard = false }: { dashboard?: boolean }) {
     </section>}
     <section className="surface periodControls" aria-label="Report period"><SectionHeader title="Report period"
       description="From and To include both dates. The balance sheet uses To as its as-of date; current account balances always cover all dates." />
-      <div className="formGrid"><DateRangeFields prefix="report" start={filters.start} end={filters.end} endLabel="To / balance sheet as of"
-        onStart={value => setFilters({ ...filters, start: value || undefined })} onEnd={value => setFilters({ ...filters, end: value || undefined })} /></div>
-      <ActionButton onClick={() => setFilters({})}>Clear dates</ActionButton>
+      <ReportControls options={options} update={setOptions} dashboard={dashboard} currency={currency} />
     </section>
-    {query.isPending ? <LoadingState label="Loading reports…" /> : query.isError ? <ErrorNotice operation="read" error={query.error} onReview={() => void query.refetch()} /> : report && <div className="reportSections">
+    {!dates ? <p role="alert">Choose a valid period and comparison end date. Each start must be on or before its end.</p>
+      : query.isPending ? <LoadingState label="Loading reports…" /> : query.isError ? <ErrorNotice operation="read" error={query.error} onReview={() => void query.refetch()} /> : report && <div className="reportSections">
+      {statements && <div className="actions"><ActionButton onClick={() => window.print()}>Print statements</ActionButton></div>}
       <section aria-label="Profit and loss" className="reportSection"><SectionHeader title="Profit and loss"
         description={<>Inclusive period: {filters.start || 'All prior dates'} through {filters.end || 'latest date'}. Transfers and mileage do not affect income or expenses.</>} />
         <dl className="metrics reportMetrics"><Metric label="Income" value={report.profit_loss.income} /><Metric label="Expenses" value={report.profit_loss.expenses} />
           <Metric label="Net income" value={report.profit_loss.net} signed /></dl>
+        {statements && <Statement title="Profit and loss" lines={statements.profit_loss} dates={dates.profit} options={options} currency={currency} />}
       </section>
       <section aria-label="Balance sheet" className="reportSection"><SectionHeader title="Balance sheet"
         description={<>As of {filters.end || 'latest date'}, including opening balances and current earnings. From does not limit this statement.</>} />
@@ -61,7 +70,10 @@ export function ReportsPage({ dashboard = false }: { dashboard?: boolean }) {
           <p>Accounting-equation status is unavailable.</p></Notice>
           : balanced ? <p role="status" className="notice success">Assets = Liabilities + Equity.</p>
             : <Notice severity="warning" title="Balance sheet needs review"><p>The balance sheet has a difference of {difference}. Review opening balances and ledger entries.</p></Notice>}
-        <StatementTable title="Assets" rows={report.balance_sheet.assets} /><StatementTable title="Liabilities" rows={report.balance_sheet.liabilities} /><StatementTable title="Equity" rows={report.balance_sheet.equity} />
+        {priorDifference != null && <p className="notice">{dates?.balance[1]} � {/^-?0(\.0+)?$/.test(priorDifference)
+          ? 'Assets = Liabilities + Equity.' : 'Review the comparison balance sheet. Difference ' + priorDifference}</p>}
+        {statements ? <Statement title="Balance sheet" lines={statements.balance_sheet} dates={dates.balance} options={options} currency={currency} />
+          : <><StatementTable title="Assets" rows={report.balance_sheet.assets} /><StatementTable title="Liabilities" rows={report.balance_sheet.liabilities} /><StatementTable title="Equity" rows={report.balance_sheet.equity} /></>}
       </section>
       <section aria-label="All-date balances" className="reportSection"><SectionHeader title="Current account balances"
         description="All dates, including opening balances and inactive accounts. These balances are independent of the selected report period." />

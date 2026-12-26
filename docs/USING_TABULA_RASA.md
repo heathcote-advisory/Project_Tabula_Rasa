@@ -19,6 +19,30 @@ follow the [operator-assisted connection procedure](identity/CONNECTIONS_AND_CLA
 Dashboard and Reports use server-calculated accounting totals. Date filters select
 the reporting period and balance-sheet as-of date. Transfers do not affect income or
 expenses, mileage remains separate and current earnings are included in equity.
+
+On **Reports**, keep **Custom** for inclusive From/To dates or choose a quarter
+or year and enter any date in it. **Compare with** offers the preceding quarter,
+the same quarter last year, the preceding year where applicable, or custom dates.
+Choose **None** for one amount column. **Quarter to date** and **Year to date**
+use the through date and match the same number of calendar days in the earlier
+period, capped at its end. For example, January 1 through February 29 compares
+with January 1 through March 1 in a preceding non-leap year.
+
+Custom comparisons keep their full length. To compare Q4 with the first nine
+months, enter January 1 and September 30 as comparison dates. A blank comparison
+start includes all earlier activity. The comparison balance sheet defaults to
+the comparison end date. Override its as-of date for a different cutoff.
+Opening balances and earnings through each cutoff count regardless of From.
+
+Each named line shows direct postings. Indented children contribute once to
+the following parent total. A line active in only one period has zero in the
+other. Toggle amount and percent changes independently. Change is selected
+minus comparison, divided by the absolute comparison amount for percentages.
+A move from -100 to -75 is +25%. A zero base displays N/A for percent only.
+**Print statements** and each statement's CSV follow the visible columns.
+The basis is the recorded transaction and journal posting date. Dates do
+not convert books to cash or accrual basis. Neither conversion is supported.
+
 Accounts and categories support nested parents. Each family total includes its own
 activity and the activity of every descendant once. To remap a flattened QuickBooks
 name, create only the missing ancestors, then **Edit** the existing record. Change its

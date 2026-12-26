@@ -191,3 +191,107 @@ service = ReportingService(Repository())
 assert service.query_ledger().entries == ()
 assert service.period_report(service.read_ledger()).totals['net'] == 0
 """)
+
+
+def detailed(snapshot, **dates):
+    from tabula_rasa.http.models.reporting import report_response
+
+    return report_response(
+        ReportingService(FakeLedgerQueryRepository(snapshot)), snapshot, details=True,
+        **{key: date.fromisoformat(value) for key, value in dates.items()},
+    )
+
+
+def test_custom_statements_pair_direct_activity_subtotals_and_cutoffs():
+    accounts = (
+        ReportingAccount("cash", "Cash", "Bank", "Asset", Decimal(0), True),
+        ReportingAccount("a", "Checking", "Bank", "Asset", Decimal(100), True, "cash"),
+        ReportingAccount("b", "Savings", "Bank", "Asset", Decimal(200), True, "cash"),
+        ReportingAccount("capital", "Capital", "Equity", "Equity", Decimal(-300), True),
+    )
+    categories = (
+        ReportingCategory("sales", "Sales", "Income"),
+        ReportingCategory("online", "Online", "Income", "sales"),
+        ReportingCategory("store", "Store", "Income", "sales"),
+        ReportingCategory("ops", "Operations", "Expense"),
+        ReportingCategory("software", "Software subscriptions", "Expense", "ops"),
+        ReportingCategory("fees", "Accounting fees", "Expense", "ops"),
+    )
+    transactions = []
+    for day, first, second in ((date(2025, 1, 1), 100, 200), (date(2025, 10, 1), 150, 150)):
+        for category, value in (("online", first), ("store", second), ("software", first), ("fees", second)):
+            kind = "Income" if category in ("online", "store") else "Expense"
+            transactions.append(LedgerTransaction(str(len(transactions)), day, kind, Decimal(value),
+                                                  "cash", category_id=category))
+    transactions.append(LedgerTransaction("move", date(2025, 12, 31), "Transfer", Decimal(50), "b", "a"))
+    snapshot = LedgerSnapshot(accounts, categories, tuple(transactions))
+    selected = dict(start="2025-10-01", end="2025-12-31")
+    prior = dict(start="2025-01-01", end="2025-09-30")
+    pair = detailed(snapshot, **selected, compare_start=prior["start"], compare_end=prior["end"]).statements
+    annual = detailed(snapshot, start="2025-01-01", end=selected["end"]).statements
+    assert [r.label for r in pair.profit_loss] == [r.label for r in annual.profit_loss]
+    assert all(r.comparison is None and r.change is None for r in annual.profit_loss)
+    for key in ("profit_loss", "balance_sheet"):
+        rows = getattr(pair, key)
+        for dates, column in ((selected, "selected"), (prior, "comparison")):
+            standalone = getattr(detailed(snapshot, **dates).statements, key)
+            assert [getattr(row, column) for row in rows] == [r.selected for r in standalone]
+    amounts = {r.label: (r.selected, r.comparison, r.change, r.percent)
+               for r in pair.profit_loss + pair.balance_sheet}
+    for name in ("Software subscriptions", "Online", "Checking"):
+        assert amounts[name] == ("150.00", "100.00", "50.00", "50.00")
+    for name in ("Accounting fees", "Store", "Savings"):
+        assert amounts[name] == ("150.00", "200.00", "-50.00", "-25.00")
+    for name in ("Total expenses", "Total Operations", "Total Sales", "Total Cash", "Total assets"):
+        assert amounts[name] == ("300.00", "300.00", "0.00", "0.00")
+    assert amounts["Assets - Liabilities - Equity"] == ("0.00", "0.00", "0.00", None)
+    override = detailed(snapshot, **selected, compare_start=prior["start"], compare_end=prior["end"],
+                        compare_as_of="2025-12-31").statements
+    assert override.profit_loss == pair.profit_loss
+    assert all(row.selected == row.comparison for row in override.balance_sheet)
+
+
+def test_prior_only_zero_base_negative_earnings_and_isolation(ledger):
+    dates = dict(start="2026-07-01", end="2026-07-31", compare_start="2026-06-01", compare_end="2026-06-30")
+    snapshot = LedgerSnapshot(ledger.accounts, ledger.categories, (
+        LedgerTransaction("old", date(2026, 6, 30), "Expense", Decimal(1000), "bank", category_id="office"),
+        LedgerTransaction("new", date(2026, 7, 1), "Income", Decimal(250), "bank", category_id="sales"),
+    ))
+    pair = detailed(snapshot, **dates).statements
+    lines = {r.label: r for r in pair.profit_loss + pair.balance_sheet}
+    assert lines["Office"].selected == "0.00" and lines["Office"].percent == "-100.00"
+    assert lines["Sales"].change == "250.00" and lines["Sales"].percent is None
+    assert lines["Current earnings"].comparison == "-1000.00"
+    assert lines["Current earnings"].percent == "25.00"
+    assert pair.balance_sheet == detailed(snapshot, **(dates | {"start": "2026-01-01"})).statements.balance_sheet
+    other = detailed(LedgerSnapshot(), **dates).statements
+    assert all(r.depth == 0 and r.selected == r.comparison == "0.00" for r in other.profit_loss + other.balance_sheet)
+
+
+def test_partner_capital_nested_rollups_and_reversed_activity_on_leap_day():
+    leap = date(2024, 2, 29)
+    accounts = (
+        ReportingAccount("cash", "Cash", "Bank", "Asset", Decimal(1000), True),
+        ReportingAccount("capital", "Capital", "Equity", "Equity", Decimal(0), True),
+        ReportingAccount("partner", "Partner", "Equity", "Equity", Decimal(-1000), True, "capital"),
+        ReportingAccount("contribution", "Contribution", "Equity", "Equity", Decimal(0), True, "partner"),
+    )
+    snapshot = LedgerSnapshot(
+        accounts, (ReportingCategory("fees", "Fees", "Expense"),),
+        (LedgerTransaction("fee", leap, "Expense", Decimal(25), "cash", category_id="fees"),),
+        (LedgerJournal("deposit", leap, (
+            LedgerPosting("cash", "account", "cash", "Debit", Decimal(275), 1),
+            LedgerPosting("equity", "account", "contribution", "Credit", Decimal(250), 2),
+            LedgerPosting("refund", "category", "fees", "Credit", Decimal(25), 3),
+        )),),
+    )
+    pair = detailed(snapshot, start="2024-02-29", end="2024-02-29", compare_end="2024-02-28").statements
+    assert next(r for r in pair.profit_loss if r.label == "Fees").selected == "0.00"
+    equity = [r for r in pair.balance_sheet if r.group == "Equity"]
+    assert [(r.label, r.depth) for r in equity[:5]] == [
+        ("Capital", 1), ("Partner", 2), ("Contribution", 3), ("Total Partner", 2), ("Total Capital", 1),
+    ]
+    assert equity[2].change == "250.00" and equity[2].percent is None
+    for row in (equity[3], equity[4], equity[-1]):
+        assert (row.selected, row.comparison, row.change, row.percent) == ("1250.00", "1000.00", "250.00", "25.00")
+    assert pair.balance_sheet[-1].selected == pair.balance_sheet[-1].comparison == "0.00"

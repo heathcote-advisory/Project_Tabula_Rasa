@@ -288,3 +288,19 @@ progress { max-width: 100%; accent-color: var(--primary); }
 @media (max-width: 480px) { .businessList > li { grid-template-columns: minmax(0, 1fr) 9rem; gap: 8px; } }
 
 .srOnly { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0,0,0,0); white-space: nowrap; border: 0; }
+
+.statement .actions { margin-block: var(--space-4); }
+.statement caption { white-space: normal; }
+.statement th.amount { white-space: normal; min-width: 8rem; max-width: 16rem; }
+.statement .statementGroup { background: var(--hover); text-align: left; }
+.statement .statementTotal > * { font-weight: var(--weight-heading); border-top: 1px solid var(--border-default); }
+@media print {
+  body:has(.statement) :is(aside, a[href="#main"], .actions, .periodControls, .metrics, [aria-label="All-date balances"]) { display: none; }
+  body:has(.statement) :is(div:has(> aside), .reportSections, .tableScroll) { display: block; overflow: visible; }
+  body:has(.statement) #main { padding: 0; }
+  .statement table { width: 100%; table-layout: fixed; min-width: 0; }
+  .statement table :is(th, td, caption) { white-space: normal; overflow-wrap: anywhere; min-width: 0; padding: 4pt; font-size: 9pt; }
+  .statement tr { break-inside: avoid; }
+  .statement thead { display: table-header-group; }
+  .statement .statementGroup { break-after: avoid; }
+}

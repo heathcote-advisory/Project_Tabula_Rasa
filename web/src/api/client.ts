@@ -180,7 +180,7 @@ export function createApi(fetcher: typeof fetch = (...args) => fetch(...args)) {
       '/api/v1/entities/{entity_id}/journals/{record_id}/copy-draft', { ...mutationParams(s, id), body: { baseline } }))),
     ledger: (s: Session, filters: { start?: string; end?: string; kind?: 'All' | 'Income' | 'Expense' | 'Transfer' | 'Journal'; account_ids?: string[]; category_ids?: string[]; tag_ids?: string[] } = {}, signal?: AbortSignal) => safe(async () => unwrap(await client.GET(
       '/api/v1/entities/{entity_id}/ledger', { ...listParams(s, signal), params: { path: { entity_id: s.entity.id }, query: filters } }))),
-    reports: (s: Session, filters: { start?: string; end?: string } = {}, signal?: AbortSignal) => safe(async () => unwrap(await client.GET(
+    reports: (s: Session, filters: { start?: string; end?: string; details?: boolean; compare_start?: string; compare_end?: string; compare_as_of?: string } = {}, signal?: AbortSignal) => safe(async () => unwrap(await client.GET(
       '/api/v1/entities/{entity_id}/reports/summary', { ...listParams(s, signal), params: { path: { entity_id: s.entity.id }, query: filters } }))),
     downloadCustomerExport: (s: Session, scope: 'metadata_only' | 'documents_inclusive', signal?: AbortSignal) => safe(async () => unwrap(await client.POST(
       '/api/v1/entities/{entity_id}/exports/handoff', { ...createParams(s), body: { scope }, signal, parseAs: 'blob' }))),

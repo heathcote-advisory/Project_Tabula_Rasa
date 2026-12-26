@@ -30,7 +30,14 @@ def query_ledger(entity_id: str, request: Request, context: Context, start: date
 
 
 @router.get('/reports/summary', response_model=ReportSummary, operation_id='report_summary')
-def report_summary(entity_id: str, request: Request, context: Context, start: date | None = None, end: date | None = None):
+def report_summary(entity_id: str, request: Request, context: Context, start: date | None = None, end: date | None = None,
+                   details: bool = False, compare_start: date | None = None, compare_end: date | None = None,
+                   compare_as_of: date | None = None):
+    if (compare_start or compare_as_of) and not compare_end:
+        raise TransportError('validation')
+    date_range(compare_start, compare_end)
     date_range(start, end)
     with service_operation(request, context, 'reporting') as service:
-        return report_response(service, service.read_ledger(force_refresh=True), start=start, end=end)
+        return report_response(service, service.read_ledger(force_refresh=True), start=start, end=end,
+                               details=details, compare_start=compare_start, compare_end=compare_end,
+                               compare_as_of=compare_as_of)

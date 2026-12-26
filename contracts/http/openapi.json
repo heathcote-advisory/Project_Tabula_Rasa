@@ -6199,6 +6199,16 @@
           },
           "profit_loss": {
             "$ref": "#/components/schemas/ProfitLoss"
+          },
+          "statements": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Statements"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "required": [
@@ -6488,6 +6498,109 @@
           "end"
         ],
         "title": "ShortTaxYear",
+        "type": "object"
+      },
+      "StatementLine": {
+        "additionalProperties": false,
+        "properties": {
+          "change": {
+            "anyOf": [
+              {
+                "maxLength": 100,
+                "pattern": "^-?\\d+(\\.\\d+)?$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Change"
+          },
+          "comparison": {
+            "anyOf": [
+              {
+                "maxLength": 100,
+                "pattern": "^-?\\d+(\\.\\d+)?$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Comparison"
+          },
+          "depth": {
+            "title": "Depth",
+            "type": "integer"
+          },
+          "group": {
+            "title": "Group",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "percent": {
+            "anyOf": [
+              {
+                "maxLength": 100,
+                "pattern": "^-?\\d+(\\.\\d+)?$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Percent"
+          },
+          "selected": {
+            "maxLength": 100,
+            "pattern": "^-?\\d+(\\.\\d+)?$",
+            "title": "Selected",
+            "type": "string"
+          },
+          "subtotal": {
+            "title": "Subtotal",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "group",
+          "label",
+          "depth",
+          "subtotal",
+          "selected",
+          "comparison",
+          "change",
+          "percent"
+        ],
+        "title": "StatementLine",
+        "type": "object"
+      },
+      "Statements": {
+        "additionalProperties": false,
+        "properties": {
+          "balance_sheet": {
+            "items": {
+              "$ref": "#/components/schemas/StatementLine"
+            },
+            "title": "Balance Sheet",
+            "type": "array"
+          },
+          "profit_loss": {
+            "items": {
+              "$ref": "#/components/schemas/StatementLine"
+            },
+            "title": "Profit Loss",
+            "type": "array"
+          }
+        },
+        "required": [
+          "profit_loss",
+          "balance_sheet"
+        ],
+        "title": "Statements",
         "type": "object"
       },
       "SupportRequest": {
@@ -19682,6 +19795,67 @@
                 }
               ],
               "title": "End"
+            }
+          },
+          {
+            "in": "query",
+            "name": "details",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Details",
+              "type": "boolean"
+            }
+          },
+          {
+            "in": "query",
+            "name": "compare_start",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Compare Start"
+            }
+          },
+          {
+            "in": "query",
+            "name": "compare_end",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Compare End"
+            }
+          },
+          {
+            "in": "query",
+            "name": "compare_as_of",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Compare As Of"
             }
           }
         ],

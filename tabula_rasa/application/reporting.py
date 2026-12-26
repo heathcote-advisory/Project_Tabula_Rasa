@@ -6,6 +6,7 @@ from dataclasses import asdict
 from datetime import date
 from decimal import Decimal, getcontext, localcontext
 
+from tabula_rasa.hierarchy import ancestor_ids, ordered_hierarchy
 from tabula_rasa.ledger_queries import combine_ledger_entries, filter_ledger_entries
 from tabula_rasa.ledger_reporting import (
     account_balances,
@@ -145,3 +146,79 @@ class ReportingService:
                 accounts, transactions, as_of=as_of, journals=journals, categories=categories,
                 decimal_values=decimal_values,
             )
+
+    def statements(self, snapshot, *, start, end, compare_start, compare_end, compare_as_of, totals, sheet):
+        """Pair statement rows by stable identity from the same ledger read."""
+        accounts, categories, transactions, journals = calculation_records(snapshot)
+        with _calculation_context(snapshot) as context:
+            context.prec += 6  # Percentage scaling and two fractional digits.
+            prior = prior_sheet = None
+            if compare_end:
+                prior = profit_and_loss(transactions, start=compare_start, end=compare_end,
+                                        journals=journals, categories=categories, decimal_values=True)
+                prior_sheet = balance_sheet(accounts, transactions, as_of=compare_as_of or compare_end,
+                                            journals=journals, categories=categories, decimal_values=True)
+
+            def activity(kind, left, right):
+                return [
+                    dict(id=row["id"], name=row["category"], parent_id=row["parent_id"],
+                         direct_balance=row["direct_total"], rollup_balance=row["rollup_total"])
+                    for row in category_activity_rollups(
+                        transactions, categories, kind=kind, start=left, end=right,
+                        journals=journals, decimal_values=True, include_zero_activity=True,
+                    )
+                ]
+
+            profit = []
+            for kind, key in (("Income", "income"), ("Expense", "expenses")):
+                profit.extend(_group(key.capitalize(), activity(kind, start, end),
+                                     activity(kind, compare_start, compare_end) if prior else None))
+                profit.append(_total("Total " + key, totals, prior, key, key.capitalize()))
+            profit.append(_total("Net income", totals, prior, "net"))
+
+            balance = []
+            for key in ("assets", "liabilities", "equity"):
+                balance.extend(_group(key.capitalize(), sheet[key], prior_sheet[key] if prior_sheet else None))
+                if key == "equity":
+                    balance.append(_total("Current earnings", sheet, prior_sheet, "current_earnings", "Equity"))
+                balance.append(_total("Total " + key, sheet, prior_sheet, "total_" + key, key.capitalize()))
+            balance.append(_total("Assets - Liabilities - Equity", sheet, prior_sheet, "difference"))
+            return {"profit_loss": profit, "balance_sheet": balance}
+
+
+def _line(label, selected, comparison, depth=0, subtotal=False, group=""):
+    change = None if comparison is None else selected - comparison
+    percent = change * 100 / abs(comparison) if comparison else None
+    return dict(group=group, label=label, depth=depth, subtotal=subtotal, selected=selected,
+                comparison=comparison, change=change, percent=percent)
+
+
+def _total(label, selected, comparison, key, group=""):
+    return _line(label, selected[key], comparison[key] if comparison else None,
+                 subtotal=True, group=group)
+
+
+def _group(group, selected, comparison):
+    """Emit direct amounts first, then close each subtree with its own rollup."""
+    current = {row["id"]: row for row in selected}
+    prior = {row["id"]: row for row in comparison or ()}
+    combined = prior | current
+    parents = {row["parent_id"] for row in combined.values() if row["parent_id"]}
+
+    def amount(row, depth, subtotal=False):
+        key = "rollup_balance" if subtotal else "direct_balance"
+        identity = row["id"]
+        return _line(("Total " if subtotal else "") + row["name"],
+                     current.get(identity, {}).get(key, Decimal(0)),
+                     prior.get(identity, {}).get(key, Decimal(0)) if comparison is not None else None,
+                     depth, subtotal, group)
+
+    pending = []
+    for row in ordered_hierarchy(combined.values()):
+        depth = len(ancestor_ids(row["id"], combined)) + 1
+        while pending and pending[-1]["depth"] >= depth:
+            yield pending.pop()
+        yield amount(row, depth)
+        if row["id"] in parents:
+            pending.append(amount(row, depth, True))
+    yield from reversed(pending)

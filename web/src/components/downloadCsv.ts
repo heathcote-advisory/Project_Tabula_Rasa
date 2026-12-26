@@ -6,7 +6,8 @@ export function csvCell(value: string) {
   return '"' + text.replaceAll('"', '""') + '"';
 }
 
-export function downloadCsv(rows: string[][], filename: string) {
-  const text = rows.map(row => row.map(csvCell).join(',')).join('\r\n');
+export function downloadCsv(rows: string[][], filename: string, numericFrom = Infinity) {
+  const text = rows.map(row => row.map((value, index) =>
+    index >= numericFrom && /^[+-]?\d+\.\d{2}%?$/.test(value) ? '"' + value + '"' : csvCell(value)).join(',')).join('\r\n');
   downloadBlob(new Blob([text], { type: 'text/csv;charset=utf-8' }), filename);
 }

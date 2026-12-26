@@ -250,3 +250,51 @@ test('read-only scope retains navigation and inspection without create or edit a
   await page.goto('/mileage');
   await expect(page.getByRole('navigation', { name: 'Mileage workflows' }).getByRole('link', { name: 'Add trip' })).toHaveCount(0);
 });
+
+test('statement comparisons keep detail in print and signed CSV with optional changes', async ({ page }) => {
+  const lines = [
+    { label: 'Software subscriptions', selected: '150.00', comparison: '100.00', change: '50.00', percent: '50.00' },
+    { label: 'Accounting fees', selected: '150.00', comparison: '200.00', change: '-50.00', percent: '-25.00' },
+    { label: 'Total expenses', selected: '300.00', comparison: '300.00', change: '0.00', percent: '0.00' },
+  ].map((line, i) => ({ ...line, group: 'Expenses', depth: i === 2 ? 0 : 1, subtotal: i === 2 }));
+  await page.route('**/reports/summary*', route => route.fulfill({ json: { ...report, statements: {
+    profit_loss: lines, balance_sheet: lines.map((line, i) => ({ ...line, group: 'Assets', label: ['Checking', 'Savings', 'Total assets'][i] })),
+  } } }));
+  await page.goto('/reports');
+  await page.getByLabel('Period', { exact: true }).selectOption('Quarter');
+  await page.getByLabel('Any date in the selected quarter').fill('2026-06-15');
+  await page.getByLabel('Compare with').selectOption('Previous quarter');
+  await page.getByLabel('% change', { exact: true }).uncheck();
+  const sheet = page.getByRole('table', { name: /Balance sheet/ });
+  await expect(sheet).toContainText('As of 2026-06-30');
+  await expect(sheet).toContainText('As of 2026-03-31');
+  await expect(sheet).not.toContainText('% change');
+  await expect(sheet).toContainText('+50.00');
+  await page.getByLabel('% change', { exact: true }).check();
+  await page.emulateMedia({ media: 'print' });
+  for (const table of [sheet, page.getByRole('table', { name: /Profit and loss/ })]) {
+    await expect(table).toBeVisible();
+    await expect(table.locator('tbody td')).toHaveText(['150.00', '100.00', '+50.00', '+50.00%',
+      '150.00', '200.00', '-50.00', '-25.00%', '300.00', '300.00', '0.00', '0.00%']);
+  }
+  await expect(page.getByLabel('All-date balances')).toBeHidden();
+  await page.emulateMedia({ media: 'screen' });
+  const download = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Download profit and loss CSV' }).click();
+  const csv = await (await import('node:fs/promises')).readFile(await (await download).path(), 'utf8');
+  expect(csv).toContain('Ledger posting dates');
+  expect(csv).toContain('Previous quarter · 2026-01-01 through 2026-03-31');
+  expect(csv).toContain('"Software subscriptions","150.00","100.00","+50.00","+50.00%"');
+  expect(csv).toContain('"Accounting fees","150.00","200.00","-50.00","-25.00%"');
+  expect(csv).toContain('"Total expenses","300.00","300.00","0.00","0.00%"');
+  await page.getByLabel('Any date in the selected quarter').fill('2025-12-01');
+  await page.getByLabel('Compare with').selectOption('Custom');
+  await page.getByLabel('Comparison from (optional)').fill('2025-01-01');
+  await page.getByLabel('Comparison to', { exact: true }).fill('2025-09-30');
+  await page.getByLabel('$ change', { exact: true }).uncheck();
+  await page.getByLabel('% change', { exact: true }).uncheck();
+  const profit = page.getByRole('table', { name: /Profit and loss/ });
+  await expect(profit).toContainText('2025-10-01 through 2025-12-31');
+  await expect(profit).toContainText('2025-01-01 through 2025-09-30');
+  await expect(profit.getByRole('columnheader')).toHaveCount(3);
+});
