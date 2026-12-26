@@ -18,7 +18,12 @@ function calendar(anchor: string, period: Period, offset = 0) {
 
 export function reportDates(o: ReportOptions) {
   const preset = o.period !== 'Custom';
-  if (preset && (!o.anchor || o.anchor < '1001-01-01' || o.anchor.length !== 10)) return;
+  if (preset) {
+    // Date controls can fall back to text, and some engines normalize impossible dates.
+    if (o.anchor < '1001-01-01' || o.anchor.length !== 10) return;
+    const time = Date.parse(o.anchor);
+    if (!Number.isFinite(time) || new Date(time).toISOString().slice(0, 10) !== o.anchor) return;
+  }
   const selected = preset ? calendar(o.anchor, o.period) : { start: o.start, end: o.end };
   if (selected.start && selected.end && selected.start > selected.end) return;
   const partial = o.period.endsWith('to date') ? ' · partial' : '';

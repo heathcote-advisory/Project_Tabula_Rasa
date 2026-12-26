@@ -26,3 +26,9 @@ it('keeps independent custom dates and rejects incomplete or reversed comparison
   expect(reportDates({ ...custom, priorEnd: '2025-09-30' })?.filters).toMatchObject({
     compare_start: '2025-01-01', compare_end: '2025-09-30', compare_as_of: '2025-08-31' });
 });
+
+it('rejects invalid preset dates even when parsing rolls them into another month', () => {
+  for (const anchor of ['2026-02-31', '2026-13-01', '2026-01-00', '2026-xx-02']) {
+    expect(reportDates({ ...options, period: 'Quarter to date', anchor })).toBeUndefined();
+  }
+});
