@@ -32,7 +32,6 @@ def test_normalizes_balanced_editor_rows_and_ignores_blank_placeholder() -> None
             posting("line-1", target_type="category", debit="100.006"),
             posting("line-2", credit="100.01"),
             {"id": "blank-line", "position": 3},
-            {"id": "blank-zero", "debit": 0.0, "credit": 0.0},
         ]
     )
 
@@ -74,7 +73,7 @@ def test_normalizes_canonical_side_and_amount() -> None:
     [
         ([posting("line-1", debit="10", credit="10")], "both"),
         (
-            [posting("line-1", debit="0"), posting("line-2", credit="0")],
+            [posting("line-1"), posting("line-2", credit="0")],
             "one debit or credit",
         ),
         (
@@ -83,11 +82,11 @@ def test_normalizes_canonical_side_and_amount() -> None:
         ),
         (
             [posting("line-1", debit="NaN"), posting("line-2", credit="NaN")],
-            "greater than zero",
+            "nonnegative",
         ),
         (
             [posting("line-1", debit="sNaN"), posting("line-2", credit="sNaN")],
-            "greater than zero",
+            "nonnegative",
         ),
         (
             [posting("line-1", debit="10"), posting("line-2", credit="9")],

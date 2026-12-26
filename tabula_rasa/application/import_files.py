@@ -26,7 +26,7 @@ def validate_import_bytes(content: bytes) -> None:
         raise StorageValidationError("Upload a non-empty import file no larger than 25 MB.")
 
 
-def read_csv_upload(content: bytes, *, required_columns=()) -> list[dict[str, str]]:
+def read_csv_upload(content: bytes, *, required_columns=(), exact_columns=None, export_columns=None) -> list[dict[str, str]]:
     """Keep source cells as text, validate headers and bound each submitted batch."""
     validate_import_bytes(content)
     try:
@@ -35,6 +35,8 @@ def read_csv_upload(content: bytes, *, required_columns=()) -> list[dict[str, st
         if (not columns or len(columns) > 100 or len(set(columns)) != len(columns)
                 or any(not column.strip() for column in columns)):
             raise StorageValidationError("Use a CSV with unique, non-empty column headers.")
+        if exact_columns and columns not in (exact_columns, export_columns):
+            raise StorageValidationError("Expected columns in order: " + ", ".join(exact_columns))
         missing = set(required_columns) - set(columns)
         if missing:
             raise StorageValidationError("Missing columns: " + ", ".join(sorted(missing)))
@@ -42,10 +44,12 @@ def read_csv_upload(content: bytes, *, required_columns=()) -> list[dict[str, st
         for cells in reader:
             if not cells:
                 continue
+            if exact_columns and len(cells) != len(columns):
+                raise StorageValidationError(f"Row {len(rows) + 2}: expected {len(columns)} columns.")
             if len(cells) > len(columns):
                 raise StorageValidationError("A CSV row has more values than the column headers.")
             if len(rows) == MAX_IMPORT_ROWS:
-                raise StorageValidationError("Import at most 1,000 rows per batch; split larger sources before submitting.")
+                raise StorageValidationError("Import at most 1,000 rows per batch; split larger sources between complete entries.")
             rows.append(dict(zip(columns, [*cells, *([""] * (len(columns) - len(cells)))], strict=True)))
         return rows
     except (UnicodeError, csv.Error):

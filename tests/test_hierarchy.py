@@ -10,7 +10,7 @@ from tabula_rasa.hierarchy import (
     ordered_accounts,
     ordered_categories,
     ordered_hierarchy,
-    validate_two_level_hierarchy,
+    validate_hierarchy,
 )
 
 
@@ -40,21 +40,16 @@ def account(
         ],
         [
             account("a", parent_id="b"),
-            account("b", parent_id="c"),
-            account("c"),
-        ],
-        [
-            account("a", parent_id="b"),
             account("b", classification="Liability"),
         ],
         [account("a"), account("a")],
     ],
 )
-def test_invalid_two_level_account_graphs_are_rejected(
+def test_invalid_account_graphs_are_rejected(
     records: list[dict[str, str]],
 ) -> None:
     with pytest.raises(HierarchyValidationError):
-        validate_two_level_hierarchy(
+        validate_hierarchy(
             records,
             compatibility_field="classification",
             item_label="Account",
@@ -62,7 +57,7 @@ def test_invalid_two_level_account_graphs_are_rejected(
 
 
 def test_valid_two_level_graph_accepts_multiple_children() -> None:
-    validate_two_level_hierarchy(
+    validate_hierarchy(
         [
             account("parent"),
             account("child-1", parent_id="parent"),
@@ -73,7 +68,7 @@ def test_valid_two_level_graph_accepts_multiple_children() -> None:
     )
 
 
-def test_hierarchy_display_and_parent_choices_are_two_level_and_compatible() -> None:
+def test_hierarchy_display_and_parent_choices_are_compatible() -> None:
     items = [
         {**account("asset"), "name": "Assets"},
         {**account("cash", parent_id="asset"), "name": "Cash"},
@@ -157,8 +152,8 @@ def test_none_parent_ids_are_treated_as_layer_one() -> None:
         items,
         compatibility_field="classification",
         compatibility_value="Asset",
-    ) == ["asset"]
-    validate_two_level_hierarchy(
+    ) == ["asset", "cash"]
+    validate_hierarchy(
         items,
         compatibility_field="classification",
         item_label="Account",
@@ -275,3 +270,10 @@ def test_ordered_hierarchy_sorts_none_names_as_empty_strings() -> None:
         "unnamed",
         "named",
     ]
+
+
+def test_ordering_expands_repeated_id_once_without_losing_malformed_rows():
+    rows = [account("a"), account("b", parent_id="a"), account("a", parent_id="b")]
+    assert ordered_hierarchy(rows) == rows
+    with pytest.raises(HierarchyValidationError, match="unique"):
+        validate_hierarchy(rows, compatibility_field="classification", item_label="Account")

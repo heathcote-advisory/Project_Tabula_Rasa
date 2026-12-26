@@ -353,7 +353,7 @@ Read-only, Editor, Accountant and Admin do not see connection management.
 - Protected mutations submit the baseline captured at load. Conflicts retain the
   draft and original token. Review latest record offers Keep draft or Discard
   draft and reload; only the latter replaces fields and metadata together.
-  Fixed account types select their required classification; Other permits a classification choice. Payee/tag active-to-inactive saves require confirmation and preserve the original loaded baseline. Active accounts deactivate only through the confirmed Deactivate action; inactive accounts may reactivate through Active and Save changes. Parent choices contain compatible roots, and parents with children remain roots and retain their classification/kind until the children are moved. Transfer destinations exclude the selected source account; changing the source clears an identical destination. Changing transaction kind clears an incompatible category, and existing/new payee inputs are mutually exclusive. Bookkeeping selectors retain only each loaded field/posting's historical inactive references alongside active choices.
+  Fixed account types select their required classification; Other permits a classification choice. Payee/tag active-to-inactive saves require confirmation and preserve the original loaded baseline. Active accounts deactivate only through the confirmed Deactivate action; inactive accounts may reactivate through Active and Save changes. Parent choices include compatible children at any depth and exclude the edited record and its descendants. Parents retain their classification or kind until their children move. Transfer destinations exclude the selected source account; changing the source clears an identical destination. Changing transaction kind clears an incompatible category, and existing/new payee inputs are mutually exclusive. Bookkeeping selectors retain only each loaded field/posting's historical inactive references alongside active choices.
   Deletion/deactivation requires acknowledgement; merges retain target/source
   tokens. Merge source choices exclude the selected target, and changing the target clears it from selected sources. Successful saves advance the baseline from the confirmed response.
   No mutation retries automatically. Journal target selectors show Choose target
@@ -554,6 +554,10 @@ unlink-retains-file guidance. Read-only users retain inspection/downloads;
 unconfigured storage offers availability/reload without attachment controls.
 Data & backup provides imports, financial CSV downloads, accountant handoff and
 Google Drive connection controls according to the selected business and user role.
+The journal CSV section previews whole entries, posting counts, debit and credit
+totals, duplicate references and row errors before explicit confirmation. Errors
+or an all-duplicate file disable import. Zero amounts remain visible on the selected
+side in journal editors, the grouped register and downloads. Blank amounts are incomplete.
 Top-level sections share the same available width and responsive gutters.
 The integrated named-user signed-out, session-unavailable and setup-required
 surfaces also share headers, surfaces and Sign in/Sign out actions, while their

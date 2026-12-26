@@ -8,7 +8,6 @@ export function journalTotals(postings: Schemas['Posting'][]) {
     const match = /^(\d+)(?:\.(\d{1,2}))?$/.exec(line.amount);
     if (!match || !line.target_id || !['Debit', 'Credit'].includes(line.side)) { valid = false; continue; }
     const cents = BigInt(match[1]) * 100n + BigInt((match[2] ?? '').padEnd(2, '0'));
-    if (cents <= 0n) valid = false;
     if (line.side === 'Debit') debit += cents;
     else credit += cents;
   }

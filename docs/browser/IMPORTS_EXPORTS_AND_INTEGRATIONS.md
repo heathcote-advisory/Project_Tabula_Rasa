@@ -1,6 +1,6 @@
 # Imports, exports and integrations
 
-This guide covers financial CSV downloads, transaction and mileage imports,
+This guide covers financial CSV downloads, transaction, journal and mileage imports,
 copy/bulk actions, mixed-use source receipts and optional Maps integration.
 Each action reuses its domain service, selected-business scope and protected
 mutation boundary. Financial CSVs do not replace the
@@ -15,7 +15,7 @@ locale, dollar symbol or browser header. A currency-free source is interpreted
 in that book's currency. Verify the source book before committing; a retained
 USD Sheets source must not be imported as CAD or relabeled to bypass conversion.
 
-CSV and QuickBooks imports recognize optional `Currency`, `Currency Code` and
+Transaction CSV and QuickBooks imports recognize optional `Currency`, `Currency Code` and
 `currency_code` columns (case-insensitive). Every nonblank explicit code must
 match the selected book. Contradictory/unsupported codes fail both preview and
 fresh commit validation, including completed-batch replays. XLSX/ZIP General
@@ -23,6 +23,45 @@ Ledger conversion retains explicit currency from both paired rows rather than
 dropping it. Import identity, duplicate prevention, reference creation and batch
 atomicity keep their existing per-business owners. No FX or cross-business merge
 is supported. Historical Sheets migration/reconciliation remains USD-only.
+
+## Journal CSV
+
+In Data & backup, **Import journal CSV** requires read, write and import permissions
+for the selected business. Use UTF-8 (optional BOM), at most 25 MB and 1,000 posting
+rows. Split larger files only between complete journals. Use these columns in order.
+
+```csv
+Date,Reference,Memo,Account type,Account,Debit,Credit,Payee,Description
+2025-09-01,QBO-900003,Account links,account,Trading Asset,0.00,,,Associated asset
+2025-09-01,QBO-900003,Account links,account,Trading Liability,0.00,,,Associated liability
+```
+
+- Use YYYY-MM-DD and QBO- followed by the numeric QuickBooks transaction ID.
+  All rows sharing the reference form one journal in source order, even if interleaved.
+  Repeat the date and memo exactly. Quote commas and embedded newlines as CSV.
+- Use account or category. Supply the exact stored name or complete path using
+  colon separators or spaced greater-than signs. A literal name and a path pointing
+  to different records are ambiguous. Resolve the collision in Accounts or Categories
+  before importing. Optional payees must already exist and be active. No records
+  are created for missing targets. Both category kinds accept either side.
+- Populate exactly one amount cell per row. Use unsigned decimal text with at most
+  two fractional digits in the selected book currency. Explicit zero keeps the
+  posting. Two or more lines and equal totals are required, including all-zero
+  entries. Missing account and amount together receive a distinct diagnostic.
+- Preview shows whole-file totals including duplicates and the first 20 source
+  records. Row numbers count CSV records starting with header 1. Resolve all errors.
+  Confirming resubmits the file. The journal service rechecks references under the
+  business lock, then writes all new entries and ordered postings in one audited
+  transaction. A regular transaction, multiple matches or changed content blocks
+  the batch. A single identical journal is skipped. After uncertain confirmation,
+  review the ledger and preview the same file again.
+- The full **Download journal postings CSV** header is also recognized for complete
+  QBO journals in posting order. Select only whole QBO groups. Local entry and
+  posting IDs, account IDs and tags are outside the nine-field import. Existing
+  tags and links remain untouched. A leading apostrophe before formula-like text
+  can be literal or spreadsheet protection. When the export is ambiguous, check
+  the original values and use the nine-column format with the exact intended text.
+  Keep original files for recovery.
 
 ## Financial CSV actions
 

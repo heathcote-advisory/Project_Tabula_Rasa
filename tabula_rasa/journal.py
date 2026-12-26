@@ -33,20 +33,6 @@ def _has_value(value: Any) -> bool:
     return value is not None and str(value).strip() != ""
 
 
-def _has_editor_amount(value: Any) -> bool:
-    if not _has_value(value):
-        return False
-    try:
-        amount = Decimal(str(value).strip())
-        # A signaling NaN raises InvalidOperation when compared. Treat every
-        # non-finite input as populated so _amount can reject it with the
-        # stable journal validation message instead of exposing decimal's raw
-        # exception.
-        return not amount.is_finite() or amount != 0
-    except (InvalidOperation, ValueError):
-        return True
-
-
 def _is_blank_placeholder(posting: Mapping[str, Any]) -> bool:
     """Ignore stable editor metadata while deciding whether a row is blank."""
     meaningful_fields = (
@@ -59,7 +45,7 @@ def _is_blank_placeholder(posting: Mapping[str, Any]) -> bool:
         "description",
     )
     return not any(_has_value(posting.get(field)) for field in meaningful_fields) and not any(
-        _has_editor_amount(posting.get(field))
+        _has_value(posting.get(field))
         for field in ("debit", "Debit", "credit", "Credit")
     )
 
@@ -69,8 +55,10 @@ def _amount(value: Any) -> str:
         amount = Decimal(str(value).strip())
     except (InvalidOperation, ValueError):
         raise JournalValidationError("Journal amount must be numeric") from None
-    if not amount.is_finite() or amount <= 0:
-        raise JournalValidationError("Journal amount must be greater than zero")
+    if not amount.is_finite() or amount < 0:
+        raise JournalValidationError("Journal amount must be finite and nonnegative")
+    if amount == 0:
+        return "0.00"
     amount = amount.quantize(_CENT)
     if amount <= 0:
         raise JournalValidationError(
@@ -115,8 +103,8 @@ def normalize_journal_postings(
 
         debit = _editor_amount(posting, "Debit")
         credit = _editor_amount(posting, "Credit")
-        has_debit = _has_editor_amount(debit)
-        has_credit = _has_editor_amount(credit)
+        has_debit = _has_value(debit)
+        has_credit = _has_value(credit)
         canonical_side = _text(posting.get("side")).title()
         canonical_amount = posting.get("amount")
         has_canonical_side = bool(canonical_side)
@@ -175,10 +163,6 @@ def normalize_journal_postings(
         (Decimal(posting["amount"]) for posting in normalized if posting["side"] == "Credit"),
         Decimal("0.00"),
     )
-    if debits == 0 or credits == 0:
-        raise JournalValidationError(
-            "A journal entry requires at least one debit and one credit"
-        )
     if debits != credits:
         raise JournalValidationError("Journal debits and credits must balance")
 

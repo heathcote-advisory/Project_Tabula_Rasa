@@ -62,8 +62,8 @@ class CoreLoader:
                 ("Payees", "payees", lambda row: self.managed(row, normalize_payee_name)),
                 ("Tags", "tags", lambda row: self.managed(row, normalize_tag_name)),
             ):
-                # Source hierarchy preflight guarantees at most parent/child depth.
-                for row in sorted(rows[title], key=lambda row: (bool(row.get("parent_id")), row["id"])):
+                from tabula_rasa.hierarchy import ordered_hierarchy
+                for row in ordered_hierarchy(rows[title]):
                     insert(connection, table, {**_object(plan, title, plan.target_id(title, row["id"]), row), **builder(row)})
         elif unit.kind == "schedule":
             row = rows["RecurringSchedules"][0]

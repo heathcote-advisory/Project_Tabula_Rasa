@@ -53,8 +53,7 @@ def test_reference_contract_success_failure_and_expected_record_transport(servic
     assert Decimal(str(services.accounts.list()[0]['opening_balance'])) == Decimal('-12.25')
     with pytest.raises(StorageConflictError):
         services.accounts.create('checking', 'Bank')
-    with pytest.raises(StorageValidationError):
-        services.accounts.create('Deep', 'Bank', parent_id=child['id'])
+    services.accounts.create('Deep', 'Bank', parent_id=child['id'])
     loaded = next(row for row in services.accounts.list() if row['id'] == child['id'])
     services.accounts.rename(child['id'], 'Renamed', expected=loaded)
     with pytest.raises(StorageConflictError):

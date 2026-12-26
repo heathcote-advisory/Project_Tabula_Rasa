@@ -10,7 +10,7 @@ from decimal import Decimal, InvalidOperation
 from typing import Any
 
 from tabula_rasa.errors import StorageValidationError
-from tabula_rasa.hierarchy import HierarchyValidationError, validate_two_level_hierarchy
+from tabula_rasa.hierarchy import HierarchyValidationError, validate_hierarchy
 
 
 def vehicle_name(value):
@@ -86,7 +86,7 @@ def validate_hierarchy_records(
     item_label: str,
 ) -> None:
     try:
-        validate_two_level_hierarchy(
+        validate_hierarchy(
             records,
             compatibility_field=compatibility_field,
             item_label=item_label,

@@ -186,3 +186,29 @@ def test_temporary_cleanup_failure_does_not_change_publication_status(tmp_path, 
     else:
         write_artifact(path, artifact)
         assert read_artifact(path, entity_id="alpha") == artifact
+
+
+def test_nested_accounts_and_zero_journal_retain_versioned_export_rules():
+    snapshot = empty_snapshot()
+    stamp = datetime(2026, 1, 1, tzinfo=timezone.utc)
+    root = dict(entity_id="alpha", created_at=stamp, updated_at=stamp, version=1)
+    accounts = tuple(dict(root, id=name, incarnation_id=name, name=name, name_key=name, active=True,
+                          type="Other", classification="Asset", opening_balance=Decimal("0"), parent_id=parent)
+                     for name, parent in [("a", None), ("b", "a"), ("c", "b")])
+    entry = dict(root, id="entry", incarnation_id="entry", txn_date=stamp.date(), projection_kind="journal",
+                 simple_kind=None, description="Links", reference="QBO-5", payee_id=None,
+                 mixed_use_source_id=None, depreciation_asset_id=None)
+    postings = tuple(dict(entity_id="alpha", id=str(i), entry_id="entry", projection_kind="journal",
+                          position=i, account_id=name, category_id=None, side="Debit", amount=Decimal("0.00"),
+                          payee_id=None, description=name) for i, name in enumerate(("a", "b"), 1))
+    current = replace(snapshot, domains=dict(snapshot.domains, accounts=accounts, entries=(entry,), postings=postings))
+    artifact = build_artifact(current)
+    assert parse_artifact(canonical_json(artifact), entity_id="alpha") == artifact
+    old = replace(current, database_schema_version="0033_annual_depreciation")
+    with pytest.raises(ExportError, match="accounting"):
+        build_artifact(old)
+    with pytest.raises(ExportError, match="hierarchy"):
+        build_artifact(replace(old, domains=dict(old.domains, postings=(), entries=())))
+    with pytest.raises(ExportError, match="hierarchy"):
+        build_artifact(replace(current, domains=dict(current.domains, accounts=(
+            dict(accounts[0], parent_id="c"), *accounts[1:]))))

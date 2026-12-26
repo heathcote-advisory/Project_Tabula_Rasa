@@ -21,29 +21,32 @@ function Diagnostics({ title, messages }: { title: string; messages: string[] })
   return messages.length > 0 && <Notice severity="error" title={title}><ul>{messages.map((message, index) => <li key={index}>{message}</li>)}</ul></Notice>;
 }
 
-function ImportWorkflow({ quickbooks = false, onDirtyChange }: { quickbooks?: boolean; onDirtyChange: (dirty: boolean) => void }) {
+function ImportWorkflow({ kind = 'csv', onDirtyChange }: { kind?: 'csv' | 'quickbooks' | 'journal'; onDirtyChange: (dirty: boolean) => void }) {
+  const journal = kind === 'journal';
+  const quickbooks = kind === 'quickbooks';
   const session = useEntity();
   const cache = useQueryClient();
   const requestNumber = useRef(0);
   const [file, setFile] = useState<File>();
   const [autoCreate, setAutoCreate] = useState(false);
-  const [preview, setPreview] = useState<CsvPreview | QuickBooksPreview>();
+  const [preview, setPreview] = useState<CsvPreview | QuickBooksPreview | Schemas["JournalCsvPreview"]>();
   const [failure, setFailure] = useState<unknown>();
-  const [result, setResult] = useState<Schemas['TransactionImportResult']>();
+  const [result, setResult] = useState<Schemas['TransactionImportResult'] | Schemas['JournalImportResult']>();
   const [uncertain, setUncertain] = useState(false);
   const preparation = useMutation({
-    mutationFn: ({ uploaded, createReferences }: { uploaded: File; createReferences: boolean }) => quickbooks
+    mutationFn: ({ uploaded, createReferences }: { uploaded: File; createReferences: boolean }) => journal ? api.previewJournalCsv(session, uploaded) : quickbooks
       ? api.previewQuickBooksTransactions(session, uploaded, createReferences) : api.prepareTransactionCsv(session, uploaded),
     retry: false,
   });
   const mutation = useMutation({
-    mutationFn: (uploaded: File) => quickbooks ? api.importQuickBooksTransactions(session, uploaded, autoCreate)
+    mutationFn: (uploaded: File) => journal ? api.importJournalCsv(session, uploaded) : quickbooks ? api.importQuickBooksTransactions(session, uploaded, autoCreate)
       : api.importTransactionCsv(session, uploaded),
     retry: false,
     onSettled: () => cache.invalidateQueries({ queryKey: ['private', session.cache_scope, session.entity.id] }),
   });
   const pending = preparation.isPending || mutation.isPending;
-  const title = quickbooks ? 'Import QuickBooks transactions' : 'Import Project Tabula Rasa CSV';
+  const journals = preview && 'journal_count' in preview ? preview : undefined;
+  const title = journal ? 'Import journal CSV' : quickbooks ? 'Import QuickBooks transactions' : 'Import Project Tabula Rasa CSV';
   const qb = quickbooks ? preview as QuickBooksPreview | undefined : undefined;
   useEffect(() => onDirtyChange(Boolean(file) && !result), [file, result, onDirtyChange]);
 
@@ -72,31 +75,44 @@ function ImportWorkflow({ quickbooks = false, onDirtyChange }: { quickbooks?: bo
     }
   }
 
-  const blocked = !preview || (preview.errors?.length ?? 0) > 0 || pending || uncertain || (qb
+  const blocked = !preview || (preview.errors?.length ?? 0) > 0 || pending || uncertain || journals?.ready === 0 || (qb
     ? qb.errors.length > 0 || qb.conversion_errors.length > 0 || qb.summary.ready === 0 : preview.total_rows === 0);
   return <section className="surface editor" aria-label={title}>
-    <SectionHeader title={title} description={quickbooks
+    <SectionHeader title={title} description={journal
+      ? 'UTF-8 columns in order: Date, Reference, Memo, Account type, Account, Debit, Credit, Payee, Description. Use YYYY-MM-DD and QBO- followed by the transaction ID. Keep each journal together.'
+      : quickbooks
       ? 'Upload a QuickBooks Online Transaction Detail by Account CSV, or a QuickBooks Self-Employed General ledger XLSX or ZIP export. Review the results before importing.'
       : 'Required columns: Date, Type, Amount, Account, Category. Optional columns: Payee, Description, Reference. Type must be Income or Expense.'} />
-    <p className="muted">Selected business: {session.entity.name}. Each file is limited to 25 MB and 1,000 rows; split larger sources into batches.</p>
+    <p className="muted">Selected business: {session.entity.name}. Each file is limited to 25 MB and 1,000 rows; split larger sources between complete entries.</p>
     <p>Currency-free source amounts are interpreted as {session.entity.currency_code} in {session.entity.name}. Explicit source currency must match. No conversion is performed; do not import USD source books into CAD books.</p>
+    {journal && <p>Use account or category and exact stored names, including optional payees. Enter one debit or credit per posting. Zero is valid. Leave the other side blank.</p>}
     <fieldset disabled={mutation.isPending || uncertain}>
-      <FilePicker id={quickbooks ? 'quickbooks-transactions-file' : 'tabula-transactions-file'}
-        label={quickbooks ? 'QuickBooks export' : 'Transaction CSV file'} accept={quickbooks ? '.csv,.xlsx,.zip' : '.csv'}
+      <FilePicker id={journal ? 'journal-file' : quickbooks ? 'quickbooks-transactions-file' : 'tabula-transactions-file'}
+        label={journal ? 'Journal CSV file' : quickbooks ? 'QuickBooks export' : 'Transaction CSV file'} accept={quickbooks ? '.csv,.xlsx,.zip' : '.csv'}
         disabled={mutation.isPending || uncertain} onFiles={files => void prepare(files[0])} />
       {quickbooks && <><label className="checkbox"><input type="checkbox" checked={autoCreate} onChange={event => {
         setAutoCreate(event.target.checked); void prepare(file, event.target.checked);
       }} /> Automatically create missing accounts and categories</label>
       <p className="muted">New accounts use an inferred type and classification with zero opening balance. New categories infer Income or Expense from the amount.</p></>}
     </fieldset>
-    {pending && <LoadingState label={preparation.isPending ? 'Preparing import…' : 'Importing transactions…'} />}
+    {pending && <LoadingState label={preparation.isPending ? 'Preparing import.' : journal ? 'Importing journals.' : 'Importing transactions.'} />}
     {failure !== undefined && <ErrorNotice error={failure} uncertain={uncertain}
       guidance={uncertain ? <p>Import confirmation is unavailable. <Link to="/transactions">Review the transaction ledger</Link> before resubmitting. The same file retains its batch identity; no automatic retry was made.</p>
         : <p>Check the file headers, dates, amounts, and account/category references, then review the file again before importing. A failed batch is not reported as a partial import.</p>} />}
-    {result && (result.imported_count > 0 ? <SuccessNotice>Imported {result.imported_count} transactions.</SuccessNotice>
+    {result && journal && <SuccessNotice>Imported {result.imported_count} journals.</SuccessNotice>}
+    {result && !journal && (result.imported_count > 0 ? <SuccessNotice>Imported {result.imported_count} transactions.</SuccessNotice>
       : <Notice severity="warning" title="Review the submitted batch"><p>No new transactions were imported. This submitted batch may already be complete.</p></Notice>)}
     {preview && !quickbooks && <Diagnostics title="Fix these CSV file errors before continuing" messages={preview.errors ?? []} />}
-    {preview && !qb && preview.total_rows === 0 && !preview.errors?.length && <Notice severity="error" title="No transaction rows found">
+    {journals && <>
+      <dl className="metrics reportMetrics">{([['Journals', journals.journal_count], ['Postings', journals.total_rows],
+        ['Debits', journals.debits], ['Credits', journals.credits], ['Ready', journals.ready],
+        ['Duplicates', journals.duplicates.length]] as const).map(([label, value]) =>
+        <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>
+      {journals.conflicts.length > 0 && <p>Conflicting references: {journals.conflicts.join(', ')}</p>}
+      {journals.missing_targets.length > 0 && <p>Missing targets: {journals.missing_targets.join(', ')}</p>}
+      {journals.duplicates.length > 0 && <p>Identical journals will be skipped: {journals.duplicates.join(', ')}</p>}
+    </>}
+    {preview && !journal && !qb && preview.total_rows === 0 && !preview.errors?.length && <Notice severity="error" title="No transaction rows found">
       <p>Choose a CSV file with at least one transaction row beneath the headers.</p>
     </Notice>}
     {qb && <>
@@ -116,10 +132,10 @@ function ImportWorkflow({ quickbooks = false, onDirtyChange }: { quickbooks?: bo
         {qb.new_categories.map(category => <li key={category.kind + ':' + category.name}>{category.kind} category: {category.name}</li>)}
       </ul></div>}
     </>}
-    {preview && <SourceRows preview={preview} label={quickbooks ? 'QuickBooks source rows' : 'Tabula Rasa source rows'} />}
-    {preview && <p>Import writes one confirmed batch after checking references again. {quickbooks ? 'Duplicate rows are skipped. Transfers do not affect income or expenses.' : 'Only Income and Expense rows are supported.'}</p>}
+    {preview && <SourceRows preview={preview} label={journal ? 'Journal source rows' : quickbooks ? 'QuickBooks source rows' : 'Tabula Rasa source rows'} />}
+    {preview && <p>Import writes one confirmed batch after checking references again. {journal ? 'A conflict or invalid posting blocks the whole file.' : quickbooks ? 'Duplicate rows are skipped. Transfers do not affect income or expenses.' : 'Only Income and Expense rows are supported.'}</p>}
     <div className="actions"><ActionButton tone="primary" disabled={blocked} onClick={() => void commit()}>
-      {quickbooks ? 'Import validated rows' : 'Import rows'}</ActionButton>
+      {journal ? 'Import journals' : quickbooks ? 'Import validated rows' : 'Import rows'}</ActionButton>
       {file && <ActionButton disabled={pending} onClick={() => void prepare(file)}>Review this file again</ActionButton>}
     </div>
   </section>;
@@ -127,9 +143,10 @@ function ImportWorkflow({ quickbooks = false, onDirtyChange }: { quickbooks?: bo
 
 export function TransactionImportsPage({ onDirtyChange }: { onDirtyChange?: (dirty: boolean) => void }) {
   const session = useEntity();
+  const [journalDirty, setJournalDirty] = useState(false);
   const [csvDirty, setCsvDirty] = useState(false);
   const [quickBooksDirty, setQuickBooksDirty] = useState(false);
-  useEffect(() => onDirtyChange?.(csvDirty || quickBooksDirty), [csvDirty, quickBooksDirty, onDirtyChange]);
+  useEffect(() => onDirtyChange?.(journalDirty || csvDirty || quickBooksDirty), [journalDirty, csvDirty, quickBooksDirty, onDirtyChange]);
   if (!session.capabilities.includes('bookkeeping:write')) return <Notice severity="error" title="Transaction imports unavailable" urgent={false}><p>Bookkeeping write access is required to prepare and import transaction files.</p></Notice>;
-  return <><ImportWorkflow onDirtyChange={setCsvDirty} /><ImportWorkflow quickbooks onDirtyChange={setQuickBooksDirty} /></>;
+  return <><ImportWorkflow onDirtyChange={setCsvDirty} /><ImportWorkflow kind="quickbooks" onDirtyChange={setQuickBooksDirty} /><ImportWorkflow kind="journal" onDirtyChange={setJournalDirty} /></>;
 }

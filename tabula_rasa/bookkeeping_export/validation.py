@@ -6,6 +6,7 @@ import json
 import re
 
 from tabula_rasa.accounting_postings import accounting_postings
+from tabula_rasa.hierarchy import validate_hierarchy, HierarchyValidationError
 from tabula_rasa.asset import ASSET_TYPES
 from tabula_rasa.depreciation_posting import asset_schedule
 from tabula_rasa.errors import StorageValidationError
@@ -31,14 +32,14 @@ def _allocation(row):
             == Decimal(allocation.allocated_amount))
 
 
-def validate_bookkeeping(domains, indexes):
+def validate_bookkeeping(domains, indexes, *, current_rules=False):
     with localcontext() as context:
         # SQL numeric(28,2) values must remain exact even when summed.
         context.prec = 60
-        return _validate(domains, indexes)
+        return _validate(domains, indexes, current_rules)
 
 
-def _validate(domains, indexes):
+def _validate(domains, indexes, current_rules):
     diagnostics = []
     entries, categories = indexes["entries"], indexes["categories"]
     lines = defaultdict(list)
@@ -60,7 +61,8 @@ def _validate(domains, indexes):
         if entry["projection_kind"] == "journal":
             require(entry["simple_kind"] is None and entry["payee_id"] is None
                     and entry["mixed_use_source_id"] is None)
-            require(all(Decimal(row["amount"]) > 0 for row in postings))
+            if not current_rules or entry["depreciation_asset_id"] is not None:
+                require(all(Decimal(row["amount"]) > 0 for row in postings))
             continue
         require(entry["simple_kind"] in {"Income", "Expense", "Transfer"} and len(postings) == 2)
         debit, credit = postings
@@ -87,9 +89,13 @@ def _validate(domains, indexes):
         require(row["type"] in ACCOUNT_TYPES and FIXED_TYPE_CLASSIFICATIONS.get(row["type"], row["classification"]) == row["classification"])
     for name, field, allowed in (("accounts", "classification", {"Asset", "Liability", "Equity"}),
                                   ("categories", "kind", {"Income", "Expense"})):
+        try:
+            validate_hierarchy(domains[name], compatibility_field=field, item_label=name)
+        except HierarchyValidationError:
+            raise ExportError("hierarchy") from None
         for row in domains[name]:
             require(row[field] in allowed)
-            if row["parent_id"]:
+            if not current_rules and row["parent_id"]:
                 parent = indexes[name][row["parent_id"]]
                 require(parent["parent_id"] is None and parent["id"] != row["id"] and row[field] == parent[field], "hierarchy")
 

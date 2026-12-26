@@ -33,8 +33,7 @@ def test_account_hierarchy_uniqueness_classification_and_loaded_baselines(databa
     assert parent['opening_balance'] == '-5.25'
     with pytest.raises(StorageConflictError):
         alpha.accounts.create(' SAVINGS ', 'Bank')
-    with pytest.raises(StorageValidationError):
-        alpha.accounts.create('Third level', 'Bank', parent_id=child['id'])
+    alpha.accounts.create('Third level', 'Bank', parent_id=child['id'])
     with pytest.raises(StorageValidationError):
         alpha.accounts.create('Liability child', 'Credit card', parent_id=parent['id'])
     with pytest.raises(StorageValidationError):

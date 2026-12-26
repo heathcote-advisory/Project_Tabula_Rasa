@@ -10,6 +10,8 @@ from datetime import datetime
 from decimal import Decimal, InvalidOperation
 from typing import Any
 
+from tabula_rasa.hierarchy import import_index
+
 
 REQUIRED_COLUMNS = {
     "Date",
@@ -122,11 +124,8 @@ def missing_references(
     categories: Iterable[Mapping[str, Any]],
 ) -> tuple[list[str], list[tuple[str, str]]]:
     """Return missing account names and inferred (category, kind) pairs."""
-    account_names = {_name_key(item["name"]) for item in accounts}
-    category_keys = {
-        (_name_key(item["name"]), _text(item["kind"]).title())
-        for item in categories
-    }
+    account_names = import_index(accounts, _name_key)
+    category_keys = import_index(categories, _name_key, categories=True)
     missing_accounts: dict[str, str] = {}
     missing_categories: dict[tuple[str, str], tuple[str, str]] = {}
     for source in rows:
@@ -287,11 +286,14 @@ def normalize_rows(
     categories: Iterable[Mapping[str, Any]],
 ) -> tuple[list[dict[str, str]], list[str]]:
     """Map QuickBooks rows to ledger fields, collecting every actionable error."""
-    account_map = {_name_key(item["name"]): item for item in accounts}
-    category_map = {
-        (_name_key(item["name"]), _text(item["kind"]).title()): item
-        for item in categories
-    }
+    account_map = import_index(accounts, _name_key)
+    category_map = import_index(categories, _name_key, categories=True)
+
+    def lookup(index, key):
+        if key in index and index[key] is None:
+            raise ValueError("Ambiguous reference. Rename or reparent the matching records first.")
+        return index.get(key)
+
     normalized: list[dict[str, str]] = []
     errors: list[str] = []
     for number, source in enumerate(rows, start=2):
@@ -299,13 +301,13 @@ def normalize_rows(
             txn_type = _text(source.get("Transaction Type"))
             source_name = _text(source.get("Account"))
             split_name = _text(source.get("Split"))
-            account = account_map.get(_name_key(source_name))
+            account = lookup(account_map, _name_key(source_name))
             if account is None:
                 raise ValueError(f"Account '{source_name}' does not exist")
             if _text(account.get("active")).casefold() != "true":
                 raise ValueError(f"source account '{source_name}' is inactive")
             amount = _amount(source.get("Amount"))
-            split_account = account_map.get(_name_key(split_name))
+            split_account = lookup(account_map, _name_key(split_name))
             if txn_type.casefold() in TRANSFER_TYPES:
                 if split_account is None:
                     raise ValueError(f"destination account '{split_name}' does not exist")
@@ -340,7 +342,7 @@ def normalize_rows(
                 )
             else:
                 kind = "Income" if amount > 0 else "Expense"
-                category = category_map.get((_name_key(split_name), kind))
+                category = lookup(category_map, (_name_key(split_name), kind))
                 if category is None:
                     raise ValueError(f"{kind.lower()} category '{split_name}' does not exist")
                 account_id = account["id"]

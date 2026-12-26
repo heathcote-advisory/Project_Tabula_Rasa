@@ -220,6 +220,12 @@ export function createApi(fetcher: typeof fetch = (...args) => fetch(...args)) {
       '/api/v1/entities/{entity_id}/mileage/{record_id}', { ...mutationParams(s, id), body }))),
     deleteMileage: (s: Session, id: string, baseline: string) => safe(async () => unwrap(await client.DELETE(
       '/api/v1/entities/{entity_id}/mileage/{record_id}', { ...mutationParams(s, id), body: { baseline } }))),
+    previewJournalCsv: (s: Session, file: File) => safe(async () => unwrap(await client.POST(
+      '/api/v1/entities/{entity_id}/imports/journals/preview', { ...createParams(s),
+        body: '', bodySerializer: () => file, headers: { ...headers(s.csrf_token), 'Content-Type': 'application/octet-stream' } }))),
+    importJournalCsv: (s: Session, file: File) => safe(async () => unwrap(await client.POST(
+      '/api/v1/entities/{entity_id}/imports/journals', { ...createParams(s),
+        body: '', bodySerializer: () => file, headers: { ...headers(s.csrf_token), 'Content-Type': 'application/octet-stream' } }))),
     prepareTransactionCsv: (s: Session, file: File) => safe(async () => unwrap(await client.POST(
       '/api/v1/entities/{entity_id}/imports/csv/prepare', { ...createParams(s),
         body: '', bodySerializer: () => file, headers: { ...headers(s.csrf_token), 'Content-Type': 'application/octet-stream' } }))),

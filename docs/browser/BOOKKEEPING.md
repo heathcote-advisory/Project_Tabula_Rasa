@@ -166,7 +166,7 @@ a new name directly on the posting. The payee is created or reused in the same
 database transaction as the journal save. Explicit add and remove
 controls keep at least two editor rows. Changing target type clears the previous typed
 target. Debit, credit and difference feedback uses integer cents; save requires complete
-positive balanced rows. Application services remain authoritative for balancing,
+balanced rows. Enter zero explicitly to retain a zero posting, even when every line is zero. Application services remain authoritative for balancing,
 reference validity and atomic parent/posting writes. The commercial editor currently
 uses Side/Amount controls, consistent with its protected browser mutations editor,
 rather than the internal edition's separate Debit/Credit inputs.

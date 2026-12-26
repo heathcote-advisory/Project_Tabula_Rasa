@@ -19,8 +19,12 @@ follow the [operator-assisted connection procedure](identity/CONNECTIONS_AND_CLA
 Dashboard and Reports use server-calculated accounting totals. Date filters select
 the reporting period and balance-sheet as-of date. Transfers do not affect income or
 expenses, mileage remains separate and current earnings are included in equity.
-Accounts and categories support two layers; family totals count each direct activity
-once. Accounts and Categories support column sorting, with children kept beneath
+Accounts and categories support nested parents. Each family total includes its own
+activity and the activity of every descendant once. To remap a flattened QuickBooks
+name, create only the missing ancestors, then **Edit** the existing record. Change its
+name to the leaf and select its parent in the same save. This keeps the record ID,
+references and postings. Check the parent classification or category kind and resolve
+any name collision before saving. A record cannot move below itself or a descendant. Accounts and Categories support column sorting, with children kept beneath
 their parent and visible indentation. Default order is Asset/Liability/Equity for
 accounts and Income/Expense for categories, then name. Dashboard mirrors the hierarchy
 without sort controls. Referenced records retain deletion guards and accounts deactivate rather than
@@ -118,6 +122,12 @@ new blank target and refuses configured live workbooks. After PostgreSQL diverge
 never reactivate a stale Sheet or reload a frozen source as recovery.
 
 ## Imports
+
+For multi-line entries use **Data & backup > Import journal CSV**. Review the
+selected business, counts, file totals, skipped references and errors. Choose
+**Import journals** only after resolving all errors. Enter a zero on the intended
+side to keep a nonmonetary link. The other side must be empty. See the
+[journal CSV schema and replay rules](browser/IMPORTS_EXPORTS_AND_INTEGRATIONS.md#journal-csv).
 
 Preview validates rows without persisting changes. Confirmed imports retain stable
 identities, duplicate prevention, business scope and failure guidance. See
