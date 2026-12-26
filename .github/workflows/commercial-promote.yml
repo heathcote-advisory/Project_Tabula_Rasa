@@ -37,7 +37,9 @@ jobs:
        vars.COMMERCIAL_PRODUCTION_ENABLED == 'true' && vars.COMMERCIAL_AUTO_PRODUCTION_ENABLED == 'true') ||
       (inputs.automatic && inputs.environment == 'production' && github.event_name == 'workflow_dispatch' &&
        github.ref == 'refs/heads/main' && github.run_attempt == 1 &&
-       github.workflow_ref == format('{0}/.github/workflows/commercial-preflight.yml@refs/heads/main', github.repository) &&
+       (github.workflow_ref == format('{0}/.github/workflows/commercial-preflight.yml@refs/heads/main', github.repository) ||
+        (github.actor_id != vars.NAS_RELEASE_ACTOR_ID &&
+         github.workflow_ref == format('{0}/.github/workflows/commercial-maintenance.yml@refs/heads/main', github.repository))) &&
        vars.COMMERCIAL_PRODUCTION_ENABLED == 'true' && vars.COMMERCIAL_AUTO_PRODUCTION_ENABLED == 'true') ||
       (!inputs.automatic && inputs.environment == 'production' && github.event_name == 'workflow_dispatch' &&
        github.run_attempt == 1 && github.actor_id != vars.NAS_RELEASE_ACTOR_ID &&
@@ -106,6 +108,7 @@ jobs:
           RELEASE_COMMIT: ${{ github.event.workflow_run.head_sha }}
           COMMERCIAL_AUTO_PRODUCTION_ENABLED: ${{ vars.COMMERCIAL_AUTO_PRODUCTION_ENABLED }}
           PRODUCTION_RECOVERY_GENERATION: ${{ vars.PRODUCTION_RECOVERY_GENERATION }}
+          MAINTENANCE_CONFIRM: ${{ github.event.inputs.confirm }}
           NAS_RELEASE_DATE: ${{ github.event.inputs.release_date }}
           PRODUCTION_RELEASE_START_WINDOW_MINUTES: ${{ vars.PRODUCTION_RELEASE_START_WINDOW_MINUTES }}
           TABULA_RASA_ACCESS_MODE: ${{ vars.TABULA_RASA_ACCESS_MODE }}
@@ -121,14 +124,7 @@ jobs:
           NEON_BRANCH_ID: ${{ vars.NEON_BRANCH_ID }}
           NEON_ENDPOINT_ID: ${{ vars.NEON_ENDPOINT_ID }}
           NEON_RELEASE_API_KEY: ${{ secrets.NEON_RELEASE_API_KEY }}
-        run: |
-          case "$GITHUB_EVENT_NAME:$GITHUB_WORKFLOW_REF" in
-            workflow_dispatch:"$GITHUB_REPOSITORY/.github/workflows/commercial-preflight.yml@refs/heads/main")
-              python -m tabula_rasa.deployment.preflight ;;
-            workflow_dispatch:"$GITHUB_REPOSITORY/.github/workflows/commercial-schema-window.yml@refs/heads/main"|schedule:*|workflow_run:*)
-              python -m tabula_rasa.deployment.automatic_release ;;
-            *) exit 1 ;;
-          esac
+        run: python -m tabula_rasa.deployment.promotion_event
       - name: Verify tested main image and metadata
         if: '!inputs.automatic'
         env:

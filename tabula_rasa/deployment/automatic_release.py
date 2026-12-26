@@ -1,4 +1,4 @@
-"""Select and execute unattended releases through the shared promotion workflow."""
+"""Select and execute verified releases through the shared promotion workflow."""
 
 import argparse
 import json
@@ -11,6 +11,24 @@ from pathlib import Path
 from . import production, release, schema_window, worker_compatibility
 from .release_checkpoint import verify_checkpoint
 from .smoke import NamedSmokeError, named_smoke
+
+
+def intraday_dispatch(environ):
+    caller = f"{environ.get('GITHUB_REPOSITORY')}/.github/workflows/commercial-maintenance.yml@refs/heads/main"
+    return environ.get("GITHUB_WORKFLOW_REF") == caller
+
+
+def dispatch_cutoff(environ, github):
+    """Bind the operator's maintenance request to the original dispatch, including queue time."""
+    if (environ.get("GITHUB_EVENT_NAME") != "workflow_dispatch"
+            or environ.get("GITHUB_REF") != "refs/heads/main"
+            or environ.get("GITHUB_RUN_ATTEMPT") != "1"
+            or environ.get("MAINTENANCE_CONFIRM") != "RELEASE"
+            or not re.fullmatch(r"[1-9][0-9]{0,19}", environ.get("PRODUCTION_STAGING_RUN", ""))):
+        raise release.ReleaseError("Dispatch from main with the staging run ID and type RELEASE to allow downtime.")
+    path = f"/repos/{environ['GITHUB_REPOSITORY']}/actions/runs/{environ['GITHUB_RUN_ID']}"
+    record = github(path, environ["GH_TOKEN"], github=True)
+    return datetime.fromisoformat(record["created_at"])
 
 
 def production_cutoff(environ, now):
@@ -75,7 +93,8 @@ def journal(image, candidate, environ, *, github):
     row = github(path, token, github=True, body={
         "ref": candidate["release"], "environment": "production", "task": attempt_task(image, environ),
         "auto_merge": False, "required_contexts": [], "production_environment": True,
-        "description": "Scheduled verified commercial promotion",
+        "description": "Intraday production maintenance" if intraday_dispatch(environ)
+                       else "Scheduled verified commercial promotion",
     })
     identity = row.get("id")
     if type(identity) is not int or row.get("sha") != candidate["release"]:
@@ -94,30 +113,43 @@ def run(environ, *, read=release.api, github=release.api, metadata=release.image
         verify=release.validated_main, database=schema_window.image_database, maintenance=schema_window.run,
         smoke=None, now=schema_window.utc_now, emit=lambda _: None, preflight_only=False):
     stage = environ["TABULA_RASA_ENVIRONMENT"]
-    scheduled = stage == "production"
+    is_production = stage == "production"
     if smoke is None:
         smoke = partial(named_smoke, warmup=True, emit=emit)
-    if preflight_only and not scheduled:
+    if preflight_only and not is_production:
         raise release.ReleaseError("Diagnostics require production.")
 
     def check(name):
         if preflight_only:
             emit({"status": "preflight_check", "check": name})
 
-    if scheduled and environ.get("COMMERCIAL_AUTO_PRODUCTION_ENABLED") != "true":
+    if is_production and environ.get("COMMERCIAL_AUTO_PRODUCTION_ENABLED") != "true":
         return {"status": "skipped", "reason": "disabled_or_outside_safe_start_window"}
+    intraday = is_production and intraday_dispatch(environ)
     cutoff = None
-    if scheduled:
+
+    def check_start_time():
+        current = now()
+        if intraday:
+            if not timedelta(0) <= current - cutoff < timedelta(minutes=30):
+                raise release.ReleaseError("Maintenance dispatch expired. Verify staging and submit a fresh request.")
+        elif production_cutoff(environ, current) != cutoff:
+            raise release.ReleaseError("The safe 03:00 Eastern start budget elapsed.")
+
+    if intraday:
+        cutoff = dispatch_cutoff(environ, github)
+        check_start_time()
+    elif is_production:
         cutoff = now() if preflight_only else production_cutoff(environ, now())
-    if scheduled and cutoff is None:
+    if is_production and cutoff is None:
         return {"status": "skipped", "reason": "disabled_or_outside_safe_start_window"}
     if stage not in {"staging", "production"} or release.promotion_mode(environ) != "named_user":
-        raise release.ReleaseError("Unattended promotion requires a bound named-user environment.")
+        raise release.ReleaseError("Verified promotion requires a bound named-user environment.")
     repository = release.commercial_image_repository(environ["GITHUB_REPOSITORY"])
     service, token = release.render_target(environ)
     origin = environ["TABULA_RASA_PUBLIC_ORIGIN"]
     fingerprint = environ["TABULA_RASA_DEPLOY_DATABASE_SHA256"]
-    if scheduled:
+    if is_production:
         check("staging_live_image")
         staging_service = environ["STAGING_RENDER_SERVICE_ID"]
         staging_token = environ["STAGING_RENDER_API_KEY"]
@@ -130,6 +162,8 @@ def run(environ, *, read=release.api, github=release.api, metadata=release.image
         run_id = staging_run(candidate, environ, cutoff, github=github)
         if run_id is None:
             return {"status": "skipped", "reason": "no_verified_live_staging_candidate_at_cutoff"}
+        if intraday and (candidate["release"] != environ["GITHUB_SHA"] or run_id != environ["PRODUCTION_STAGING_RUN"]):
+            raise release.ReleaseError("Live staging must match the selected run and dispatched main commit.")
         environ = {**environ, "PRODUCTION_STAGING_RUN": run_id}
         selected = production.staging_evidence(
             None, candidate, environ, read=read, github=github, cutoff=cutoff, metadata=metadata,
@@ -142,7 +176,7 @@ def run(environ, *, read=release.api, github=release.api, metadata=release.image
             raise release.ReleaseError("Staging requires the immutable image from this successful main build.")
 
     worker_proof = None
-    if not scheduled and environ.get("NAS_WORKER_IMAGE"):
+    if not is_production and environ.get("NAS_WORKER_IMAGE"):
         try:
             worker_proof = json.loads(Path("worker-compatibility.json").read_text(encoding="utf-8"))
         except (OSError, ValueError):
@@ -177,16 +211,16 @@ def run(environ, *, read=release.api, github=release.api, metadata=release.image
         raise release.ReleaseError("A different immutable build of the serving revision is already live.")
 
     def revalidate(*, check_start=True):
-        if scheduled:
-            if check_start and not preflight_only and production_cutoff(environ, now()) != cutoff:
-                raise release.ReleaseError("The safe 03:00 Eastern start budget elapsed.")
+        if is_production:
+            if check_start and not preflight_only:
+                check_start_time()
             if check_start:
                 production.production_target(environ, read=read)
             return production.staging_evidence(image, candidate, environ, read=read, github=github, cutoff=cutoff,
                                                source_schema=previous["schema"])
         return {}
 
-    if scheduled and previous == candidate:
+    if is_production and previous == candidate:
         prior_status = attempt_status(image, environ, github=github)
         if prior_status not in {None, "success"}:
             raise release.ReleaseError("The live production digest has an unresolved automatic attempt.")
@@ -195,7 +229,7 @@ def run(environ, *, read=release.api, github=release.api, metadata=release.image
         return {"status": "skipped", "reason": "already_live_and_ready", "image": image}
 
     source = previous["schema"]
-    if scheduled and environ.get("WINDOW_WORKER_ROLE"):
+    if is_production and environ.get("WINDOW_WORKER_ROLE"):
         check("worker_compatibility")
         worker_proof = worker_compatibility.verify(
             selected.get("worker_compatibility"), {**candidate, "image": image}, environ,
@@ -225,10 +259,9 @@ def run(environ, *, read=release.api, github=release.api, metadata=release.image
             if attempt_status(image, environ, github=github):
                 raise release.ReleaseError("Production already attempted this digest.")
             return proof
-        if scheduled and status is None:
+        if is_production and status is None:
             status = journal(image, candidate, environ, github=github)
-            if production_cutoff(environ, now()) != cutoff:
-                raise release.ReleaseError("The safe 03:00 Eastern start budget elapsed while recording the attempt.")
+            check_start_time()
         return proof
 
     try:
@@ -247,8 +280,8 @@ def run(environ, *, read=release.api, github=release.api, metadata=release.image
                 raise release.ReleaseError("The schema-changing release did not finish verified.")
         else:
             check("recovery_checkpoint")
-            point = checkpoint(image, candidate, source, runtime_role, environ) if scheduled else {}
-            if not scheduled:
+            point = checkpoint(image, candidate, source, runtime_role, environ) if is_production else {}
+            if not is_production:
                 database(image, candidate, source, runtime_role, environ, apply=False)
             check("active_deployment")
             prior_deploy = release.active_deployment(service, token, read=read)
@@ -315,6 +348,8 @@ def main():
         emit(result)
         if (environ.get("GITHUB_EVENT_NAME") == "workflow_dispatch" and result["status"] == "skipped"
                 and result.get("reason") != "already_live_and_ready"):
+            if intraday_dispatch(environ):
+                raise release.ReleaseError("Maintenance skipped. Check production enablement and live staging evidence.")
             raise release.ReleaseError("NAS release skipped. Inspect the window and staging evidence.")
         if result["status"] == "smoke_passed":
             Path("release.json").write_text(json.dumps(result), encoding="utf-8")
