@@ -16,7 +16,7 @@ export function Statement({ title, lines, dates, options, currency }: {
   const compare = dates.length > 1;
   const amount = compare && options.amount;
   const percent = compare && options.percent;
-  const headings = ['Line', ...dates.map((date, i) => (i ? 'Comparison · ' : 'Selected · ') + date), ...(amount ? [currency === 'USD' ? '$ change' : currency + ' change'] : []),
+  const headings = ['Line', ...dates.map((date, i) => (i ? 'Comparison Â· ' : 'Selected Â· ') + date), ...(amount ? [currency === 'USD' ? '$ change' : currency + ' change'] : []),
     ...(percent ? ['% change'] : [])];
   const rows = lines.map(line => ({
     ...line,
@@ -32,7 +32,7 @@ export function Statement({ title, lines, dates, options, currency }: {
   }
   const caption = title + ' Â· ' + currency + ' Â· ' + basis;
   function save() {
-    downloadCsv([['Line type · ' + caption, 'Group', 'Depth', ...headings], ...rows.map(row =>
+    downloadCsv([['Line type Â· ' + caption, 'Group', 'Depth', ...headings], ...rows.map(row =>
       [row.subtotal ? 'Total' : 'Direct', row.group, String(row.depth), row.label, ...row.values])],
     title.toLowerCase().replaceAll(' ', '-') + '-' + currency + '.csv', 4);
   }
@@ -42,7 +42,7 @@ export function Statement({ title, lines, dates, options, currency }: {
       <thead><tr>{headings.map((heading, index) => <th key={index} scope="col" className={index ? 'amount' : ''}>{heading}</th>)}</tr></thead>
       {Array.from(groups, ([name, entries]) => <tbody key={name}>
         {name && <tr><th scope="rowgroup" colSpan={headings.length} className="statementGroup">
-          {name}{entries[0].depth === 0 && (title === 'Balance sheet' ? ' · No accounts in ' + name + '.' : ' · No activity.')}
+          {name}{entries[0].depth === 0 && (title === 'Balance sheet' ? ' Â· No accounts in ' + name + '.' : ' Â· No activity.')}
         </th></tr>}
         {entries.map((row, index) => <tr key={index} className={row.subtotal ? 'statementTotal' : ''}>
           <th scope="row" className="tableText" style={{ paddingInlineStart: (1 + row.depth) + 'rem' }}>{row.label}</th>

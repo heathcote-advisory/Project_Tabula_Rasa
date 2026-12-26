@@ -291,6 +291,12 @@ test('statement comparisons keep detail in print and signed CSV with optional ch
   await page.getByLabel('Compare with').selectOption('Custom');
   await page.getByLabel('Comparison from (optional)').fill('2025-01-01');
   await page.getByLabel('Comparison to', { exact: true }).fill('2025-09-30');
+  const cutoff = page.getByLabel('Comparison balance sheet as of');
+  await cutoff.fill('2025-06-30');
+  await expect(sheet).toContainText('As of 2025-06-30');
+  await cutoff.clear();
+  await expect(cutoff).toHaveValue('');
+  await expect(sheet).toContainText('As of 2025-09-30');
   await page.getByLabel('$ change', { exact: true }).uncheck();
   await page.getByLabel('% change', { exact: true }).uncheck();
   const profit = page.getByRole('table', { name: /Profit and loss/ });

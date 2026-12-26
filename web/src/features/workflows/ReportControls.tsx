@@ -34,7 +34,7 @@ export function ReportControls({ options: o, update, dashboard, currency }: {
         onChange={e => change({ priorStart: e.target.value || undefined })} /></Field>
       <Field id="prior-end" label="Comparison to"><input id="prior-end" type="date" value={o.priorEnd ?? ''}
         onChange={e => change({ priorEnd: e.target.value })} /></Field>
-      <Field id="cutoff" label="Comparison balance sheet as of"><input id="cutoff" type="date" value={o.cutoff || o.priorEnd || ''}
+      <Field id="cutoff" label="Comparison balance sheet as of (defaults to comparison end)"><input id="cutoff" type="date" value={o.cutoff ?? ''}
         onChange={e => change({ cutoff: e.target.value || undefined })} /></Field>
     </div>}
     <div className="actions">

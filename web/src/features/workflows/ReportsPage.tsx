@@ -70,7 +70,7 @@ export function ReportsPage({ dashboard = false }: { dashboard?: boolean }) {
           <p>Accounting-equation status is unavailable.</p></Notice>
           : balanced ? <p role="status" className="notice success">Assets = Liabilities + Equity.</p>
             : <Notice severity="warning" title="Balance sheet needs review"><p>The balance sheet has a difference of {difference}. Review opening balances and ledger entries.</p></Notice>}
-        {priorDifference != null && <p className="notice">{dates?.balance[1]} · {/^-?0(\.0+)?$/.test(priorDifference)
+        {priorDifference != null && <p className="notice">{dates?.balance[1]} Â· {/^-?0(\.0+)?$/.test(priorDifference)
           ? 'Assets = Liabilities + Equity.' : 'Review the comparison balance sheet. Difference ' + priorDifference}</p>}
         {statements ? <Statement title="Balance sheet" lines={statements.balance_sheet} dates={dates.balance} options={options} currency={currency} />
           : <><StatementTable title="Assets" rows={report.balance_sheet.assets} /><StatementTable title="Liabilities" rows={report.balance_sheet.liabilities} /><StatementTable title="Equity" rows={report.balance_sheet.equity} /></>}
