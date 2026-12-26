@@ -4555,6 +4555,7 @@ export interface components {
             account_balances: components["schemas"]["AccountBalance"][];
             balance_sheet: components["schemas"]["BalanceSheet"];
             profit_loss: components["schemas"]["ProfitLoss"];
+            statements?: components["schemas"]["Statements"] | null;
         };
         /** ReversalCommand */
         ReversalCommand: {
@@ -4678,6 +4679,32 @@ export interface components {
             end: string;
             /** Start */
             start: string;
+        };
+        /** StatementLine */
+        StatementLine: {
+            /** Change */
+            change: string | null;
+            /** Comparison */
+            comparison: string | null;
+            /** Depth */
+            depth: number;
+            /** Group */
+            group: string;
+            /** Label */
+            label: string;
+            /** Percent */
+            percent: string | null;
+            /** Selected */
+            selected: string;
+            /** Subtotal */
+            subtotal: boolean;
+        };
+        /** Statements */
+        Statements: {
+            /** Balance Sheet */
+            balance_sheet: components["schemas"]["StatementLine"][];
+            /** Profit Loss */
+            profit_loss: components["schemas"]["StatementLine"][];
         };
         /** SupportRequest */
         SupportRequest: {
@@ -14746,6 +14773,10 @@ export interface operations {
             query?: {
                 start?: string | null;
                 end?: string | null;
+                details?: boolean;
+                compare_start?: string | null;
+                compare_end?: string | null;
+                compare_as_of?: string | null;
             };
             header?: never;
             path: {

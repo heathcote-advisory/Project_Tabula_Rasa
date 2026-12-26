@@ -496,6 +496,17 @@ failed reads do not fabricate summary values. The accounting-equation message
 shows balanced, difference (including the reported value), or unavailable text.
 The server owns summary calculations and report totals.
 
+Reports adds a period selector, a date within the quarter or year, and an
+optional comparison. Custom remains the default with the shared date controls.
+To-date choices label partial periods and match elapsed days. Custom comparison
+dates permit unequal ranges and an independent comparison balance-sheet cutoff.
+Each statement shows the posting-date basis, conversion limits, currency,
+mode and exact dates. Selected amounts precede comparison amounts, then
+independently optional amount and percent changes. Indent direct lines under
+their group and emphasize closing subtotals. Show both equation results.
+Print both statements without controls or all-date balances. Each CSV preserves
+the same visible columns and row order with explicit group and depth fields.
+
 The combined ledger uses a labeled filter surface: From/To/Type, then Accounts
 and Tags, search with conditional Clear search, complete-entry sort/order and
 Clear filters. Desktop related controls align; narrow controls stack. Native
@@ -1033,7 +1044,7 @@ and DSM validation procedures.
 ### Date control
 
 Use explicit labels such as From, To, Date, Trip date, or As of. Preserve the
-scope. Reports As of is never combined with the income-and-expense range.
+scope. Reports uses To as the default as-of date. From never limits a balance sheet.
 
 ### Hierarchy selectors
 

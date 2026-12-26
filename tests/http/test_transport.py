@@ -372,3 +372,24 @@ def test_host_case_equivalence_preserves_private_route_guard(client, runtime):
     runtime.services.reset_mock()
     assert client.get("/api/v1/session", headers={"Host": "TESTSERVER:8000"}).status_code == 403
     runtime.services.assert_not_called()
+
+
+def test_comparison_validates_ranges_and_reads_one_authorized_snapshot(client, runtime):
+    from tabula_rasa.application.reporting import ReportingService
+    from tabula_rasa.application.reporting_contracts import LedgerSnapshot
+
+    repository = Mock()
+    repository.read_ledger.return_value = LedgerSnapshot()
+    runtime.services.return_value.reporting = ReportingService(repository)
+    path = "/api/v1/entities/alpha/reports/summary"
+    for params in ({"compare_start": "2025-01-01"}, {"compare_as_of": "2025-01-01"},
+                   {"compare_start": "2025-02-01", "compare_end": "2025-01-31"}):
+        assert client.get(path, params=params).status_code == 422
+    assert client.get(path.replace("alpha", "beta"), params={"details": True}).status_code in (403, 404)
+    repository.read_ledger.assert_not_called()
+    result = client.get(path, params={"end": "2026-06-30", "compare_end": "2026-03-31"})
+    assert result.status_code == 200
+    repository.read_ledger.assert_called_once_with(force_refresh=True)
+    difference = result.json()["statements"]["balance_sheet"][-1]
+    assert difference["comparison"] == difference["change"] == "0.00"
+    assert difference["percent"] is None

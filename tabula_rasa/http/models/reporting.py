@@ -104,20 +104,47 @@ class AccountBalance(DTO):
     balance: DecimalString
 
 
+class StatementLine(DTO):
+    group: str
+    label: str
+    depth: int
+    subtotal: bool
+    selected: DecimalString
+    comparison: DecimalString | None
+    change: DecimalString | None
+    percent: DecimalString | None
+
+
+class Statements(DTO):
+    profit_loss: list[StatementLine]
+    balance_sheet: list[StatementLine]
+
+
 class ReportSummary(DTO):
+    statements: Statements | None = None
     profit_loss: ProfitLoss
     balance_sheet: BalanceSheet
     account_balances: list[AccountBalance]
 
 
-def report_response(service, snapshot, *, start, end):
+def report_response(service, snapshot, *, start, end, details=False, compare_start=None, compare_end=None, compare_as_of=None):
     period = service.period_report(snapshot, start=start, end=end, decimal_values=True)
     sheet = service.balance_sheet(snapshot, as_of=end, decimal_values=True)
     sections = {name: [BalanceRow(**{key: money(value) if key in {'balance', 'direct_balance', 'rollup_balance'} else value
                                     for key, value in row.items()}) for row in sheet[name]]
                 for name in ('assets', 'liabilities', 'equity')}
     parents = {item.id: item.parent_id or '' for item in snapshot.accounts}
-    return ReportSummary(profit_loss=ProfitLoss(**{key: money(value) for key, value in period.totals.items()}),
+    statements = None
+    if details or compare_end:
+        lines = service.statements(snapshot, start=start, end=end, compare_start=compare_start,
+                                   compare_end=compare_end, compare_as_of=compare_as_of,
+                                   totals=period.totals, sheet=sheet)
+        statements = Statements(**{
+            name: [StatementLine(**{key: money(value) if isinstance(value, Decimal) else value
+                                    for key, value in row.items()}) for row in rows]
+            for name, rows in lines.items()
+        })
+    return ReportSummary(statements=statements, profit_loss=ProfitLoss(**{key: money(value) for key, value in period.totals.items()}),
         balance_sheet=BalanceSheet(**sections, **{name: money(sheet[name]) for name in BalanceSheet.model_fields if name not in sections}),
         account_balances=[AccountBalance(id=row['id'], name=row['name'], classification=row['classification'],
             active=row['active'], parent_id=parents.get(row['id'], ''), balance=money(row['balance'])) for row in service.account_balances(snapshot, decimal_values=True)])

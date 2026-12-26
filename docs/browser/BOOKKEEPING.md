@@ -228,6 +228,18 @@ period; the balance sheet uses To as its as-of date. The separately labeled
 **Current account balances · all dates** view includes inactive accounts and
 opening balances. Transfers and mileage do not affect income or expenses.
 
+Reports requests `details=true` for ordered statement lines. Optional
+`compare_start` and `compare_end` select the comparison range. A separate
+`compare_as_of` overrides its cumulative cutoff. Both overrides require
+`compare_end`. Reversed ranges fail validation. The service pairs each
+group by record ID across the same snapshot, including net-zero activity,
+then emits direct balances and closing subtree totals. It calculates each
+change independently using exact decimals. Percent is 100 times the difference
+divided by the absolute comparison amount, rounded to two places for display.
+A null percent with a comparison means zero base. The browser uses the same
+lines for display, printing and CSV. All columns use posted ledger dates,
+without cash or accrual conversion.
+
 The shared **Report period** controls explain those scopes, and **Clear dates**
 returns to all dates. Profit/loss, balance-sheet metrics/equation and all-date
 balances are separate sections. Values retain server precision and signs with

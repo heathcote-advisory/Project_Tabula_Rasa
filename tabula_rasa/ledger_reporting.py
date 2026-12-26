@@ -263,6 +263,8 @@ def category_activity_rollups(
     start: date | str | None = None,
     end: date | str | None = None,
     journals: Iterable[Mapping[str, Any]] = (),
+    decimal_values: bool = False,
+    include_zero_activity: bool = False,
 ) -> list[dict[str, Any]]:
     """Return subtree rollups and direct activity without duplication."""
     category_rows = []
@@ -288,9 +290,11 @@ def category_activity_rollups(
         category_id = posting["target_id"].strip()
         totals[category_id if category_id in by_id else ""] += category_activity(posting)
 
+    # A reversal can leave an active line at zero on a detailed statement.
+    convert = Decimal if decimal_values else float
     visible = set()
     for identity in by_id:
-        if totals[identity]:
+        if identity in totals and (include_zero_activity or totals[identity]):
             visible.add(identity)
             visible.update(ancestor_ids(identity, by_id))
     rollups = rollup_account_values(by_id.values(), totals)
@@ -302,11 +306,11 @@ def category_activity_rollups(
             rows.append({
                 "id": identity, "category": category.get("name") or "",
                 "parent_id": ancestors[0] if ancestors else "", "layer": len(ancestors) + 1,
-                "direct_total": float(totals[identity]), "rollup_total": float(rollups[identity]),
+                "direct_total": convert(totals[identity]), "rollup_total": convert(rollups[identity]),
             })
 
-    if totals[""] != 0:
-        uncategorized_total = float(totals[""])
+    if "" in totals and (include_zero_activity or totals[""]):
+        uncategorized_total = convert(totals[""])
         rows.append(
             {
                 "id": "",
