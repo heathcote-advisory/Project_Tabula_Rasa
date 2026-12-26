@@ -30,7 +30,11 @@ def read_journal_csv(content):
             for key in ("Memo", "Account", "Description", "Payee"):
                 value = row[key]
                 if value.startswith("'") and spreadsheet_text(value[1:]) == value:
-                    row[key] = value[1:]
+                    # Spreadsheet protection and a literal apostrophe produce identical bytes.
+                    raise StorageValidationError(
+                        f"Row {number}: ambiguous apostrophe in {key}. "
+                        "Verify the original text and use the nine-column journal CSV."
+                    )
         return [{key: row[key] for key in COLUMNS} for row in rows]
     return rows
 

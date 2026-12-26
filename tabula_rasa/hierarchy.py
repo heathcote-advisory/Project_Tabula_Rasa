@@ -119,7 +119,8 @@ def ordered_hierarchy(
         item = stack.pop()
         ordered.append(item)
         visited.add(_item_id(item))
-        stack.extend(sorted(children.get(_item_id(item), []), key=sort_key, reverse=True))
+        # Expand each bucket once even when malformed input repeats a parent ID.
+        stack.extend(sorted(children.pop(_item_id(item), []), key=sort_key, reverse=True))
     ordered.extend(
         sorted(
             (

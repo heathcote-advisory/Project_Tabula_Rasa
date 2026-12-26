@@ -270,3 +270,10 @@ def test_ordered_hierarchy_sorts_none_names_as_empty_strings() -> None:
         "unnamed",
         "named",
     ]
+
+
+def test_ordering_expands_repeated_id_once_without_losing_malformed_rows():
+    rows = [account("a"), account("b", parent_id="a"), account("a", parent_id="b")]
+    assert ordered_hierarchy(rows) == rows
+    with pytest.raises(HierarchyValidationError, match="unique"):
+        validate_hierarchy(rows, compatibility_field="classification", item_label="Account")

@@ -58,7 +58,10 @@ Date,Reference,Memo,Account type,Account,Debit,Credit,Payee,Description
 - The full **Download journal postings CSV** header is also recognized for complete
   QBO journals in posting order. Select only whole QBO groups. Local entry and
   posting IDs, account IDs and tags are outside the nine-field import. Existing
-  tags and links remain untouched. Keep original files for recovery.
+  tags and links remain untouched. A leading apostrophe before formula-like text
+  can be literal or spreadsheet protection. When the export is ambiguous, check
+  the original values and use the nine-column format with the exact intended text.
+  Keep original files for recovery.
 
 ## Financial CSV actions
 

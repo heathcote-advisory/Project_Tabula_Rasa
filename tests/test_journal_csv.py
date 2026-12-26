@@ -184,3 +184,28 @@ def test_same_side_zero_example_and_missing_target_preview():
     assert plan_journals(rows, "alpha", references(), stored)[0]["conflicts"] == ["QBO-900003"]
     rows[1]["Account"] = "Missing bank"
     assert plan_journals(rows, "alpha", references(), {})[0]["missing_targets"] == ["account: Missing bank"]
+
+
+@pytest.mark.parametrize("field", ["Memo", "Description", "Account", "Payee"])
+def test_native_export_cannot_disambiguate_literal_apostrophes(field):
+    import csv
+    import io
+    from tabula_rasa.application.financial_csv import JOURNAL_COLUMNS, spreadsheet_text
+
+    def encode(columns, value):
+        output = io.StringIO()
+        writer = csv.DictWriter(output, fieldnames=columns)
+        writer.writeheader()
+        for position, row in enumerate(read(ZERO), 1):
+            if "Entry ID" in columns:
+                row.update({"Entry ID": "links", "Position": position})
+            row[field] = value
+            writer.writerow(row)
+        return output.getvalue().encode()
+
+    literal = "'=literal"
+    assert spreadsheet_text(literal) == spreadsheet_text("=literal") == literal
+    with pytest.raises(StorageValidationError, match=f"Row 2: ambiguous apostrophe in {field}"):
+        read_journal_csv(encode(JOURNAL_COLUMNS, literal))
+    assert read_journal_csv(encode(JOURNAL_COLUMNS, "'ordinary"))[0][field] == "'ordinary"
+    assert read_journal_csv(encode(COLUMNS, literal))[0][field] == literal
