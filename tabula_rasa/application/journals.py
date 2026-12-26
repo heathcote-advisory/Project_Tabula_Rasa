@@ -46,7 +46,7 @@ class JournalService:
 
         rows = read_journal_csv(content)
         summary = self._repository.import_csv(rows, commit=commit)
-        return {**summary, "source_rows": rows[:20]}
+        return {**summary, "source_rows": rows}
 
     def create(
         self,

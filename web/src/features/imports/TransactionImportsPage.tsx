@@ -17,6 +17,35 @@ function SourceRows({ preview, label }: { preview: CsvPreview; label: string }) 
   </table></TableRegion>;
 }
 
+function JournalGroups({ preview }: { preview: Schemas['JournalCsvPreview'] }) {
+  const statuses = { ready: 'Ready', duplicate: 'Duplicate (will skip)', blocked: 'Blocked' };
+  return <>{preview.journals.map(group => {
+    const first = preview.source_rows[group.postings[0].row - 2];
+    const reference = group.reference || 'Missing reference';
+    return <details key={group.reference}>
+      <summary><strong>{reference}</strong> · {statuses[group.status]}{group.locked && ' · Closed period'}
+        {' · '}{first.Date} · {first.Memo} · {group.postings.length} postings · Debits {group.debits} · Credits {group.credits}</summary>
+      <TableRegion label={`Postings for ${reference}`}><table>
+        <caption>{reference} in source order</caption>
+        <thead><tr>{['Row', 'Type', 'Resolved account or category', 'Debit', 'Credit', 'Resolved payee', 'Description']
+          .map(label => <th key={label} scope="col">{label}</th>)}</tr></thead>
+        <tbody>{group.postings.map(({ row, target, payee }) => {
+          const source = preview.source_rows[row - 2];
+          return <tr key={row}>
+            <th scope="row">{row}
+              {source.Date !== first.Date && <div>Date: {source.Date || 'missing'}</div>}
+              {source.Memo !== first.Memo && <div>Memo: {source.Memo || 'blank'}</div>}
+            </th><td>{source['Account type']}</td>
+            <td>{target || `Unresolved (${source.Account || 'missing'})`}</td>
+            <td>{source.Debit}</td><td>{source.Credit}</td>
+            <td>{payee || (source.Payee && `Unresolved (${source.Payee})`)}</td><td>{source.Description}</td>
+          </tr>;
+        })}</tbody>
+      </table></TableRegion>
+    </details>;
+  })}</>;
+}
+
 function Diagnostics({ title, messages }: { title: string; messages: string[] }) {
   return messages.length > 0 && <Notice severity="error" title={title}><ul>{messages.map((message, index) => <li key={index}>{message}</li>)}</ul></Notice>;
 }
@@ -132,7 +161,8 @@ function ImportWorkflow({ kind = 'csv', onDirtyChange }: { kind?: 'csv' | 'quick
         {qb.new_categories.map(category => <li key={category.kind + ':' + category.name}>{category.kind} category: {category.name}</li>)}
       </ul></div>}
     </>}
-    {preview && <SourceRows preview={preview} label={journal ? 'Journal source rows' : quickbooks ? 'QuickBooks source rows' : 'Tabula Rasa source rows'} />}
+    {journals && <JournalGroups preview={journals} />}
+    {preview && !journal && <SourceRows preview={preview} label={quickbooks ? 'QuickBooks source rows' : 'Tabula Rasa source rows'} />}
     {preview && <p>Import writes one confirmed batch after checking references again. {journal ? 'A conflict or invalid posting blocks the whole file.' : quickbooks ? 'Duplicate rows are skipped. Transfers do not affect income or expenses.' : 'Only Income and Expense rows are supported.'}</p>}
     <div className="actions"><ActionButton tone="primary" disabled={blocked} onClick={() => void commit()}>
       {journal ? 'Import journals' : quickbooks ? 'Import validated rows' : 'Import rows'}</ActionButton>

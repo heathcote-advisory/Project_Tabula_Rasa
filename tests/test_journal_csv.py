@@ -1,5 +1,7 @@
 """Synthetic journal files, with no workbook or live services."""
 
+from datetime import date
+
 import pytest
 
 from tabula_rasa.application.financial_csv import prepare_financial_csv_exports
@@ -50,6 +52,13 @@ def test_example_reimport_conflicts_and_interleaved_order():
     rows = read(EXAMPLE)
     rows.insert(1, rows.pop(3))
     preview, entries = plan_journals(rows, "alpha", references(), {})
+    first, second = preview.pop("journals")
+    assert [line["row"] for line in first["postings"]] == [2, 4, 5]
+    assert first["postings"][1] == dict(row=4, target="Regulatory Filing Fees", payee="Example Vendor")
+    assert first["debits"] == first["credits"] == "250.00"
+    assert second["debits"] == second["credits"] == "40.25"
+    assert second["postings"][1]["target"] == "Cash › Crypto Spot:BTC - Coinbase - FV Adjustment"
+    assert first["status"] == second["status"] == "ready"
     assert preview == dict(journal_count=2, total_rows=5, debits="290.25", credits="290.25",
                            duplicates=[], conflicts=[], missing_targets=[], errors=[], ready=2)
     assert entries[1]["postings"][1]["target_id"] == "child"
@@ -59,8 +68,11 @@ def test_example_reimport_conflicts_and_interleaved_order():
     stored = existing(entries)
     preview, pending = plan_journals(rows, "alpha", references(), stored)
     assert not pending and preview["duplicates"] == ["QBO-900001", "QBO-900002"]
+    assert [item["status"] for item in preview["journals"]] == ["duplicate", "duplicate"]
     rows[2], rows[3] = rows[3], rows[2]
-    assert "changed" in plan_journals(rows, "alpha", references(), stored)[0]["errors"][0]
+    changed, pending = plan_journals(rows, "alpha", references(), stored)
+    assert not pending and "changed" in changed["errors"][0]
+    assert [item["status"] for item in changed["journals"]] == ["blocked", "duplicate"]
     stored["QBO-900001"] *= 2
     stored["QBO-900002"] = [{"projection_kind": "simple"}]
     errors = plan_journals(rows, "alpha", references(), stored)[0]["errors"]
@@ -105,11 +117,23 @@ def test_blocking_error(changes, message):
     assert not pending and preview["errors"][0].startswith("Row ") and message in preview["errors"][0]
 
 
+def test_closed_period_blocks_new_journal_but_identical_history_is_read_only():
+    rows = read(EXAMPLE)
+    _, entries = plan_journals(rows, "alpha", references(), {})
+    preview, pending = plan_journals(rows, "alpha", references(), existing(entries[:1]),
+                                     closed_months={date(2025, 5, 1), date(2026, 3, 1)})
+    assert not pending and preview["ready"] == 0
+    assert [item["status"] for item in preview["journals"]] == ["duplicate", "blocked"]
+    assert all(item["locked"] for item in preview["journals"])
+    assert len(preview["errors"]) == 1 and "Row 5: accounting period is closed" in preview["errors"][0]
+
+
 def test_upload_shape_and_capacity():
     line = ZERO.splitlines()[0] + "\n"
     for count in (21, 1000):
         preview, entries = plan_journals(read(line * count), "alpha", references(), {})
         assert preview["ready"] == 1 and len(entries[0]["postings"]) == count
+        assert [posting["row"] for posting in preview["journals"][0]["postings"]] == list(range(2, count + 2))
     for data in [(HEADER + line * 1001).encode(), HEADER.replace("Date,Reference", "Reference,Date").encode(),
                  HEADER.encode() + b"\xff", (HEADER + "short,row").encode()]:
         with pytest.raises(StorageValidationError):

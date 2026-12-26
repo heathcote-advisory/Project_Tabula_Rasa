@@ -48,10 +48,16 @@ Date,Reference,Memo,Account type,Account,Debit,Credit,Payee,Description
   two fractional digits in the selected book currency. Explicit zero keeps the
   posting. Two or more lines and equal totals are required, including all-zero
   entries. Missing account and amount together receive a distinct diagnostic.
-- Preview shows whole-file totals including duplicates and the first 20 source
-  records. Row numbers count CSV records starting with header 1. Resolve all errors.
-  Confirming resubmits the file. The journal service rechecks references under the
-  business lock, then writes all new entries and ordered postings in one audited
+- Preview groups all postings by reference. Expand any journal to check source
+  row numbers, resolved account or category paths, payees, descriptions and
+  amounts. Each group shows the date, memo, totals and status (ready, duplicate
+  or blocked). Whole-file totals include duplicates. Row numbers count CSV
+  records starting with header 1. Resolve all errors before confirming.
+- When period enforcement is enabled, a new journal in a closed month blocks
+  the batch. An identical entry in a closed month is still skipped because it
+  requires no write. Confirming resubmits the file. The journal service checks
+  periods and references again in the selected business, then writes all new
+  entries and ordered postings in one audited
   transaction. A regular transaction, multiple matches or changed content blocks
   the batch. A single identical journal is skipped. After uncertain confirmation,
   review the ledger and preview the same file again.

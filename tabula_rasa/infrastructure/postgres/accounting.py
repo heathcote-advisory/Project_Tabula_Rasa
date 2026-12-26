@@ -443,7 +443,12 @@ class PostgresJournalRepository(_AccountingRepository):
                 self.lock_entity(connection)
             refs = self.references(connection, lock=commit)
             existing = self.import_matches(connection, rows, lock=commit)
-            summary, pending = plan_journals(rows, self.entity_id, refs, existing)
+            # Mirror the opt-in period policy. The database trigger still guards concurrent closure.
+            closed_months = set(connection.execute(text("""
+                SELECT period_start FROM accounting_periods JOIN accounting_period_policy USING (entity_id)
+                WHERE entity_id=:scope AND enabled AND closed
+            """), {"scope": self.entity_id}).scalars())
+            summary, pending = plan_journals(rows, self.entity_id, refs, existing, closed_months=closed_months)
             if commit:
                 if summary['errors']:
                     raise StorageValidationError('Review the journal file again before importing.')
