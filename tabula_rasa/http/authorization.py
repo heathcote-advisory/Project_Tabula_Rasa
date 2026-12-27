@@ -76,6 +76,7 @@ ROUTE_POLICIES = MappingProxyType({
     'override_depreciation': RoutePolicy('PUT', 'asset_depreciate'),
     'remove_depreciation_override': RoutePolicy('DELETE', 'asset_depreciate'),
     'prepare_selected_ledger_csv': RoutePolicy('POST', 'read'),
+    'management_report': RoutePolicy('POST', 'read'),
     'preview_allocation': RoutePolicy('POST', 'read'),
     'prepare_transaction_copy': RoutePolicy('POST', 'read'),
     'prepare_journal_copy': RoutePolicy('POST', 'read'),
