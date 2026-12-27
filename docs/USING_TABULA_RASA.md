@@ -66,6 +66,26 @@ accounts and Income/Expense for categories, then name. Dashboard mirrors the hie
 without sort controls. Referenced records retain deletion guards and accounts deactivate rather than
 delete. [Bookkeeping](browser/BOOKKEEPING.md) defines the supported forms and reports.
 
+### Trace an account balance
+
+In **Accounts**, choose **View register** beside the account. Check the path and
+currency above the table. The register starts with direct postings across all
+dates. For a parent, select **Include subaccounts** to match its balance sheet
+family total, including inactive descendants. A transfer within that family
+shows both a debit and a credit with zero change.
+
+Set **From** and **To** to include both boundary dates. Opening balance includes
+everything before From. Compare the closing balance with the balance sheet as
+of To. Debits increase assets and credits increase liabilities and equity.
+The running balance is the balance immediately after each entry, even when
+you search, change pages or select **Newest first**.
+
+Select an entry’s type to see the transaction or every posting in a journal.
+Repeated lines count together and zero amounts remain visible. Posted recurring
+expenses appear with a Recurring badge. Future schedules have no effect until
+posted. After a backdated edit, return from the editor to see the recalculated
+balances. Use **Refresh register** to pick up changes made elsewhere.
+
 ## Transactions, journals and protected edits
 
 Use Add transaction/journal for ordinary income/expense, transfers and balanced

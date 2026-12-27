@@ -6,7 +6,7 @@ from fastapi import APIRouter, Query, Request
 from tabula_rasa.application.reporting_contracts import LedgerFilter
 
 from ..errors import ERROR_RESPONSES, TransportError
-from ..models.reporting import LedgerList, ReportSummary, ledger_response, report_response
+from ..models.reporting import LedgerList, RegisterResponse, ReportSummary, ledger_response, register_response, report_response
 from .services import Context, service_operation
 
 router = APIRouter(prefix='/api/v1/entities/{entity_id}', tags=['Reporting'], responses=ERROR_RESPONSES)
@@ -27,6 +27,16 @@ def query_ledger(entity_id: str, request: Request, context: Context, start: date
     with service_operation(request, context, 'reporting') as service:
         return ledger_response(service.query_ledger(LedgerFilter(start=start, end=end, kind=kind,
             account_ids=tuple(account_ids or ()), category_ids=tuple(category_ids or ()), tag_ids=tuple(tag_ids or ())), force_refresh=True))
+
+
+@router.get('/accounts/{record_id}/register', response_model=RegisterResponse, operation_id='account_register')
+def account_register(entity_id: str, record_id: str, request: Request, context: Context,
+                     start: date | None = None, end: date | None = None, include_subaccounts: bool = False):
+    date_range(start, end)
+    with service_operation(request, context, 'reporting') as service:
+        snapshot = service.read_ledger(force_refresh=True)
+        return register_response(snapshot, service.account_register(
+            snapshot, record_id, start=start, end=end, include_subaccounts=include_subaccounts))
 
 
 @router.get('/reports/summary', response_model=ReportSummary, operation_id='report_summary')

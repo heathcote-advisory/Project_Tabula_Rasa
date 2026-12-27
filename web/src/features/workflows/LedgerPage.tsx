@@ -10,6 +10,7 @@ import { useEntity } from '../../app/context';
 import { EmptyState, ErrorNotice, Field, LoadingState, SuccessNotice } from '../../components/States';
 import { JournalEditor, TransactionEditor } from '../concurrency/BookkeepingEditors';
 import { useReferenceChoices } from '../concurrency/useReferenceChoices';
+import { matchesLedgerSearch } from './ledgerSearch';
 import { LedgerTable } from './LedgerTable';
 import { LedgerBulkActions } from './LedgerBulkActions';
 import { TransactionCopyEditor } from './TransactionCopyEditor';
@@ -89,9 +90,7 @@ export function LedgerPage() {
     } catch (error) { setFailure(error); }
     finally { setLoadingRecord(false); }
   }
-  const rows = query.data?.items.filter(row => !search.trim() || [row.kind, row.account, row.to_account, row.category, row.payee, ...row.tags,
-    row.description, row.reference, row.id, row.record_id, ...row.postings.flatMap(line => [line.target, line.payee, line.description])]
-    .some(text => text.toLocaleLowerCase().includes(search.trim().toLocaleLowerCase()))) ?? [];
+  const rows = query.data?.items.filter(row => matchesLedgerSearch(row, search)) ?? [];
   rows.sort((a, b) => {
     const field = sortFields[sortField];
     const left = field === 'amount' ? BigInt(a.amount.replace('.', '')) : a[field].toLocaleLowerCase();

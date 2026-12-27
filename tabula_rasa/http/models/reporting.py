@@ -68,6 +68,37 @@ def ledger_response(query):
     return LedgerList(items=rows)
 
 
+class RegisterItem(DTO):
+    source: LedgerItem
+    counterparts: list[str]
+    debit: DecimalString
+    credit: DecimalString
+    change: DecimalString
+    balance: DecimalString
+
+
+class RegisterResponse(DTO):
+    path: str
+    has_children: bool
+    opening: DecimalString
+    change: DecimalString
+    closing: DecimalString
+    items: list[RegisterItem]
+
+
+def register_response(snapshot, register):
+    from tabula_rasa.application.reporting_contracts import LedgerQuery
+
+    sources = ledger_response(LedgerQuery(snapshot, tuple(row.entry for row in register.rows)))
+    return RegisterResponse(
+        path=register.path, has_children=register.has_children,
+        opening=money(register.opening), change=money(register.change), closing=money(register.closing),
+        items=[RegisterItem(source=source, counterparts=list(row.counterparts), debit=money(row.debit),
+                            credit=money(row.credit), change=money(row.change), balance=money(row.balance))
+               for row, source in zip(register.rows, sources.items, strict=True)],
+    )
+
+
 class ProfitLoss(DTO):
     income: DecimalString
     expenses: DecimalString

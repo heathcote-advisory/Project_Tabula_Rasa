@@ -85,6 +85,11 @@ def rollup_account_values(
     return rollups
 
 
+def presented_balance(classification: str, raw_balance: Decimal) -> Decimal:
+    """Use the balance sheet's normal side for both balances and changes."""
+    return -raw_balance if classification in {"Liability", "Equity"} else raw_balance
+
+
 def balance_sheet(
     accounts: Iterable[Mapping[str, Any]],
     transactions: Iterable[Mapping[str, Any]],
@@ -117,21 +122,19 @@ def balance_sheet(
         if classification not in sections:
             classification = "Asset"
         raw_balance = _decimal(account["balance"])
-        presented_balance = (
-            raw_balance if classification == "Asset" else -raw_balance
-        )
+        displayed = presented_balance(classification, raw_balance)
         sections[classification].append(
             {
                 "id": str(account.get("id") or "").strip(),
                 "name": account["name"],
                 "type": account["type"],
                 "parent_id": str(account.get("parent_id") or "").strip(),
-                "balance": presented_balance,
-                "direct_balance": presented_balance,
-                "rollup_balance": presented_balance,
+                "balance": displayed,
+                "direct_balance": displayed,
+                "rollup_balance": displayed,
             }
         )
-        totals[classification] += presented_balance
+        totals[classification] += displayed
 
     for rows in sections.values():
         rollup_balances = rollup_account_values(

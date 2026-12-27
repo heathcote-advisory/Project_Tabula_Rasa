@@ -192,6 +192,16 @@ independently editable posting rows. Streamlit state/reruns are not involved.
 
 ## Ledger and reports
 
+`GET .../accounts/{record_id}/register` requires bookkeeping read access.
+`ReportingService.account_register` uses a fresh selected-business snapshot,
+the combined ledger’s date, creation time and stable ID order, and the balance
+sheet’s sign convention. The optional `include_subaccounts` flag expands the
+stable account ID to all descendants. For each source through the inclusive
+`end`, only in-scope account postings contribute to debit and credit totals.
+Earlier activity before `start` rolls into opening. The response pairs exact
+decimal balances with the complete ledger projection. The browser searches,
+reverses and pages these rows without recomputing them.
+
 `GET .../ledger` delegates to `ReportingService.query_ledger`. Date boundaries are
 inclusive. Type, account/category target and tag filters preserve the shared service
 semantics, including either transfer account, whole-journal target matching and

@@ -8,6 +8,7 @@ import { MileageDetail, MileagePage, NewMileage } from '../features/mileage/Mile
 import { ReceiptsPage, MixedUseReceiptsPage } from '../features/documents/ReceiptsPage';
 import { ReferenceCreator } from '../features/workflows/ReferenceCreators';
 import { EntryCreator } from '../features/workflows/EntryCreators';
+import { AccountRegister } from '../features/workflows/AccountRegister';
 import { LedgerPage } from '../features/workflows/LedgerPage';
 import { ReportsPage } from '../features/workflows/ReportsPage';
 import { AssetsPage, AssetDetail, NewAsset } from '../features/secondary/AssetsPage';
@@ -34,6 +35,7 @@ const routes = [
     { index: true, element: <ReportsPage dashboard /> },
     { path: 'onboarding', element: <Navigate to="/" replace /> },
     { path: 'accounts', element: <Accounts /> },
+    { path: 'accounts/:accountId/register', element: <AccountRegister /> },
     { path: 'businesses', element: <BusinessesPage /> },
     { path: 'workspace', element: <Navigate to="/business/members" replace /> },
     { path: 'business/members', element: <WorkspacePage /> },

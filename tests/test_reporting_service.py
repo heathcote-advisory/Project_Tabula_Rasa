@@ -295,3 +295,98 @@ def test_partner_capital_nested_rollups_and_reversed_activity_on_leap_day():
     for row in (equity[3], equity[4], equity[-1]):
         assert (row.selected, row.comparison, row.change, row.percent) == ("1250.00", "1000.00", "250.00", "25.00")
     assert pair.balance_sheet[-1].selected == pair.balance_sheet[-1].comparison == "0.00"
+
+
+def test_account_register_carries_forward_whole_entries_and_backdated_edits():
+    from dataclasses import replace
+
+    def day(value):
+        return date(2026, 1, value)
+
+    snapshot = LedgerSnapshot(
+        accounts=(ReportingAccount("bank", "Bank", "Bank", "Asset", Decimal(1000), True),
+                  ReportingAccount("other", "Savings", "Bank", "Asset", Decimal(0), True)),
+        categories=(ReportingCategory("sales", "Sales", "Income"), ReportingCategory("cost", "Cost", "Expense")),
+        transactions=(
+            LedgerTransaction("deposit", day(2), "Income", Decimal(500), "bank", category_id="sales"),
+            LedgerTransaction("expense", day(3), "Expense", Decimal(120), "bank", category_id="cost",
+                              recurring_schedule_id="monthly"),
+            LedgerTransaction("move", day(4), "Transfer", Decimal(200), "bank", "other"),
+            LedgerTransaction("later", day(7), "Income", Decimal(10), "bank", category_id="sales"),
+        ),
+        journals=(
+            LedgerJournal("split", day(5), (
+                LedgerPosting("one", "account", "bank", "Debit", Decimal(30), 1),
+                LedgerPosting("two", "account", "bank", "Debit", Decimal(20), 2),
+                LedgerPosting("three", "category", "sales", "Credit", Decimal(50), 3),
+            )),
+            LedgerJournal("zero", day(6), (
+                LedgerPosting("four", "account", "bank", "Credit", Decimal(0), 1),
+                LedgerPosting("five", "account", "other", "Debit", Decimal(5), 2),
+                LedgerPosting("six", "category", "sales", "Credit", Decimal(5), 3),
+            )),
+        ),
+    )
+    service = ReportingService(FakeLedgerQueryRepository(snapshot))
+    full = service.account_register(snapshot, "bank")
+    assert full.opening == 1000
+    assert [(r.change, r.balance) for r in full.rows] == [
+        (500, 1500), (-120, 1380), (-200, 1180), (50, 1230), (0, 1230), (10, 1240)]
+    period = service.account_register(snapshot, "bank", start=day(4), end=day(6))
+    assert (period.opening, period.change, period.closing) == (1380, -150, 1230)
+    assert period.rows == full.rows[2:5]
+    assert period.rows[0].counterparts == ("Savings",)
+    assert period.rows[1].debit == 50 and period.rows[1].entry.journal == snapshot.journals[0]
+    assert period.rows[2].debit == period.rows[2].credit == 0
+    sheet = service.balance_sheet(snapshot, as_of=day(6), decimal_values=True)
+    assert period.closing == next(row["direct_balance"] for row in sheet["assets"] if row["id"] == "bank")
+    edited = replace(snapshot, transactions=(*snapshot.transactions[:3], replace(snapshot.transactions[3], date=day(1))))
+    after = service.account_register(edited, "bank", start=day(4), end=day(6))
+    assert after.opening == 1390 and [r.balance for r in after.rows] == [1190, 1240, 1240]
+    empty = service.account_register(snapshot, "bank", start=day(8))
+    assert empty.rows == () and empty.opening == empty.closing == 1240
+
+
+@pytest.mark.parametrize("classification,kind,section", [
+    ("Liability", "Credit Card", "liabilities"), ("Equity", "Equity", "equity")])
+def test_register_credit_normal_accounts_and_same_day_order(classification, kind, section):
+    day = date(2026, 1, 1)
+    snapshot = LedgerSnapshot(
+        accounts=(ReportingAccount("card", "Card", kind, classification, Decimal(-10), True),
+                  ReportingAccount("bank", "Bank", "Bank", "Asset", Decimal(100), True)),
+        categories=(ReportingCategory("cost", "Cost", "Expense"),),
+        transactions=(
+            LedgerTransaction("a", day, "Transfer", Decimal(20), "bank", "card", created_at="12:00"),
+            LedgerTransaction("z", day, "Expense", Decimal(50), "card", category_id="cost", created_at="11:00"),
+            LedgerTransaction("b", day, "Transfer", Decimal(5), "bank", "card", created_at="12:00"),
+        ),
+    )
+    service = ReportingService(FakeLedgerQueryRepository(snapshot))
+    result = service.account_register(snapshot, "card")
+    assert result.opening == 10
+    assert [(r.entry.id, r.change, r.balance) for r in result.rows] == [
+        ("z", 50, 60), ("a", -20, 40), ("b", -5, 35)]
+    assert result.closing == service.balance_sheet(snapshot, decimal_values=True)[section][0]["direct_balance"]
+
+
+def test_register_scopes_by_identity_and_nets_internal_transfers():
+    snapshot = LedgerSnapshot(
+        accounts=tuple(ReportingAccount(key, name, "Bank", "Asset", Decimal(value), active, parent)
+                       for key, name, value, active, parent in [
+                           ("top", "Cash", 1, True, ""), ("a", "East", 2, True, "top"),
+                           ("b", "West", 3, True, "top"), ("a1", "Till", 4, False, "a"),
+                           ("b1", "Till", 5, True, "b"), ("outside", "Other", 100, True, "")]),
+        transactions=(LedgerTransaction("internal", date(2026, 1, 1), "Transfer", Decimal(2), "a1", "b1"),
+                      LedgerTransaction("external", date(2026, 1, 2), "Transfer", Decimal(4), "outside", "a1")),
+    )
+    service = ReportingService(FakeLedgerQueryRepository(snapshot))
+    direct = service.account_register(snapshot, "top")
+    assert direct.has_children and direct.rows == () and direct.closing == 1
+    group = service.account_register(snapshot, "top", include_subaccounts=True)
+    assert group.opening == 15 and group.rows[0].debit == group.rows[0].credit == 2
+    assert [row.balance for row in group.rows] == [15, 19]
+    sheet = service.balance_sheet(snapshot, decimal_values=True)
+    assert group.closing == next(r["rollup_balance"] for r in sheet["assets"] if r["id"] == "top")
+    till = service.account_register(snapshot, "a1")
+    assert till.path == "Cash › East › Till" and till.rows[0].counterparts == ("Cash › West › Till",)
+    assert till.closing == 6
