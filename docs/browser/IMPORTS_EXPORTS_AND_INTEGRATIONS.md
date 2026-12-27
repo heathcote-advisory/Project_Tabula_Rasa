@@ -91,7 +91,9 @@ transactions include transfers without converting them into income or expenses.
 | Download journal postings CSV | Entry ID, Date, Memo, Posting ID, Position, Account type, Account ID, Account, Debit, Credit, Payee, Description, Reference, Tags. One row per ordered posting, with the entry's Reference and Tags repeated on each row. An empty ledger returns these headings. |
 
 Full transaction and journal exports keep unique leaf names and use full paths
-for ambiguous names. Use `> Cash` to identify a top-level Cash account when a
+for ambiguous names. Transaction Type distinguishes Income from Expense.
+Journal postings lack that distinction and need unique names or paths across
+both kinds. Use `> Cash` to identify a top-level Cash account when a
 child also has that name. Transaction and QuickBooks previews show resolved
 paths alongside source cells. Ambiguous names block import even with automatic
 creation enabled. Selected exports retain

@@ -31,12 +31,14 @@ def frame_csv(frame):
     return frame.map(spreadsheet_text).to_csv(index=False).encode("utf-8")
 
 
-def _export_references(rows):
+def _export_references(rows, *, by_kind=False):
     """Keep unique leaf labels compatible and qualify ambiguous names for reimport."""
-    index = import_index(rows, str.casefold)
+    index = import_index(rows, str.casefold, categories=by_kind)
     paths = hierarchy_paths(rows)
     for row in rows:
-        if index[row["name"].casefold()] is None:
+        name = row["name"].casefold()
+        key = (name, row["kind"]) if by_kind else name
+        if index[key] is None:
             label = paths[row["id"]] if row.get("parent_id") else "> " + row["name"]
             yield {**row, "name": label}
         else:
@@ -46,15 +48,16 @@ def _export_references(rows):
 def prepare_financial_csv_exports(*, transactions, journals, accounts, categories, tags):
     """Retain transaction signs and every ordered journal posting."""
     accounts = list(_export_references(accounts))
-    categories = list(_export_references(categories))
+    # Transaction Type disambiguates category kinds. Journal postings have no such field.
+    transaction_categories = list(_export_references(categories, by_kind=True))
     transaction_frame = ledger_frame(
-        transactions, accounts, categories, display_paths=False, tags=tags, preserve_amounts=True,
+        transactions, accounts, transaction_categories, display_paths=False, tags=tags, preserve_amounts=True,
     )
     output = io.StringIO(newline="")
     writer = csv.DictWriter(output, fieldnames=JOURNAL_COLUMNS)
     writer.writeheader()
     account_names = {row["id"]: row["name"] for row in accounts}
-    category_names = {row["id"]: row["name"] for row in categories}
+    category_names = {row["id"]: row["name"] for row in _export_references(categories)}
     for entry in journals:
         for line in entry["postings"]:
             names = account_names if line["target_type"] == "account" else category_names
