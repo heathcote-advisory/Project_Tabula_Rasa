@@ -8,6 +8,7 @@ import { resourceKey } from '../../api/query';
 import { useEntity } from '../../app/context';
 import { ErrorNotice, LoadingState, Notice } from '../../components/States';
 import { ActionButton, PageHeader, SectionHeader, TableRegion } from '../../components/VisualPrimitives';
+import { ManagementPanel } from './ManagementPanel';
 import { ReportControls } from './ReportControls';
 import { Statement } from './Statement';
 import { reportDates, type ReportOptions } from './reportDates';
@@ -52,6 +53,7 @@ export function ReportsPage({ dashboard = false }: { dashboard?: boolean }) {
       description="From and To include both dates. The balance sheet uses To as its as-of date; current account balances always cover all dates." />
       <ReportControls options={options} update={setOptions} dashboard={dashboard} currency={currency} />
     </section>
+    {!dashboard && <ManagementPanel key={JSON.stringify([session.cache_scope, session.entity.id])} dates={dates} />}
     {!dates ? <p role="alert">Choose a valid period and comparison end date. Each start must be on or before its end.</p>
       : query.isPending ? <LoadingState label="Loading reports…" /> : query.isError ? <ErrorNotice operation="read" error={query.error} onReview={() => void query.refetch()} /> : report && <div className="reportSections">
       {statements && <div className="actions"><ActionButton onClick={() => window.print()}>Print statements</ActionButton></div>}

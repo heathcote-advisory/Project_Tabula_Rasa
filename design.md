@@ -507,6 +507,15 @@ their group and emphasize closing subtotals. Show both equation results.
 Print both statements without controls or all-date balances. Each CSV preserves
 the same visible columns and row order with explicit group and depth fields.
 
+Reports also offers a collapsed, screen-only **Detailed P&L, capital and
+allocations** panel. Use the shared inclusive periods and currency. Display
+the selected category amounts and full-business reconciliation separately,
+with signed amounts, active rules, category and capital hierarchy totals,
+source lines, line overrides and explicit warnings for differences, unmatched
+movements and stale mappings. Keep changes pending until applied or saved.
+Named views are browser preferences scoped by actor, organization and business.
+The dashboard, standard statements, print and CSV keep their existing behavior.
+
 The combined ledger uses a labeled filter surface: From/To/Type, then Accounts
 and Tags, search with conditional Clear search, complete-entry sort/order and
 Clear filters. Desktop related controls align; narrow controls stack. Native
