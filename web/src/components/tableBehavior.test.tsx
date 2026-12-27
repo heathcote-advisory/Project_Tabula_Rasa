@@ -2,7 +2,7 @@ import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { createMemoryRouter, RouterProvider } from 'react-router-dom';
 import { afterEach, expect, it, vi } from 'vitest';
-import { api, type Account, type Schemas } from '../api/client';
+import { api, ApiError, type Account, type Schemas } from '../api/client';
 import { ScopeBoundary } from '../app/ScopeBoundary';
 import { session } from '../test/fixtures';
 import { Accounts } from '../features/foundation/Pages';
@@ -56,7 +56,11 @@ it('sorts mixed-use amounts numerically both ways while retaining complete descr
 });
 it('renders Dashboard balances and statement trees with no sorting controls and preserves accounting totals', async () => {
   vi.spyOn(api, 'reports').mockResolvedValue({ profit_loss: { income: '0.00', expenses: '0.00', net: '0.00' },
-    balance_sheet: { assets: [{ id: 'child', name: 'Child category', parent_id: 'parent', type: 'Expense', balance: '2.00', direct_balance: '2.00', rollup_balance: '2.00' },
+    balance_sheet: { assets: [
+      { id: 'zero', name: 'Unused', parent_id: '', type: 'Bank', balance: '0.00', direct_balance: '-0.00', rollup_balance: '0.00' },
+      { id: 'net', name: 'Zero net', parent_id: '', type: 'Bank', balance: '0.00', direct_balance: '0.00', rollup_balance: '0.00' },
+      ...['1.00', '-1.00'].map(amount => ({ id: amount, name: amount, parent_id: 'net', type: 'Bank', balance: amount, direct_balance: amount, rollup_balance: amount })),
+      { id: 'child', name: 'Child category', parent_id: 'parent', type: 'Expense', balance: '2.00', direct_balance: '2.00', rollup_balance: '2.00' },
       { id: 'parent', name: 'Parent category', parent_id: '', type: 'Expense', balance: '0.00', direct_balance: '0.00', rollup_balance: '2.00' }],
       liabilities: [], equity: [], current_earnings: '0.00', total_assets: '2.00', total_liabilities: '0.00', total_equity: '2.00', difference: '0.00' },
     account_balances: accounts.map(row => ({ ...row, parent_id: row.parent_id ?? '', balance: '0.00' })) });
@@ -68,5 +72,50 @@ it('renders Dashboard balances and statement trees with no sorting controls and 
   const statement = screen.getByRole('region', { name: 'Assets' });
   expect(within(statement).getAllByRole('rowheader')[0]).toHaveTextContent('Parent category');
   expect(within(statement).getAllByRole('rowheader')[1]).toHaveTextContent('child of Parent category');
+  const toggle = screen.getByRole('checkbox', { name: 'Show zero balances' });
+  expect(toggle).not.toBeChecked();
+  expect(within(statement).queryByText('Unused')).toBeNull();
+  expect(within(statement).getByText('Zero net')).toBeVisible();
+  await userEvent.click(toggle);
+  expect(within(statement).getByText('Unused')).toBeVisible();
+  await userEvent.click(toggle);
+  expect(within(statement).queryByText('Unused')).toBeNull();
+  expect(api.reports).toHaveBeenCalledTimes(1);
   expect(screen.getByText('Assets = Liabilities + Equity.')).toBeVisible();
+});
+
+it('hides inactive rows without losing active children, paths or reactivation access', async () => {
+  vi.spyOn(api, 'accounts').mockResolvedValue({ items: [
+    account('a', 'Vehicles'), { ...account('b', 'Cost', 'Asset', 'a'), active: false },
+    account('c', 'Truck', 'Asset', 'b'),
+  ] });
+  mount(<Accounts />);
+  const toggle = await screen.findByRole('checkbox', { name: 'Show inactive accounts' });
+  expect(toggle).not.toBeChecked();
+  expect(screen.queryByText('Inactive')).toBeNull();
+  expect(screen.getByRole('button', { name: 'Edit Vehicles › Cost › Truck' })).toBeVisible();
+  expect(screen.getByText('Vehicles › Cost')).toBeVisible();
+  await userEvent.click(toggle);
+  expect(screen.getByText('Inactive')).toBeVisible();
+  await userEvent.click(screen.getByRole('button', { name: 'Edit Vehicles › Cost' }));
+  expect(screen.getByRole('checkbox', { name: 'Active' })).not.toBeChecked();
+});
+
+it('retains a conflicting account draft and disambiguates its parent', async () => {
+  vi.spyOn(api, 'accounts').mockResolvedValue({ items: [
+    account('a', 'Vehicles'), account('b', 'Cost', 'Asset', 'a'),
+    account('c', 'Truck', 'Asset', 'b'), account('d', 'Equipment'), account('e', 'Cost', 'Asset', 'd'),
+  ] });
+  vi.spyOn(api, 'updateAccount').mockRejectedValue(new ApiError('duplicate'));
+  mount(<Accounts />);
+  await userEvent.click(await screen.findByRole('button', { name: 'Edit Vehicles › Cost › Truck' }));
+  const parent = screen.getByRole('combobox', { name: 'Parent account' });
+  expect(parent).toHaveDisplayValue('Vehicles › Cost');
+  await userEvent.selectOptions(parent, 'Equipment › Cost');
+  const name = screen.getByLabelText('Account name');
+  await userEvent.type(name, ' draft');
+  await userEvent.click(screen.getByRole('button', { name: 'Save changes' }));
+  expect(await screen.findByText(/already used under the selected parent/)).toBeVisible();
+  expect(name).toHaveValue('Truck draft');
+  expect(parent).toHaveValue('e');
 });

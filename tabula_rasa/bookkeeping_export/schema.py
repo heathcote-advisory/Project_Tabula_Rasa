@@ -35,7 +35,7 @@ FORMAT_VERSION = 3
 # 0030 records pending unlink requests in the billing control plane.
 # 0031 records completed unlinks in the billing control plane.
 # 0032 permits journals to use existing canonical reference, tag, and document fields.
-SUPPORTED_DATABASE_REVISION = "0034_zero_journals"
+SUPPORTED_DATABASE_REVISION = "0035_sibling_names"
 V2_DATABASE_REVISIONS = ('0024_mileage_vehicles', '0025_enrollment_drive_setup',
                         '0026_customer_policies', '0027_billing_storage', '0028_billing_account_links', '0029_account_subscriptions',
                         '0030_billing_unlink_requests', '0031_billing_unlinks', '0032_journal_parity')
@@ -44,7 +44,7 @@ SUPPORTED_DATABASE_REVISIONS = ("0004_mileage_order", "0005_bookkeeping_cutover"
                                 "0009_external_connections", "0010_workspace_lifecycle",
                                 "0010_onboarding_routes", "0011_control_plane_join", "0012_operations", "0013_accounting_controls",
                                 '0014_document_locations', '0015_support_controls', '0016_business_tenancy', '0017_customer_exports', '0018_drive_oauth', '0019_beta_admission', '0020_book_currency', '0021_customer_lifecycle', '0022_drive_recovery_binding', '0023_business_currency',
-                                *V2_DATABASE_REVISIONS, "0033_annual_depreciation", SUPPORTED_DATABASE_REVISION)
+                                *V2_DATABASE_REVISIONS, "0033_annual_depreciation", "0034_zero_journals", SUPPORTED_DATABASE_REVISION)
 ROOT = "id:text created_at:instant updated_at:instant incarnation_id:text version:integer"
 
 
@@ -142,7 +142,7 @@ INVENTORIES = {1: V1_DOMAINS, 2: V2_DOMAINS, 3: DOMAINS}
 
 
 def domains_for_revision(revision):
-    if revision in {"0033_annual_depreciation", SUPPORTED_DATABASE_REVISION}:
+    if revision in {"0033_annual_depreciation", "0034_zero_journals", SUPPORTED_DATABASE_REVISION}:
         return DOMAINS
     return V2_DOMAINS if revision in V2_DATABASE_REVISIONS else V1_DOMAINS
 

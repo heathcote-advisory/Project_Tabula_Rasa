@@ -90,7 +90,11 @@ transactions include transfers without converting them into income or expenses.
 | Download transactions CSV | ID, Date, Type, Account, To account, Category, Payee, Description, Reference, Amount, Tags. No journal or mileage rows; empty ledger returns these headings. |
 | Download journal postings CSV | Entry ID, Date, Memo, Posting ID, Position, Account type, Account ID, Account, Debit, Credit, Payee, Description, Reference, Tags. One row per ordered posting, with the entry's Reference and Tags repeated on each row. An empty ledger returns these headings. |
 
-Full exports retain existing leaf account/category names; selected exports retain
+Full transaction and journal exports keep unique leaf names and use full paths
+for ambiguous names. Use `> Cash` to identify a top-level Cash account when a
+child also has that name. Transaction and QuickBooks previews show resolved
+paths alongside source cells. Ambiguous names block import even with automatic
+creation enabled. Selected exports retain
 hierarchical display paths, mixed-use/recurring labels and receipt indicators.
 Existing numeric presentation is preserved, including signed values and blank
 opposite-side cells. UTF-8 CSV quoting preserves commas, quotes and multiline

@@ -1,4 +1,4 @@
-import { compareRank, compareText } from '../../components/ordering';
+import { compareRank, compareText, pathChoices, type TreeRecord } from '../../components/ordering';
 import { FormSection, PageHeader } from '../../components/VisualPrimitives';
 import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
@@ -11,6 +11,8 @@ import { latest } from './mutations';
 import { ActiveField, SelectField, TextField } from './Fields';
 import type { UseFormReturn } from 'react-hook-form';
 
+export const siblingConflict = 'This name is already used under the selected parent or at the same top level. Choose another name or parent. Your draft is preserved.';
+
 const fixedClassifications: Record<string, string> = { Bank: 'Asset', Cash: 'Asset', 'Credit card': 'Liability', 'Short-term debt': 'Liability', Equity: 'Equity' };
 
 const options = (values: string[]) => values.map(value => ({ id: value, name: value }));
@@ -18,9 +20,9 @@ function hasChildren(rows: { parent_id?: string | null }[], id: string) {
   return Boolean(id) && rows.some(row => row.parent_id === id);
 }
 
-function eligibleParents<T extends { id: string; parent_id?: string | null }>(rows: T[], id: string, compatible: (row: T) => boolean) {
+function eligibleParents<T extends TreeRecord>(rows: T[], id: string, compatible: (row: T) => boolean) {
   const parents = new Map(rows.map(row => [row.id, row.parent_id]));
-  return rows.filter(row => {
+  return pathChoices(rows).filter(row => {
     if (!compatible(row)) return false;
     const seen = new Set([id]);
     for (let key: string | null | undefined = row.id; key; key = parents.get(key)) {
@@ -69,7 +71,7 @@ export function AccountFields({ form, excludeId, creating = false }: { form: Use
 
 export function AccountEditor({ row, onClose }: { row: Account; onClose: () => void }) {
   const session = useEntity();
-  return <ProtectedEditor session={session} loaded={accountLoaded(row)} title="Edit account" onClose={onClose}
+  return <ProtectedEditor session={session} loaded={accountLoaded(row)} title="Edit account" duplicateMessage={siblingConflict} onClose={onClose}
     save={async (id, baseline, changes) => accountLoaded(await api.updateAccount(session, id, { baseline, changes }))}
     remove={(id, baseline) => api.deactivateAccount(session, id, baseline)} removeLabel="Deactivate"
     loadLatest={async id => accountLoaded(await latest(api.accounts, session, id))}
@@ -94,7 +96,7 @@ export function CategoryFields({ form, excludeId }: { form: UseFormReturn<Schema
 
 function CategoryEditor({ row, onClose }: { row: Schemas['Category']; onClose: () => void }) {
   const session = useEntity();
-  return <ProtectedEditor session={session} loaded={categoryLoaded(row)} title="Edit category" onClose={onClose}
+  return <ProtectedEditor session={session} loaded={categoryLoaded(row)} title="Edit category" duplicateMessage={siblingConflict} onClose={onClose}
     save={async (id, baseline, changes) => categoryLoaded(await api.updateCategory(session, id, { baseline, changes }))}
     remove={(id, baseline) => api.deleteCategory(session, id, baseline)}
     loadLatest={async id => categoryLoaded(await latest(api.categories, session, id))}

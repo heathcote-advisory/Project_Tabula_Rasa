@@ -34,6 +34,10 @@ start includes all earlier activity. The comparison balance sheet defaults to
 the comparison end date. Override its as-of date for a different cutoff.
 Opening balances and earnings through each cutoff count regardless of From.
 
+On the Dashboard balance sheet, select **Show zero balances** to include
+accounts hidden by default. Parents of nonzero accounts stay visible, even
+if the family totals zero. This changes only the displayed rows.
+
 Each named line shows direct postings. Indented children contribute once to
 the following parent total. A line active in only one period has zero in the
 other. Toggle amount and percent changes independently. Change is selected
@@ -43,12 +47,20 @@ A move from -100 to -75 is +25%. A zero base displays N/A for percent only.
 The basis is the recorded transaction and journal posting date. Dates do
 not convert books to cash or accrual basis. Neither conversion is supported.
 
+Accounts shows active accounts by default. Select **Show inactive accounts**
+to review or reactivate an inactive account. Active children remain visible
+with the full parent path.
+
 Accounts and categories support nested parents. Each family total includes its own
 activity and the activity of every descendant once. To remap a flattened QuickBooks
 name, create only the missing ancestors, then **Edit** the existing record. Change its
 name to the leaf and select its parent in the same save. This keeps the record ID,
 references and postings. Check the parent classification or category kind and resolve
-any name collision before saving. A record cannot move below itself or a descendant. Accounts and Categories support column sorting, with children kept beneath
+any name collision before saving. Names ignore case and surrounding spaces.
+They must be unique under the same parent, including at the top level and
+among inactive accounts. Categories follow this rule separately for each kind.
+Different branches may share a leaf name. Select by full path. If an import
+flags an ambiguous name, supply the full path (for example `Vehicles:Depreciation`). A record cannot move below itself or a descendant. Accounts and Categories support column sorting, with children kept beneath
 their parent and visible indentation. Default order is Asset/Liability/Equity for
 accounts and Income/Expense for categories, then name. Dashboard mirrors the hierarchy
 without sort controls. Referenced records retain deletion guards and accounts deactivate rather than

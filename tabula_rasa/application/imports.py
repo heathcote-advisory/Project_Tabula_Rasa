@@ -4,7 +4,7 @@ from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any, Protocol
 
-from tabula_rasa.hierarchy import import_index
+from tabula_rasa.hierarchy import hierarchy_paths, import_index
 from tabula_rasa.quickbooks_import import (
     fingerprint,
     missing_references,
@@ -41,8 +41,7 @@ class TransactionImportRepository(Protocol):
     No worksheet positions, batches, or provider requests cross this port.
     """
 
-    @property
-    def currency_code(self) -> str: ...
+    def csv_context(self) -> TransactionImportContext: ...
 
     def quickbooks_context(self) -> TransactionImportContext: ...
 
@@ -95,8 +94,9 @@ def preview_quickbooks(
                 "kind": kind,
             }
             categories[item["id"]] = item
+    resolved = {}
     normalized, errors = normalize_rows(
-        source_rows, accounts.values(), categories.values()
+        source_rows, accounts.values(), categories.values(), resolved=resolved
     )
     payee_names = {
         normalize_payee_name(item["name"]): item["name"] for item in context.payees
@@ -122,6 +122,7 @@ def preview_quickbooks(
     }
     return {
         "rows": ready,
+        "paths": _preview_paths(accounts.values(), categories.values(), resolved),
         "errors": errors,
         "duplicate_rows": duplicate_rows,
         "new_accounts": new_accounts,
@@ -137,7 +138,16 @@ def preview_quickbooks(
     }
 
 
-def csv_transaction_inputs(rows: Iterable[ImportRow], context: TransactionImportContext):
+def _preview_paths(accounts, categories, resolved):
+    account_paths = hierarchy_paths(accounts)
+    category_paths = hierarchy_paths(categories)
+    return {
+        number: (account_paths[source], account_paths[split] if split else category_paths[category])
+        for number, (source, split, category) in resolved.items()
+    }
+
+
+def csv_transaction_inputs(rows: Iterable[ImportRow], context: TransactionImportContext, *, preview_errors=None):
     """Shared CSV field/reference mapping; transaction rules validate the commands."""
     accounts = import_index(context.accounts, str.casefold)
     categories = import_index(context.categories, str.casefold, categories=True)
@@ -148,10 +158,20 @@ def csv_transaction_inputs(rows: Iterable[ImportRow], context: TransactionImport
             raise StorageValidationError(f'CSV row {index}: Type must be Income or Expense')
         account_name = clean_text(row.get('Account'), 'Account', required=True)
         category_name = clean_text(row.get('Category'), 'Category', required=True)
-        account = accounts.get(account_name.casefold())
-        category = categories.get((category_name.casefold(), kind))
+        account_key = account_name.casefold()
+        category_key = (category_name.casefold(), kind)
+        account = accounts.get(account_key)
+        category = categories.get(category_key)
         if account is None or category is None:
-            raise StorageValidationError(f'CSV row {index}: unknown account or category, or ambiguous path')
+            ambiguous = ((account_key in accounts and account is None)
+                         or (category_key in categories and category is None))
+            reason = 'ambiguous account or category. Supply a unique full path.' if ambiguous else 'unknown account or category.'
+            message = f'CSV row {index}: {reason}'
+            if preview_errors is None:
+                raise StorageValidationError(message)
+            preview_errors.append(message)
+            result.append(None)
+            continue
         result.append({
             'txn_date': row.get('Date'), 'kind': kind, 'amount': row.get('Amount'),
             'account_id': account['id'], 'category_id': category['id'],
@@ -174,8 +194,14 @@ class TransactionImportService:
             rows, self._repository.quickbooks_context(), auto_create=auto_create
         )
 
-    def validate_source(self, rows):
-        validate_source_currency(rows, self._repository.currency_code)
+    def preview_csv(self, rows):
+        context = self._repository.csv_context()
+        validate_source_currency(rows, context.currency_code)
+        errors = []
+        inputs = csv_transaction_inputs(rows, context, preview_errors=errors)
+        resolved = {number: (item['account_id'], None, item['category_id'])
+                    for number, item in enumerate(inputs, 2) if item}
+        return _preview_paths(context.accounts, context.categories, resolved), errors
 
     def import_csv(self, rows: Iterable[ImportRow]) -> list[dict[str, str]]:
         return self._repository.import_csv(rows)

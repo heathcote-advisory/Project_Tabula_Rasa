@@ -150,6 +150,12 @@ authorization grant. identity and tenancy supplies authenticated membership.
 
 ## Journal and hierarchy deployment
 
+Revision `0035_sibling_names` replaces the account and category name constraints
+in a maintenance window. Names are unique per business and parent, including
+roots and inactive accounts. Categories also retain kind separation. No rows
+are rewritten. Recovery is forward-only because separate branches can now
+contain names that the earlier constraints rejected.
+
 Revision 0034_zero_journals replaces the deferred entry and hierarchy checks.
 It leaves existing rows, IDs, names, grants and parent links unchanged. Ordinary
 journal postings can be zero. Compatible acyclic parents can nest. The existing
@@ -166,7 +172,7 @@ npm --prefix web run test -- src/features/imports src/features/workflows/journal
 ```
 
 For an approved release, take a verified backup, pause writers in the maintenance
-window, apply the normal upgrade below, verify health at 0034_zero_journals,
+window, apply the normal upgrade below, verify health at 0035_sibling_names,
 and release the matching API and web build together before reopening writes.
 Use forward fixes or verified recovery. Older validators reject nested and
 zero-valued records. No automatic remapping or data backfill runs.

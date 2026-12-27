@@ -208,3 +208,25 @@ def test_multiple_source_merge_deduplicates_tags_and_repoints_journal_lines(data
     changed = alpha.journals.get('journal')
     assert {line['payee_id'] for line in changed['postings']} == {payees[2]['id']}
     assert changed['baseline'] != journal['baseline']
+
+
+@pytest.mark.parametrize("resource,kind", [("accounts", "Bank"), ("categories", "Expense")])
+def test_sibling_names_and_moves_are_scoped_by_parent_and_entity(database, resource, kind):
+    alpha, beta = seed_core(database)
+    service = getattr(alpha, resource)
+    roots = [service.create(name, kind)["id"] for name in ("Vehicles", "Equipment", "Other assets")]
+    left, right = [service.create("Cost", kind, parent_id=root)["id"] for root in roots[:2]]
+    service.create("Depreciation", kind, parent_id=left)
+    original = service.create("Temporary", kind, parent_id=right)
+    renamed = service.update(original["id"], name="Depreciation", expected=original)
+    with pytest.raises(StorageConflictError) as failed:
+        service.update(renamed["id"], parent_id=left, expected=renamed)
+    assert failed.value.code == "duplicate"
+    with pytest.raises(StorageConflictError):
+        service.create("  DEPRECIATION ", kind, parent_id=right)
+    moved = service.update(renamed["id"], parent_id=roots[2], expected=renamed)
+    assert moved["id"] == original["id"] and moved["parent_id"] == roots[2]
+    service.create("Depreciation", kind)
+    with pytest.raises(StorageConflictError):
+        service.update(moved["id"], parent_id="", expected=moved)
+    getattr(beta, resource).create("Depreciation", kind)
