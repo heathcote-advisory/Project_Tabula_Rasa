@@ -37,7 +37,9 @@ export function Accounts() {
         <caption>Business accounts</caption><thead><tr>{sort.header('Name')}{sort.header('Type')}{sort.header('Classification')}<th scope="col">Parent account</th>{sort.header('Opening balance', 'Opening balance', 'amount')}{sort.header('Status')}<th scope="col" className="tableActions">Actions</th></tr></thead>
         <tbody>{visible.map(({ row: account, depth, parent }) => <tr key={account.id}><th scope="row" className="tableText"><span className="recordTitle"><HierarchyName name={account.name} depth={depth} parent={parent} /></span></th>
           <td>{account.type}</td><td>{account.classification}</td><td className="tableText">{referencePath(byId, account.parent_id ?? '') || '—'}</td><td className="amount">{account.opening_balance}</td>
-          <td>{account.active ? 'Active' : 'Inactive'}</td><td className="tableActions"><div className="rowActions">{session.capabilities.includes('bookkeeping:write') &&
+          <td>{account.active ? 'Active' : 'Inactive'}</td><td className="tableActions"><div className="rowActions">
+            <Link to={'/accounts/' + encodeURIComponent(account.id) + '/register'} aria-label={'View register for ' + referencePath(byId, account.id)}>View register</Link>
+            {session.capabilities.includes('bookkeeping:write') &&
             <ActionButton aria-label={'Edit ' + referencePath(byId, account.id)} onClick={() => setSelected(structuredClone(account))}>Edit</ActionButton>}</div></td></tr>)}</tbody></table></TableRegion>}</>}
   </>;
 }

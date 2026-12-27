@@ -178,6 +178,9 @@ export function createApi(fetcher: typeof fetch = (...args) => fetch(...args)) {
       '/api/v1/entities/{entity_id}/journals', { ...createParams(s), body }))),
     prepareJournalCopy: (s: Session, id: string, baseline: string) => safe(async () => unwrap(await client.POST(
       '/api/v1/entities/{entity_id}/journals/{record_id}/copy-draft', { ...mutationParams(s, id), body: { baseline } }))),
+    accountRegister: (s: Session, id: string, filters: { start?: string; end?: string; include_subaccounts: boolean }, signal?: AbortSignal) =>
+      safe(async () => unwrap(await client.GET('/api/v1/entities/{entity_id}/accounts/{record_id}/register',
+        { ...listParams(s, signal), params: { path: path(s, id), query: filters } }))),
     ledger: (s: Session, filters: { start?: string; end?: string; kind?: 'All' | 'Income' | 'Expense' | 'Transfer' | 'Journal'; account_ids?: string[]; category_ids?: string[]; tag_ids?: string[] } = {}, signal?: AbortSignal) => safe(async () => unwrap(await client.GET(
       '/api/v1/entities/{entity_id}/ledger', { ...listParams(s, signal), params: { path: { entity_id: s.entity.id }, query: filters } }))),
     management: (s: Session, filters: { start?: string; end?: string; compare_start?: string; compare_end?: string }, body: Schemas['ManagementRules'], signal?: AbortSignal) => safe(async () => unwrap(await client.POST(

@@ -124,6 +124,26 @@ class LedgerQuery:
 
 
 @dataclass(frozen=True)
+class RegisterRow:
+    entry: LedgerEntry
+    counterparts: tuple[str, ...]
+    debit: Decimal
+    credit: Decimal
+    change: Decimal
+    balance: Decimal
+
+
+@dataclass(frozen=True)
+class AccountRegister:
+    path: str
+    has_children: bool
+    opening: Decimal
+    change: Decimal
+    closing: Decimal
+    rows: tuple[RegisterRow, ...]
+
+
+@dataclass(frozen=True)
 class PeriodReport:
     totals: dict[str, float | Decimal]
     monthly: tuple[dict[str, object], ...]

@@ -389,6 +389,15 @@ Accounts hides inactive rows by default. **Show inactive accounts** reveals
 them for review or reactivation. Keep active descendants visible with full
 parent paths even when their ancestors are hidden.
 
+Each Accounts row offers **View register** with the full path in its accessible
+name. The register opens on direct postings, oldest first, with the account
+path, book currency and opening, change and closing metrics. Parents offer
+**Include subaccounts**. From and To are inclusive. Search, Newest first and
+50-entry pages retain each historical balance. The Type button expands one
+source, including all journal lines and zero amounts. Keep debit, credit,
+change and balance right-aligned in the scrollable region. Editing uses the
+existing protected editors and source ownership rules.
+
 Accounts demonstrates the shared page header, primary Add link, neutral Edit
 action and keyboard-scrollable table region. Long account/parent names wrap;
 Edit's accessible name identifies the full account. Table body cells, including

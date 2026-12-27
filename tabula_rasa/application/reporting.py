@@ -6,17 +6,22 @@ from dataclasses import asdict
 from datetime import date
 from decimal import Decimal, getcontext, localcontext
 
-from tabula_rasa.hierarchy import ancestor_ids, ordered_hierarchy
+from tabula_rasa.accounting_postings import accounting_postings
+from tabula_rasa.errors import StorageNotFoundError
+from tabula_rasa.hierarchy import ancestor_ids, hierarchy_paths, ordered_hierarchy
 from tabula_rasa.ledger_queries import combine_ledger_entries, filter_ledger_entries
 from tabula_rasa.ledger_reporting import (
     account_balances,
     balance_sheet,
     category_activity_rollups,
     monthly_performance,
+    presented_balance,
     profit_and_loss,
 )
 
 from .reporting_contracts import (
+    AccountRegister,
+    RegisterRow,
     LedgerEntry,
     LedgerFilter,
     LedgerQuery,
@@ -89,6 +94,10 @@ class ReportingService:
             force_refresh=force_refresh
         )
         _, _, transactions, journals = calculation_records(snapshot)
+        return self._select_entries(snapshot, filters, transactions, journals)
+
+    @staticmethod
+    def _select_entries(snapshot, filters, transactions, journals) -> LedgerQuery:
         selected = filter_ledger_entries(
             combine_ledger_entries(transactions, journals),
             start=filters.start, end=filters.end, kind=filters.kind,
@@ -111,6 +120,55 @@ class ReportingService:
             for row in selected
         )
         return LedgerQuery(snapshot=snapshot, entries=entries)
+
+    def account_register(
+        self, snapshot: LedgerSnapshot, account_id: str, *, start: date | None = None,
+        end: date | None = None, include_subaccounts: bool = False,
+    ) -> AccountRegister:
+        accounts, categories, transactions, journals = calculation_records(snapshot)
+        by_id = {row["id"]: row for row in accounts}
+        if account_id not in by_id:
+            raise StorageNotFoundError("Account not found")
+        classification = by_id[account_id]["classification"]
+        descendants = {key for key in by_id if account_id in ancestor_ids(key, by_id)}
+        scope = {account_id}
+        if include_subaccounts:
+            scope.update(descendants)
+        paths = {"account": hierarchy_paths(accounts), "category": hierarchy_paths(categories)}
+        with _calculation_context(snapshot):
+            # Keep earlier entries for carry-forward. The ledger is newest first.
+            query = self._select_entries(snapshot, LedgerFilter(end=end, account_ids=tuple(scope)),
+                                         transactions, journals)
+            # Expand only selected sources, keeping one entry's postings in memory at a time.
+            transactions_by_id = {row["id"]: row for row in transactions}
+            journals_by_id = {row["id"]: row for row in journals}
+
+            balance = presented_balance(classification, sum(
+                (by_id[key]["opening_balance"] for key in scope), Decimal(0)
+            ))
+            opening = balance
+            rows = []
+            for entry in reversed(query.entries):
+                if entry.transaction:
+                    postings = accounting_postings((transactions_by_id[entry.transaction.id],))
+                else:
+                    postings = accounting_postings((), (journals_by_id[entry.journal.id],))
+                totals = {"Debit": Decimal(0), "Credit": Decimal(0)}
+                counterparts = []
+                for line in postings:
+                    target, identity = line["target_type"], line["target_id"]
+                    if target == "account" and identity in scope:
+                        totals[line["side"]] += line["amount"]
+                    else:
+                        counterparts.append(paths[target].get(identity, "Unknown"))
+                change = presented_balance(classification, totals["Debit"] - totals["Credit"])
+                balance += change
+                if start and entry.date < start:
+                    opening = balance
+                    continue
+                rows.append(RegisterRow(entry, tuple(counterparts), totals["Debit"], totals["Credit"], change, balance))
+            return AccountRegister(paths["account"][account_id], bool(descendants), opening,
+                                   balance - opening, balance, tuple(rows))
 
     def period_report(
         self, snapshot: LedgerSnapshot, *, start: date | None = None,

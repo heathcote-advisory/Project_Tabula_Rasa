@@ -46,7 +46,7 @@ ROUTE_POLICIES = MappingProxyType({
         'list_vehicles', 'list_accounts', 'list_categories', 'list_payees', 'list_tags',
         'list_transactions', 'get_transaction', 'list_journals', 'get_journal', 'list_mileage', 'get_mileage',
         'unreferenced_documents', 'download_document', 'transaction_documents', 'journal_documents',
-        'query_ledger', 'report_summary', 'list_mixed_use', 'get_mixed_use',
+        'query_ledger', 'account_register', 'report_summary', 'list_mixed_use', 'get_mixed_use',
         'list_recurring', 'get_recurring', 'asset_types', 'list_assets', 'get_asset',
         'download_transactions_csv', 'download_journal_postings_csv',
         'download_selected_ledger_csv', 'mixed_use_documents', 'mileage_maps',

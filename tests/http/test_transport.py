@@ -453,3 +453,31 @@ def test_management_scopes_rules_and_compares_one_snapshot(client, runtime):
     assert first["totals"]["Realized"] == prior["totals"]["Economic"] == "0.00"
     assert first["detail"][0]["source"] == "sale"
     repository.read_ledger.assert_called_once_with(force_refresh=True)
+
+
+def test_account_register_validates_scope_and_projects_complete_sources(client, runtime):
+    from tabula_rasa.application.reporting import ReportingService
+    from tests.test_financial_csv import financial_snapshot
+
+    repository = Mock()
+    repository.read_ledger.return_value = financial_snapshot()
+    runtime.services.return_value.reporting = ReportingService(repository)
+    path = "/api/v1/entities/alpha/accounts/bank/register"
+    assert client.get(path, params={"start": "2026-10-03", "end": "2026-10-01"}).status_code == 422
+    assert client.get(path.replace("alpha", "beta")).status_code == 403
+    repository.read_ledger.assert_not_called()
+    response = client.get(path, params={"start": "2026-10-02"}).json()
+    repository.read_ledger.assert_called_once_with(force_refresh=True)
+    assert response["path"] == "Parent › Alpha" and response["opening"] == "-12.50"
+    assert response["closing"] == "-117.75"
+    transfer, journal = response["items"]
+    assert transfer["source"]["record_id"] == "transfer" and transfer["credit"] == "100.00"
+    assert journal["source"]["record_id"] == "shared-journal"
+    assert [line["target"] for line in journal["source"]["postings"]] == ["Materials", "Parent › Alpha"]
+    assert client.get(path.replace("bank", "unknown")).status_code == 404
+    runtime.resolve_context = lambda _: RequestContext(
+        "actor", "organization", "beta", frozenset({"bookkeeping:read"}), "session-2", "csrf")
+    repository.read_ledger.return_value = financial_snapshot("Beta")
+    assert client.get(path).status_code == 403
+    beta = client.get(path.replace("alpha", "beta"))
+    assert beta.json()["path"] == "Parent › Beta" and "Alpha" not in beta.text

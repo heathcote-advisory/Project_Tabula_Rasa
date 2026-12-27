@@ -484,6 +484,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/entities/{entity_id}/accounts/{record_id}/register": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Account Register */
+        get: operations["account_register"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/entities/{entity_id}/assets": {
         parameters: {
             query?: never;
@@ -4675,6 +4692,35 @@ export interface components {
             baseline: string;
             changes: components["schemas"]["RecurringChanges"];
         };
+        /** RegisterItem */
+        RegisterItem: {
+            /** Balance */
+            balance: string;
+            /** Change */
+            change: string;
+            /** Counterparts */
+            counterparts: string[];
+            /** Credit */
+            credit: string;
+            /** Debit */
+            debit: string;
+            source: components["schemas"]["LedgerItem"];
+        };
+        /** RegisterResponse */
+        RegisterResponse: {
+            /** Change */
+            change: string;
+            /** Closing */
+            closing: string;
+            /** Has Children */
+            has_children: boolean;
+            /** Items */
+            items: components["schemas"]["RegisterItem"][];
+            /** Opening */
+            opening: string;
+            /** Path */
+            path: string;
+        };
         /** ReportSummary */
         ReportSummary: {
             /** Account Balances */
@@ -7751,6 +7797,96 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Account"];
+                };
+            };
+            /** @description Identity required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Operation denied */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Resource not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Duplicate or concurrent change */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Transport or domain validation */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Unexpected failure */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Dependency unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    account_register: {
+        parameters: {
+            query?: {
+                start?: string | null;
+                end?: string | null;
+                include_subaccounts?: boolean;
+            };
+            header?: never;
+            path: {
+                entity_id: string;
+                record_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RegisterResponse"];
                 };
             };
             /** @description Identity required */
