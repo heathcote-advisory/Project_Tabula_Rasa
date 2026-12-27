@@ -1448,6 +1448,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/entities/{entity_id}/reports/management": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Management */
+        post: operations["management_report"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/entities/{entity_id}/reports/summary": {
         parameters: {
             query?: never;
@@ -2794,6 +2811,21 @@ export interface components {
             /** Version */
             version: number;
         };
+        /** CapitalDetail */
+        CapitalDetail: {
+            /** Id */
+            id: string;
+            /** Name */
+            name: string;
+            /** Subtotal */
+            subtotal: {
+                [key: string]: string;
+            } | null;
+            /** Values */
+            values: {
+                [key: string]: string;
+            };
+        };
         /** Category */
         Category: {
             /** Baseline */
@@ -2824,6 +2856,21 @@ export interface components {
             name: string;
             /** Parent Id */
             parent_id?: string | null;
+        };
+        /** CategoryDetail */
+        CategoryDetail: {
+            /** Direct */
+            direct: {
+                [key: string]: string;
+            };
+            /** Id */
+            id: string;
+            /** Name */
+            name: string;
+            /** Subtotal */
+            subtotal: {
+                [key: string]: string;
+            };
         };
         /** CategoryList */
         CategoryList: {
@@ -3614,6 +3661,85 @@ export interface components {
             /** Baseline */
             baseline: string;
             changes: components["schemas"]["ManagedChanges"];
+        };
+        /** ManagementLine */
+        ManagementLine: {
+            /** Amount */
+            amount: string;
+            /** Category */
+            category: boolean;
+            /**
+             * Date
+             * Format: date
+             */
+            date: string;
+            /** Description */
+            description: string;
+            /** Key */
+            key: string;
+            /** Kind */
+            kind: string;
+            /** Line */
+            line: string;
+            /** Reference */
+            reference: string;
+            /**
+             * Role
+             * @enum {string}
+             */
+            role: "Realized" | "Unrealized" | "Contribution" | "Distribution" | "Transfer" | "Realized allocation" | "Unrealized allocation" | "Special allocation" | "Offset" | "Closing" | "Other";
+            /** Selected */
+            selected: boolean;
+            /** Source */
+            source: string;
+            /** Target */
+            target: string;
+            /** Unmapped */
+            unmapped: boolean;
+            /**
+             * Warning
+             * @default
+             */
+            warning: string;
+        };
+        /** ManagementPeriod */
+        ManagementPeriod: {
+            /** Aggregate */
+            aggregate: {
+                [key: string]: string;
+            };
+            /** Categories */
+            categories: components["schemas"]["CategoryDetail"][];
+            /** Detail */
+            detail: components["schemas"]["ManagementLine"][];
+            /** Equity */
+            equity: components["schemas"]["CapitalDetail"][];
+            /** Issues */
+            issues: components["schemas"]["ManagementLine"][];
+            /** Totals */
+            totals: {
+                [key: string]: string;
+            };
+        };
+        /** ManagementReport */
+        ManagementReport: {
+            /** Periods */
+            periods: components["schemas"]["ManagementPeriod"][];
+            /** Stale */
+            stale: boolean;
+            /** Targets */
+            targets: components["schemas"]["ReportTarget"][];
+        };
+        /** ManagementRules */
+        ManagementRules: {
+            /** Exclude */
+            exclude: string[];
+            /** Include */
+            include: string[];
+            /** Roles */
+            roles: {
+                [key: string]: "Realized" | "Unrealized" | "Contribution" | "Distribution" | "Transfer" | "Realized allocation" | "Unrealized allocation" | "Special allocation" | "Offset" | "Closing" | "Other";
+            };
         };
         /** MapsQuotaGroup */
         MapsQuotaGroup: {
@@ -4602,6 +4728,13 @@ export interface components {
             balance_sheet: components["schemas"]["BalanceSheet"];
             profit_loss: components["schemas"]["ProfitLoss"];
             statements?: components["schemas"]["Statements"] | null;
+        };
+        /** ReportTarget */
+        ReportTarget: {
+            /** Id */
+            id: string;
+            /** Name */
+            name: string;
         };
         /** ReversalCommand */
         ReversalCommand: {
@@ -14837,6 +14970,100 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Recurring"];
+                };
+            };
+            /** @description Identity required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Operation denied */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Resource not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Duplicate or concurrent change */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Transport or domain validation */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Unexpected failure */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Dependency unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    management_report: {
+        parameters: {
+            query?: {
+                start?: string | null;
+                end?: string | null;
+                compare_start?: string | null;
+                compare_end?: string | null;
+            };
+            header?: never;
+            path: {
+                entity_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ManagementRules"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ManagementReport"];
                 };
             };
             /** @description Identity required */

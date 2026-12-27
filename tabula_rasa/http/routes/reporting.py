@@ -5,6 +5,9 @@ from fastapi import APIRouter, Query, Request
 
 from tabula_rasa.application.reporting_contracts import LedgerFilter
 
+from tabula_rasa.application.management import management_report
+
+from ..models.management import ManagementReport, ManagementRules
 from ..errors import ERROR_RESPONSES, TransportError
 from ..models.reporting import LedgerList, RegisterResponse, ReportSummary, ledger_response, register_response, report_response
 from .services import Context, service_operation
@@ -51,3 +54,18 @@ def report_summary(entity_id: str, request: Request, context: Context, start: da
         return report_response(service, service.read_ledger(force_refresh=True), start=start, end=end,
                                details=details, compare_start=compare_start, compare_end=compare_end,
                                compare_as_of=compare_as_of)
+
+
+@router.post('/reports/management', response_model=ManagementReport, operation_id='management_report')
+def management(entity_id: str, request: Request, context: Context, rules: ManagementRules,
+               start: date | None = None, end: date | None = None,
+               compare_start: date | None = None, compare_end: date | None = None):
+    date_range(start, end)
+    date_range(compare_start, compare_end)
+    if compare_start and not compare_end:
+        raise TransportError('validation')
+    periods = [(start, end)]
+    if compare_end:
+        periods.append((compare_start, compare_end))
+    with service_operation(request, context, 'reporting') as service:
+        return management_report(service.read_ledger(force_refresh=True), rules.model_dump(), periods)

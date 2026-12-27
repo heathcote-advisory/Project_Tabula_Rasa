@@ -1839,6 +1839,52 @@
         "title": "BusinessSettings",
         "type": "object"
       },
+      "CapitalDetail": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "subtotal": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "maxLength": 100,
+                  "pattern": "^-?\\d+(\\.\\d+)?$",
+                  "type": "string"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Subtotal"
+          },
+          "values": {
+            "additionalProperties": {
+              "maxLength": 100,
+              "pattern": "^-?\\d+(\\.\\d+)?$",
+              "type": "string"
+            },
+            "title": "Values",
+            "type": "object"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "values",
+          "subtotal"
+        ],
+        "title": "CapitalDetail",
+        "type": "object"
+      },
       "Category": {
         "additionalProperties": false,
         "properties": {
@@ -1937,6 +1983,45 @@
           "kind"
         ],
         "title": "CategoryCreate",
+        "type": "object"
+      },
+      "CategoryDetail": {
+        "additionalProperties": false,
+        "properties": {
+          "direct": {
+            "additionalProperties": {
+              "maxLength": 100,
+              "pattern": "^-?\\d+(\\.\\d+)?$",
+              "type": "string"
+            },
+            "title": "Direct",
+            "type": "object"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "subtotal": {
+            "additionalProperties": {
+              "maxLength": 100,
+              "pattern": "^-?\\d+(\\.\\d+)?$",
+              "type": "string"
+            },
+            "title": "Subtotal",
+            "type": "object"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "direct",
+          "subtotal"
+        ],
+        "title": "CategoryDetail",
         "type": "object"
       },
       "CategoryList": {
@@ -4036,6 +4121,238 @@
           "changes"
         ],
         "title": "ManagedUpdate",
+        "type": "object"
+      },
+      "ManagementLine": {
+        "additionalProperties": false,
+        "properties": {
+          "amount": {
+            "maxLength": 100,
+            "pattern": "^-?\\d+(\\.\\d+)?$",
+            "title": "Amount",
+            "type": "string"
+          },
+          "category": {
+            "title": "Category",
+            "type": "boolean"
+          },
+          "date": {
+            "format": "date",
+            "title": "Date",
+            "type": "string"
+          },
+          "description": {
+            "title": "Description",
+            "type": "string"
+          },
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "kind": {
+            "title": "Kind",
+            "type": "string"
+          },
+          "line": {
+            "title": "Line",
+            "type": "string"
+          },
+          "reference": {
+            "title": "Reference",
+            "type": "string"
+          },
+          "role": {
+            "enum": [
+              "Realized",
+              "Unrealized",
+              "Contribution",
+              "Distribution",
+              "Transfer",
+              "Realized allocation",
+              "Unrealized allocation",
+              "Special allocation",
+              "Offset",
+              "Closing",
+              "Other"
+            ],
+            "title": "Role",
+            "type": "string"
+          },
+          "selected": {
+            "title": "Selected",
+            "type": "boolean"
+          },
+          "source": {
+            "title": "Source",
+            "type": "string"
+          },
+          "target": {
+            "title": "Target",
+            "type": "string"
+          },
+          "unmapped": {
+            "title": "Unmapped",
+            "type": "boolean"
+          },
+          "warning": {
+            "default": "",
+            "title": "Warning",
+            "type": "string"
+          }
+        },
+        "required": [
+          "line",
+          "target",
+          "key",
+          "category",
+          "date",
+          "source",
+          "kind",
+          "reference",
+          "description",
+          "role",
+          "unmapped",
+          "amount",
+          "selected"
+        ],
+        "title": "ManagementLine",
+        "type": "object"
+      },
+      "ManagementPeriod": {
+        "additionalProperties": false,
+        "properties": {
+          "aggregate": {
+            "additionalProperties": {
+              "maxLength": 100,
+              "pattern": "^-?\\d+(\\.\\d+)?$",
+              "type": "string"
+            },
+            "title": "Aggregate",
+            "type": "object"
+          },
+          "categories": {
+            "items": {
+              "$ref": "#/components/schemas/CategoryDetail"
+            },
+            "title": "Categories",
+            "type": "array"
+          },
+          "detail": {
+            "items": {
+              "$ref": "#/components/schemas/ManagementLine"
+            },
+            "title": "Detail",
+            "type": "array"
+          },
+          "equity": {
+            "items": {
+              "$ref": "#/components/schemas/CapitalDetail"
+            },
+            "title": "Equity",
+            "type": "array"
+          },
+          "issues": {
+            "items": {
+              "$ref": "#/components/schemas/ManagementLine"
+            },
+            "title": "Issues",
+            "type": "array"
+          },
+          "totals": {
+            "additionalProperties": {
+              "maxLength": 100,
+              "pattern": "^-?\\d+(\\.\\d+)?$",
+              "type": "string"
+            },
+            "title": "Totals",
+            "type": "object"
+          }
+        },
+        "required": [
+          "totals",
+          "categories",
+          "equity",
+          "aggregate",
+          "detail",
+          "issues"
+        ],
+        "title": "ManagementPeriod",
+        "type": "object"
+      },
+      "ManagementReport": {
+        "additionalProperties": false,
+        "properties": {
+          "periods": {
+            "items": {
+              "$ref": "#/components/schemas/ManagementPeriod"
+            },
+            "title": "Periods",
+            "type": "array"
+          },
+          "stale": {
+            "title": "Stale",
+            "type": "boolean"
+          },
+          "targets": {
+            "items": {
+              "$ref": "#/components/schemas/ReportTarget"
+            },
+            "title": "Targets",
+            "type": "array"
+          }
+        },
+        "required": [
+          "stale",
+          "targets",
+          "periods"
+        ],
+        "title": "ManagementReport",
+        "type": "object"
+      },
+      "ManagementRules": {
+        "additionalProperties": false,
+        "properties": {
+          "exclude": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Exclude",
+            "type": "array"
+          },
+          "include": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Include",
+            "type": "array"
+          },
+          "roles": {
+            "additionalProperties": {
+              "enum": [
+                "Realized",
+                "Unrealized",
+                "Contribution",
+                "Distribution",
+                "Transfer",
+                "Realized allocation",
+                "Unrealized allocation",
+                "Special allocation",
+                "Offset",
+                "Closing",
+                "Other"
+              ],
+              "type": "string"
+            },
+            "title": "Roles",
+            "type": "object"
+          }
+        },
+        "required": [
+          "include",
+          "exclude",
+          "roles"
+        ],
+        "title": "ManagementRules",
         "type": "object"
       },
       "MapsQuotaGroup": {
@@ -6314,6 +6631,25 @@
           "account_balances"
         ],
         "title": "ReportSummary",
+        "type": "object"
+      },
+      "ReportTarget": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ],
+        "title": "ReportTarget",
         "type": "object"
       },
       "ReversalCommand": {
@@ -19999,6 +20335,186 @@
         "summary": "Transition Recurring",
         "tags": [
           "Secondary bookkeeping"
+        ]
+      }
+    },
+    "/api/v1/entities/{entity_id}/reports/management": {
+      "post": {
+        "operationId": "management_report",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "entity_id",
+            "required": true,
+            "schema": {
+              "title": "Entity Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "start",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Start"
+            }
+          },
+          {
+            "in": "query",
+            "name": "end",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "End"
+            }
+          },
+          {
+            "in": "query",
+            "name": "compare_start",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Compare Start"
+            }
+          },
+          {
+            "in": "query",
+            "name": "compare_end",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Compare End"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ManagementRules"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ManagementReport"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Identity required"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Operation denied"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Resource not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Duplicate or concurrent change"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Transport or domain validation"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unexpected failure"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Dependency unavailable"
+          }
+        },
+        "summary": "Management",
+        "tags": [
+          "Reporting"
         ]
       }
     },

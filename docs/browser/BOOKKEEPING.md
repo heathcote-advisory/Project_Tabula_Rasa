@@ -250,6 +250,42 @@ A null percent with a comparison means zero base. The browser uses the same
 lines for display, printing and CSV. All columns use posted ledger dates,
 without cash or accrual conversion.
 
+#### Set up management reports for existing books
+
+1. Open **Reports → Detailed P&L, capital and allocations**. Start with all
+   dates to see earlier postings. Choose **Category filters and default purposes**.
+   Include and exclude apply to whole branches, including inactive historical
+   categories. Exclusion wins. Selected plus excluded equals ledger net income.
+2. Mark ordinary earnings and actual costs **Realized**. Mark the posted
+   change in unrealized value and its reversals **Unrealized**. Use **Offset**
+   for historical allocation clearing categories or equity clearing accounts.
+   Assign **Realized allocation**, **Unrealized allocation** or **Special
+   allocation** only to the receiving partner lines. For a special loss,
+   keep the actual expense in performance and classify its partner debit once.
+3. Expand **Sources for all movements** to override a default on individual
+   lines. Mark contributions and distributions separately, both sides of an
+   ownership transfer **Transfer**, and both sides of a retained earnings close
+   **Closing**. Use **Other** for unrelated equity changes. An unmapped journal
+   category counts as realized and unmapped equity as other until reviewed.
+4. Choose **Apply rules** and inspect warnings. Credits increase signed amounts,
+   debits reduce them. Economic earnings equal realized plus unrealized changes.
+   The full-business reconciliation carries prior economic earnings less signed
+   partner allocations across all dates, including year boundaries. Opening
+   balances of accounts mapped to Offset or Closing seed the unallocated balance.
+   The independent ledger residual includes posted net income, those opening
+   balances and non-partner clearing, closing and performance equity movements.
+   Check unmatched entries even when differences cancel. Category filters affect
+   selected P&L only. Equity and reconciliation always cover the whole business.
+5. Name and save the view, then choose a quarter or year and comparison.
+   Saved names, record identifiers and purpose rules are local to this browser,
+   actor, organization and business. They do not sync or change the books.
+   Avoid sensitive view names on shared devices. Clearing site storage removes
+   views. Recheck overrides after editing journals. Reset and rebuild stale
+   rules if necessary.
+
+The read-only management endpoint evaluates both periods against one authorized
+posted ledger snapshot. It never posts allocations or computes ownership shares.
+
 The shared **Report period** controls explain those scopes, and **Clear dates**
 returns to all dates. Profit/loss, balance-sheet metrics/equation and all-date
 balances are separate sections. Values retain server precision and signs with

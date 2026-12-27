@@ -428,6 +428,33 @@ def test_import_previews_show_paths_beside_source_values_and_block_ambiguity(cli
         assert preview["source_rows"][1]["Account path"] == ""
 
 
+def test_management_scopes_rules_and_compares_one_snapshot(client, runtime):
+    from datetime import date
+    from decimal import Decimal
+    from tabula_rasa.application.reporting import ReportingService
+    from tabula_rasa.application.reporting_contracts import LedgerSnapshot, ReportingCategory, LedgerTransaction
+
+    repository = Mock()
+    repository.read_ledger.return_value = LedgerSnapshot(
+        categories=(ReportingCategory("old", "Historical", "Income"),),
+        transactions=(LedgerTransaction("sale", date(2026, 1, 1), "Income", Decimal("5.10"), "bank", category_id="old"),),
+    )
+    runtime.services.return_value.reporting = ReportingService(repository)
+    path = "/api/v1/entities/alpha/reports/management"
+    rules = {"include": [], "exclude": [], "roles": {"category:old": "Unrealized"}}
+    headers = {"Origin": "http://testserver", "X-CSRF-Token": "test-csrf"}
+    assert client.post(path.replace("alpha", "beta"), json=rules, headers=headers).status_code in (403, 404)
+    assert client.post(path, json=rules, headers=headers, params={"compare_start": "2026-01-01"}).status_code == 422
+    repository.read_ledger.assert_not_called()
+    result = client.post(path, json=rules, headers=headers, params={"compare_end": "2025-12-31"})
+    assert result.status_code == 200
+    first, prior = result.json()["periods"]
+    assert first["totals"]["Economic"] == "5.10"
+    assert first["totals"]["Realized"] == prior["totals"]["Economic"] == "0.00"
+    assert first["detail"][0]["source"] == "sale"
+    repository.read_ledger.assert_called_once_with(force_refresh=True)
+
+
 def test_account_register_validates_scope_and_projects_complete_sources(client, runtime):
     from tabula_rasa.application.reporting import ReportingService
     from tests.test_financial_csv import financial_snapshot
