@@ -144,6 +144,9 @@ class AccountService:
     ) -> AccountRecord:
         return self.update(account_id, active=False, expected=expected)
 
+    def delete(self, account_id: str, *, expected: ExpectedRecord) -> None:
+        self._repository.delete(clean_text(account_id, "Account ID", required=True), expected=expected)
+
 
 class CategoryService:
     """Normalize categories without repeating fresh persistence invariants."""

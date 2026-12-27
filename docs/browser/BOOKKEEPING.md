@@ -85,8 +85,8 @@ Dashboard current account balances use the same default order; balance-sheet sec
 order families within their existing accounting section, without interactive sorting.
 
 Existing edits, removals and merges use the
-[commercial concurrency contract](CONCURRENCY.md). Accounts deactivate
-rather than physically delete. Categories support guarded removal; the current
+[commercial concurrency contract](CONCURRENCY.md). Accounts support deactivation and
+[permanent removal of unused accounts](../USING_TABULA_RASA.md#remove-an-account-created-by-mistake). Categories support guarded removal; the current
 category service has no independent inactive flag. Payees/tags support rename,
 active status, multi-source merge and the service's guarded remove/deactivate
 result. Inactive historical references remain resolvable.

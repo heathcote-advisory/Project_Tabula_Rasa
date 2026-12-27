@@ -6,7 +6,7 @@ from ..context import RequestContext, resolve_context
 from ..errors import ERROR_RESPONSES
 from ..baselines import required_baseline
 from ..models.accounts import Account, AccountCreate, AccountList, AccountUpdate, account_response
-from ..models.mutations import ProtectedMutation
+from ..models.mutations import MutationResult, ProtectedMutation
 from .services import service_operation
 
 router = APIRouter(prefix="/api/v1/entities/{entity_id}/accounts", tags=["Accounts"], responses=ERROR_RESPONSES)
@@ -33,6 +33,14 @@ def update_account(entity_id: str, record_id: str, body: AccountUpdate, request:
     expected = required_baseline(body.baseline)
     with service_operation(request, context, 'accounts') as service:
         return account_response(service.update(record_id, expected=expected, **body.changes.model_dump(exclude_unset=True)))
+
+
+@router.delete("/{record_id}", response_model=MutationResult, operation_id="delete_account")
+def delete_account(entity_id: str, record_id: str, body: ProtectedMutation, request: Request, context: Context):
+    expected = required_baseline(body.baseline)
+    with service_operation(request, context, 'accounts') as service:
+        service.delete(record_id, expected=expected)
+        return MutationResult(status='fully_applied')
 
 
 @router.post("/{record_id}/deactivate", response_model=Account, operation_id="deactivate_account")

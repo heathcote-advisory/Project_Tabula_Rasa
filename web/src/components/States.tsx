@@ -46,6 +46,15 @@ export function SuccessNotice({ children }: { children: ReactNode }) {
   return <p role="status" className="notice success">{children}</p>;
 }
 
+const accountDeleteConflicts = {
+  account_balance: 'Cannot delete this account. The opening balance is not zero.',
+  account_children: 'Cannot delete this account. There are still child accounts, which may be inactive.',
+  account_schedule: 'Cannot delete this account. A recurring schedule uses this account.',
+  account_mixed_use: 'Cannot delete this account. A mixed-use expense uses this account.',
+  account_asset: 'Cannot delete this account. A fixed asset uses this account.',
+  account_history: 'Cannot delete this account. Transaction or journal history exists, even if the balance is zero.',
+};
+
 const messages = {
   validation: 'Review the inputs and try again.',
   conflict: 'This record changed or conflicts with another record. Your draft is preserved.',
@@ -60,18 +69,20 @@ export function ErrorNotice({ error, onReview, operation = 'write', reauthentica
   guidance?: ReactNode; duplicateMessage?: string; uncertain?: boolean;
 }) {
   const failure = error instanceof ApiError ? error : new ApiError('unexpected');
-  const conflict = ['stale', 'conflict', 'duplicate', 'concurrent_write', 'period_closed', 'recurring_in_use'].includes(failure.code);
+  const accountBlocked = Object.hasOwn(accountDeleteConflicts, failure.code);
+  const conflict = accountBlocked || ['stale', 'conflict', 'duplicate', 'concurrent_write', 'period_closed', 'recurring_in_use'].includes(failure.code);
   const validation = ['validation', 'reference', 'invariant', 'required', 'baseline_required', 'baseline_invalid'].includes(failure.code);
   const identity = ['unauthorized', 'forbidden'].includes(failure.code);
   const invitationMessages: Record<string, string> = {
     ...(duplicateMessage && { duplicate: duplicateMessage }),
+    ...accountDeleteConflicts,
     recurring_in_use: 'This schedule no longer has only its original occurrence. Reload to inspect it, or End the schedule to stop future generation while retaining history.',
     reauthentication_required: 'Sign in again to continue. Re-enter any invitation credential after login.',
     invitation_invalid: 'This invitation is unavailable for this account. Check the invited email with your administrator.',
     invitation_used: 'This invitation was already redeemed, declined or revoked. Ask your administrator for a new one.',
     invitation_expired: 'This invitation expired. Ask your administrator for a new one.',
   };
-  const blocked = ['period_closed', 'recurring_in_use'].includes(failure.code);
+  const blocked = accountBlocked || ['period_closed', 'recurring_in_use'].includes(failure.code);
   const severity = uncertain || (conflict && !blocked) ? 'warning' : 'error';
   const title = uncertain ? 'Confirmation unavailable' : severity === 'warning' ? 'Review needed'
     : validation ? 'Check your entries' : operation === 'read' ? 'Loading failed' : 'Action unsuccessful';

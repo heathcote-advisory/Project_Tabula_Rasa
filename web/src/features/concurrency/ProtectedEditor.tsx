@@ -10,7 +10,7 @@ import { UnsavedChanges } from '../../components/UnsavedChanges';
 import { ActionButton, SectionHeader } from '../../components/VisualPrimitives';
 
 export type LoadMetadata = { id: string; baseline: string };
-export type EditorCommand = { label: string; description: string; run: (id: string, baseline: string) => Promise<string> };
+export type EditorCommand = { label: string; description: string; destructive?: boolean; run: (id: string, baseline: string) => Promise<string> };
 
 export function ReloadPrompt({ pending, onKeep, onReload }: { pending: boolean; onKeep: () => void; onReload: () => void }) {
   return <ConfirmationDialog title="Reload record" keepLabel="Keep draft" confirmLabel="Discard draft and reload"
@@ -19,12 +19,12 @@ export function ReloadPrompt({ pending, onKeep, onReload }: { pending: boolean; 
   </ConfirmationDialog>;
 }
 
-export function ProtectedEditor<T extends FieldValues>({ session, loaded, title, fields, save, registerSave, remove, removeLabel = 'Delete', removeDescription, topBack = true, confirmSave, loadLatest, onClose, commands = [], commandFields, saveConfirmation, uncertainGuidance, duplicateMessage }: {
+export function ProtectedEditor<T extends FieldValues>({ session, loaded, title, fields, save, registerSave, remove, removeLabel = 'Delete', removeDescription, topBack = true, confirmSave, loadLatest, onClose, commands: actions = [], commandFields, saveConfirmation, uncertainGuidance, duplicateMessage }: {
   registerSave?: boolean; session: Session; loaded: LoadedForm<T, LoadMetadata>; title: string;
   fields: (form: UseFormReturn<T>) => ReactNode;
   save: (id: string, baseline: string, changes: T) => Promise<LoadedForm<T, LoadMetadata>>;
   remove?: (id: string, baseline: string) => Promise<unknown>;
-  commands?: EditorCommand[]; commandFields?: ReactNode;
+  commands?: EditorCommand[] | ((saved: Partial<T>) => EditorCommand[]); commandFields?: ReactNode;
   confirmSave?: (values: T, defaults: Partial<T>) => boolean;
   saveConfirmation?: { title: string; confirmLabel: string; description: string };
   removeDescription?: string; topBack?: boolean;
@@ -34,6 +34,7 @@ export function ProtectedEditor<T extends FieldValues>({ session, loaded, title,
   duplicateMessage?: string;
 }) {
   const { form, metadata, reload } = useLoadedForm(loaded);
+  const commands = typeof actions === 'function' ? actions(form.formState.defaultValues as Partial<T>) : actions;
   const [review, setReview] = useState(false);
   const [pendingSave, setPendingSave] = useState<T>();
   const [confirmRemove, setConfirmRemove] = useState(false);
@@ -102,10 +103,10 @@ export function ProtectedEditor<T extends FieldValues>({ session, loaded, title,
       {commands.length > 0 && <fieldset className="explicitActions" disabled={pending || review}>
         <legend>Explicit actions</legend>{commandFields}
         <p className="muted">Save any draft changes before an action. After completion, return to the records to load the updated state.</p>
-        <div className="actions">{commands.map(command => <ActionButton key={command.label} disabled={form.formState.isDirty}
+        <div className="actions">{commands.map(command => <ActionButton key={command.label} tone={command.destructive ? 'destructive' : 'secondary'} disabled={form.formState.isDirty}
           onClick={event => { event.currentTarget.focus(); setPendingCommand(command); }}>{command.label}</ActionButton>)}</div>
       </fieldset>}
-      {pendingCommand && <ConfirmationDialog title={pendingCommand.label} keepLabel="Keep record"
+      {pendingCommand && <ConfirmationDialog title={pendingCommand.label} confirmTone={pendingCommand.destructive ? 'destructive' : 'primary'} keepLabel="Keep record"
         confirmLabel={'Confirm ' + pendingCommand.label.toLowerCase()} pending={pending || review}
         onKeep={() => setPendingCommand(undefined)} onConfirm={() => void submit('command', undefined, pendingCommand)}>
         {pendingCommand.description} The saved record must still match the one you loaded.

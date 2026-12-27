@@ -119,3 +119,39 @@ it('retains a conflicting account draft and disambiguates its parent', async () 
   expect(name).toHaveValue('Truck draft');
   expect(parent).toHaveValue('e');
 });
+
+it.each([true, false])('confirms deletion by saved path and refreshes accounts (active=%s)', async active => {
+  const parent = account('a', 'Vehicles');
+  const child = { ...account('b', 'Cost', 'Asset', 'a'), active };
+  const list = vi.spyOn(api, 'accounts').mockResolvedValue({ items: [parent, child] });
+  const remove = vi.spyOn(api, 'deleteAccount').mockImplementation(async () => {
+    list.mockResolvedValue({ items: [parent] });
+    return { status: 'fully_applied' };
+  });
+  mount(<Accounts />);
+  if (!active) await userEvent.click(await screen.findByRole('checkbox', { name: 'Show inactive accounts' }));
+  await userEvent.click(await screen.findByRole('button', { name: 'Edit Vehicles › Cost' }));
+  const button = (name: string) => screen.getByRole('button', { name });
+  await userEvent.click(button('Delete'));
+  expect(screen.getByRole('alertdialog')).toHaveTextContent('Permanently delete “Vehicles › Cost”?');
+  await userEvent.click(button('Keep record'));
+  expect(remove).not.toHaveBeenCalled();
+  await userEvent.click(button('Delete'));
+  await userEvent.click(button('Confirm delete'));
+  expect(await screen.findByText('Account deleted.')).toBeVisible();
+  expect(remove).toHaveBeenCalledExactlyOnceWith(session, 'b', 'loaded');
+  await userEvent.click(button('Back to records'));
+  expect(button('Edit Vehicles')).toBeVisible();
+  expect(screen.queryByText('Cost')).toBeNull();
+});
+
+it('explains blocked deletion and leaves deactivation available', async () => {
+  vi.spyOn(api, 'accounts').mockResolvedValue({ items: accounts });
+  vi.spyOn(api, 'deleteAccount').mockRejectedValue(new ApiError('account_history'));
+  mount(<Accounts />);
+  await userEvent.click(await screen.findByRole('button', { name: 'Edit Debt' }));
+  await userEvent.click(screen.getByRole('button', { name: 'Delete' }));
+  await userEvent.click(screen.getByRole('button', { name: 'Confirm delete' }));
+  expect(await screen.findByRole('alert')).toHaveTextContent('Transaction or journal history exists');
+  expect(screen.getByRole('button', { name: 'Deactivate' })).toBeEnabled();
+});

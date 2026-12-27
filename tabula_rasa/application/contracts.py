@@ -92,6 +92,8 @@ class AccountRepository(Protocol):
         expected: ExpectedRecord | None = None,
     ) -> AccountRecord: ...
 
+    def delete(self, account_id: str, *, expected: ExpectedRecord) -> None: ...
+
 
 class CategoryRepository(Protocol):
     """One profile's categories and final fresh hierarchy/reference checks.

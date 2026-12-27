@@ -46,7 +46,7 @@ def test_missing_posting_identity_returns_safe_field_feedback(client):
 
 def test_absent_protected_body_is_baseline_required_without_composing_services(client, runtime):
     for method, path in [('PATCH', 'accounts/account-1'), ('POST', 'accounts/account-1/deactivate'),
-                         ('DELETE', 'transactions/transaction-1'), ('POST', 'payees/target/merge')]:
+                         ('DELETE', 'accounts/account-1'), ('DELETE', 'transactions/transaction-1'), ('POST', 'payees/target/merge')]:
         for body in (b'', b'null'):
             response = client.request(method, '/api/v1/entities/alpha/' + path,
                 headers={**HEADERS, 'Content-Type': 'application/json'}, content=body)

@@ -63,8 +63,21 @@ Different branches may share a leaf name. Select by full path. If an import
 flags an ambiguous name, supply the full path (for example `Vehicles:Depreciation`). A record cannot move below itself or a descendant. Accounts and Categories support column sorting, with children kept beneath
 their parent and visible indentation. Default order is Asset/Liability/Equity for
 accounts and Income/Expense for categories, then name. Dashboard mirrors the hierarchy
-without sort controls. Referenced records retain deletion guards and accounts deactivate rather than
-delete. [Bookkeeping](browser/BOOKKEEPING.md) defines the supported forms and reports.
+without sort controls. Referenced records retain deletion guards. [Bookkeeping](browser/BOOKKEEPING.md) defines the supported forms and reports.
+
+### Remove an account created by mistake
+
+In **Accounts**, select **Show inactive accounts** if needed, then **Edit**.
+Save any pending changes first. Choose **Delete**, check the account path and
+choose **Confirm delete** to permanently remove it. **Keep record** cancels.
+Deletion removes the account from both lists and preserves the audit trail.
+
+The opening balance must be zero. Any transaction or journal posting blocks
+deletion, even if the entries cancel out. Child accounts (including inactive
+ones), recurring schedules, mixed-use expenses and linked fixed assets also
+block deletion. If someone changed the account, reload and review it first.
+Use **Deactivate** to hide an active account while keeping its history.
+To reactivate, select **Active** and **Save changes**.
 
 ### Trace an account balance
 

@@ -107,7 +107,8 @@ a new baseline: it must describe the record the user loaded.
 | Caller / port | Policy |
 | --- | --- |
 | browser and API workflows supported commercial interactive edit/delete/bulk/merge | Require the loaded token, or a complete normalized expected snapshot enforced by the adapter under the same locks. Propagate it through load response, form state and mutation request separately from editable fields. |
-| Account update/rename/deactivate; Category update/delete (reference repositories) | Additive optional `expected` transport implemented. No account-delete port is added. Sheets accepts complete loaded snapshots. |
+| Account update/rename/deactivate; Category update/delete (reference repositories) | Additive optional `expected` transport implemented. Sheets accepts complete loaded snapshots. |
+| PostgreSQL account deletion | Require `expected`. Lock the business and account before checking the loaded version, opening balance and all references. Delete only the account and retain its audit history. |
 | Mileage edit/delete (mileage repository) | Additive optional `expected` transport and returned token metadata implemented. Sheets accepts complete loaded trip snapshots. |
 | Payee/Tag/Transaction optional `expected` paths (reference repositories and transaction and journal repositories) | Existing transport retained; commercial composition/callers must require their loaded baseline. Omission remains legacy/internal only. |
 | Journal edit/delete (transaction and journal repositories) | Existing required `expected` input retained. PostgreSQL maps the entry token or complete normalized entry/posting snapshot. |
