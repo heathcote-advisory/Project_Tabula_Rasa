@@ -49,7 +49,7 @@ def hierarchy_paths(items: Iterable[Mapping[str, Any]], *, separator=" › ") ->
     return paths
 
 
-def import_names(items):
+def import_names(items, *, root_paths=True):
     """Yield literal names and full paths, retaining collisions for the caller."""
     records = list(items)
     display = hierarchy_paths(records)
@@ -60,14 +60,16 @@ def import_names(items):
         names = [item["name"]]
         if identity and _parent_id(item):
             names.extend([display[identity], qbo[identity], ascii_paths[identity]])
+        elif identity and root_paths:
+            names.append("> " + item["name"])
         for name in dict.fromkeys(names):
             yield name, item
 
 
-def import_index(items, normalize, *, categories=False):
+def import_index(items, normalize, *, categories=False, root_paths=True):
     """Keep ambiguous paths in the index so they cannot trigger auto-creation."""
     index = {}
-    for name, item in import_names(items):
+    for name, item in import_names(items, root_paths=root_paths):
         key = normalize(name)
         if categories:
             key = (key, str(item["kind"]).strip().title())

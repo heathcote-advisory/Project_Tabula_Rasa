@@ -233,3 +233,43 @@ def test_native_export_cannot_disambiguate_literal_apostrophes(field):
         read_journal_csv(encode(JOURNAL_COLUMNS, literal))
     assert read_journal_csv(encode(JOURNAL_COLUMNS, "'ordinary"))[0][field] == "'ordinary"
     assert read_journal_csv(encode(COLUMNS, literal))[0][field] == literal
+
+
+def test_repeated_leaves_round_trip_and_roll_up_by_branch():
+    from tabula_rasa.application.imports import TransactionImportContext, csv_transaction_inputs
+    from tabula_rasa.ledger_reporting import category_activity_rollups
+
+    accounts, categories = [], []
+    for root in ("First", "Second"):
+        for rows, fields, leaf in [
+            (accounts, dict(type="Bank", classification="Asset", active=True, opening_balance="0"), "Cash"),
+            (categories, dict(kind="Income"), "Sales"),
+        ]:
+            rows.extend([dict(fields, id=root, name=root),
+                         dict(fields, id=root + leaf, name=leaf, parent_id=root)])
+    refs = TransactionReferences({r["id"]: r for r in accounts}, {r["id"]: r for r in categories}, {}, {})
+    rows = read("".join(
+        f"2026-03-01,QBO-7,,account,{root}:Cash,{amount},,,\n"
+        f"2026-03-01,QBO-7,,category,{root}:Sales,,{amount},,\n"
+        for root, amount in [("First", 2), ("Second", 5)]))
+    preview, entries = plan_journals(rows, "alpha", refs, {})
+    assert not preview["errors"]
+    journal = dict(entries[0], id=entries[0]["entry_id"])
+    transactions = [dict(id=root, txn_date="2026-03-01", kind="Income", account_id=root+"Cash",
+                         category_id=root+"Sales", amount="1.00") for root in ("First", "Second")]
+    exports = prepare_financial_csv_exports(transactions=transactions, journals=[journal],
+                                            accounts=accounts, categories=categories, tags=[])
+    inputs = csv_transaction_inputs(csv_rows(exports["transactions"])[1],
+                                    TransactionImportContext(accounts, categories, [], []))
+    assert [(i["account_id"], i["category_id"]) for i in inputs] == [
+        ("FirstCash", "FirstSales"), ("SecondCash", "SecondSales")]
+    check, replay = plan_journals(read_journal_csv(exports["journals"]), "alpha", refs, {})
+    assert not check["errors"] and replay == entries
+    sheet = balance_sheet(accounts, [], journals=[journal], categories=categories)
+    assert sheet["difference"] == 0
+    assert {r["id"]: r["rollup_balance"] for r in sheet["assets"]} == {
+        "First": 2, "FirstCash": 2, "Second": 5, "SecondCash": 5}
+    activity = category_activity_rollups([], categories, kind="Income", journals=[journal])
+    assert {r["id"]: r["rollup_total"] for r in activity if r["layer"] == 1} == {"First": 2, "Second": 5}
+    rows[0]["Account"] = "Cash"
+    assert "Ambiguous" in plan_journals(rows, "alpha", refs, {})[0]["errors"][0]

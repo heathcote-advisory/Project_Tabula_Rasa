@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { compareDecimal, compareRank, compareText, hierarchy } from './ordering';
+import { compareDecimal, compareRank, compareText, hierarchy, pathChoices } from './ordering';
 
 it('keeps nested children with their parents and retains unknown kinds, orphans and cycles', () => {
   const rows = [
@@ -21,4 +21,15 @@ it('compares decimal fields exactly, including signs, different scales and large
   expect(compareDecimal('-10.00', '-2')).toBe(-1);
   expect(compareDecimal('2.0', '2.00')).toBe(0);
   expect(compareDecimal('10.01', '2.00')).toBe(1);
+});
+
+it('distinguishes identical nested choices without changing stored names or IDs', () => {
+  const rows = ['Equipment', 'Vehicles'].flatMap(id => [
+    { id, name: id }, { id: id + '1', name: 'Cost', parent_id: id },
+    { id: id + '2', name: 'Depreciation', parent_id: id + '1' },
+  ]);
+  expect(pathChoices(rows).filter(row => row.id.endsWith('2')).map(row => [row.id, row.name])).toEqual([
+    ['Equipment2', 'Equipment › Cost › Depreciation'], ['Vehicles2', 'Vehicles › Cost › Depreciation'],
+  ]);
+  expect(rows[2].name).toBe('Depreciation');
 });

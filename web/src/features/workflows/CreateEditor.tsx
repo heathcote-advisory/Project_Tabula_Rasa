@@ -9,11 +9,12 @@ import { UnsavedChanges } from '../../components/UnsavedChanges';
 import { useProtectedMutation } from '../concurrency/mutations';
 import { ActionButton, SectionHeader } from '../../components/VisualPrimitives';
 
-export function CreateEditor<T extends FieldValues>({ title, initial, fields, create, onClose, canSubmit = () => true, prefilledDraft = false, uncertainGuidance }: {
+export function CreateEditor<T extends FieldValues>({ title, initial, fields, create, onClose, canSubmit = () => true, prefilledDraft = false, uncertainGuidance, duplicateMessage }: {
   title: string; initial: () => T; fields: (form: UseFormReturn<T>) => ReactNode;
   create: (values: T, identity: string) => Promise<unknown>; onClose: () => void; canSubmit?: (values: T) => boolean;
   prefilledDraft?: boolean;
   uncertainGuidance?: ReactNode;
+  duplicateMessage?: string;
 }) {
   const session = useEntity();
   const [defaults] = useState(initial);
@@ -40,7 +41,7 @@ export function CreateEditor<T extends FieldValues>({ title, initial, fields, cr
   return <section className="surface editor" aria-label={title}><SectionHeader title={title} />
     <UnsavedChanges dirty={!discarded && (form.formState.isDirty || (prefilledDraft && !success))} />
     {success && <SuccessNotice>Record created.</SuccessNotice>}
-    {failure !== undefined && <ErrorNotice error={failure}
+    {failure !== undefined && <ErrorNotice error={failure} duplicateMessage={duplicateMessage}
       uncertain={Boolean(uncertainGuidance) && failure instanceof ApiError && ['unavailable', 'unexpected'].includes(failure.code)}
       guidance={failure instanceof ApiError && ['unavailable', 'unexpected'].includes(failure.code) && uncertainGuidance} />}
     <form onSubmit={form.handleSubmit(values => void submit(values))}>

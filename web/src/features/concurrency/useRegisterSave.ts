@@ -1,3 +1,4 @@
+import { referencePath } from '../../components/ordering';
 import { useQueryClient } from '@tanstack/react-query';
 import type { api, Schemas, Session } from '../../api/client';
 import { resourceKey } from '../../api/query';
@@ -30,16 +31,7 @@ export function useRegisterSave(session: Session) {
       if (!id) return '';
       const items = cache.getQueryData<{ items: { id: string; name: string; parent_id?: string }[] }>(
         resourceKey(session, resource))?.items;
-      const names: string[] = [];
-      const seen = new Set<string>();
-      for (let key = id; key;) {
-        const item = items?.find(choice => choice.id === key);
-        if (!item || seen.has(key)) { missing.add(resource); break; }
-        seen.add(key);
-        names.unshift(item.name);
-        key = item.parent_id ?? '';
-      }
-      return names.join(' › ');
+      return referencePath(new Map(items?.map(item => [item.id, item])), id, () => missing.add(resource));
     }
     const common = { txn_date: row.txn_date, description: row.description, reference: row.reference,
       tags: (row.tag_ids ?? []).map(id => label('tags', id)) };

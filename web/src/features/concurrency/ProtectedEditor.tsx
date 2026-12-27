@@ -19,7 +19,7 @@ export function ReloadPrompt({ pending, onKeep, onReload }: { pending: boolean; 
   </ConfirmationDialog>;
 }
 
-export function ProtectedEditor<T extends FieldValues>({ session, loaded, title, fields, save, registerSave, remove, removeLabel = 'Delete', removeDescription, topBack = true, confirmSave, loadLatest, onClose, commands = [], commandFields, saveConfirmation, uncertainGuidance }: {
+export function ProtectedEditor<T extends FieldValues>({ session, loaded, title, fields, save, registerSave, remove, removeLabel = 'Delete', removeDescription, topBack = true, confirmSave, loadLatest, onClose, commands = [], commandFields, saveConfirmation, uncertainGuidance, duplicateMessage }: {
   registerSave?: boolean; session: Session; loaded: LoadedForm<T, LoadMetadata>; title: string;
   fields: (form: UseFormReturn<T>) => ReactNode;
   save: (id: string, baseline: string, changes: T) => Promise<LoadedForm<T, LoadMetadata>>;
@@ -31,6 +31,7 @@ export function ProtectedEditor<T extends FieldValues>({ session, loaded, title,
   removeLabel?: string; loadLatest: (id: string) => Promise<LoadedForm<T, LoadMetadata>>;
   onClose?: () => void;
   uncertainGuidance?: ReactNode;
+  duplicateMessage?: string;
 }) {
   const { form, metadata, reload } = useLoadedForm(loaded);
   const [review, setReview] = useState(false);
@@ -86,7 +87,7 @@ export function ProtectedEditor<T extends FieldValues>({ session, loaded, title,
       onKeep={() => setClosing(false)} onConfirm={() => { form.reset(form.getValues()); onClose?.(); }}>
       Discard your unsaved changes?
     </ConfirmationDialog>}
-    {failure !== undefined && <ErrorNotice error={failure} onReview={() => setReview(true)}
+    {failure !== undefined && <ErrorNotice error={failure} duplicateMessage={duplicateMessage} onReview={() => setReview(true)}
       uncertain={Boolean(uncertainGuidance) && failure instanceof ApiError && ['unavailable', 'unexpected'].includes(failure.code)}
       guidance={failure instanceof ApiError && ['unavailable', 'unexpected'].includes(failure.code) && uncertainGuidance} />}
     {review && <ReloadPrompt pending={pending} onKeep={() => setReview(false)} onReload={() => void reloadLatest()} />}

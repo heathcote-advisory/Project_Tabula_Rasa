@@ -57,6 +57,11 @@ class PostgresTransactionImportRepository(EntityRepository):
                                             {'scope': self.entity_id}),
         )
 
+    def csv_context(self):
+        with self.operation(read_only=True):
+            return TransactionImportContext(self.accounts.list(active_only=False), self.categories.list(),
+                                            (), (), currency_code=self.currency_code)
+
     def quickbooks_context(self):
         with self.operation(read_only=True) as connection:
             # All nested reads share one committed snapshot.

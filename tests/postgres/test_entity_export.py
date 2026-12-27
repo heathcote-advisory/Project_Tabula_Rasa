@@ -290,3 +290,17 @@ def test_offline_validation_rejects_receipt_on_depreciation_entry_for_each_entit
         artifact["manifest"]["content_sha256"] = content_digest(artifact["domains"])
         with pytest.raises(ExportError, match="relationship"):
             validate_artifact(artifact, entity_id=scope)
+
+
+def test_repeated_names_preserve_postings_and_receipt_links_in_complete_export(database):
+    alpha, _ = representative(database)
+    export = create_postgres_export_service(database, "alpha")
+    before = export.export()["domains"]
+    alpha.accounts.update("cash", name="child", parent_id=alpha.accounts.create("Vehicles", "Bank")["id"])
+    after = validate_artifact(export.export(), entity_id="alpha")["domains"]
+    assert {row["id"] for row in after["accounts"] if row["name"] == "child"} == {"cash", "child"}
+    for field in ("entries", "postings", "document_links", "documents"):
+        assert before[field] and after[field] == before[field]
+    assert {row["id"]: row["opening_balance"] for row in before["accounts"]}.items() <= {
+        row["id"]: row["opening_balance"] for row in after["accounts"]}.items()
+    assert ledger_snapshot(after) == alpha.reporting.read_ledger()

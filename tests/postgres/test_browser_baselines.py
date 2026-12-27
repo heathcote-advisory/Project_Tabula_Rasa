@@ -65,7 +65,9 @@ def commercial_server(database, commercial, browser_resolver, document_store):
         assert not thread.is_alive(), 'Synthetic HTTP server did not stop.'
 
 
-def edit_label(resource, row):
+def edit_label(resource, row, *, parent=None):
+    if resource == 'accounts' and parent:
+        return f"Edit {parent['name']} › {row['name']}"
     if 'name' in row:
         return 'Edit ' + row['name']
     if resource == 'transactions':
@@ -260,7 +262,12 @@ def test_account_deactivation_requires_confirmation_after_reactivation(commercia
     with native_browser('chromium') as browser:
         page = browser.new_page()
         page.goto(commercial_server + '/accounts')
-        page.get_by_role('button', name=edit_label('accounts', row), exact=True).click()
+        inactive = page.get_by_role('checkbox', name='Show inactive accounts')
+        expect(inactive).not_to_be_checked()
+        edit = page.get_by_role('button', name=edit_label('accounts', row), exact=True)
+        expect(edit).to_have_count(0)
+        inactive.check()
+        edit.click()
         page.get_by_label('Active', exact=True).check()
         with page.expect_response(lambda response: response.request.method == 'PATCH') as saved:
             page.get_by_role('button', name='Save changes', exact=True).click()
@@ -359,7 +366,7 @@ def test_parent_choices_exclude_descendants_and_incompatible_groups(commercial, 
         page.get_by_role('button', name=edit_label(resource, root), exact=True).click()
         expect(page.get_by_label(field, exact=True).locator(f'option[value="{child["id"]}"]')).to_have_count(0)
         page.get_by_role('button', name='Back to records', exact=True).click()
-        page.get_by_role('button', name=edit_label(resource, child), exact=True).click()
+        page.get_by_role('button', name=edit_label(resource, child, parent=root), exact=True).click()
         parent = page.get_by_label(field, exact=True)
         expect(parent.locator(f'option[value="{child["id"]}"]')).to_have_count(0)
         expect(parent.locator(f'option[value="{sibling["id"]}"]')).to_have_count(1)
@@ -389,7 +396,7 @@ def test_fixed_account_type_changes_align_classification(commercial, commercial_
     with native_browser('chromium') as browser:
         page = browser.new_page()
         page.goto(commercial_server + '/accounts')
-        page.get_by_role('button', name=edit_label('accounts', row), exact=True).click()
+        page.get_by_role('button', name=edit_label('accounts', row, parent=parent), exact=True).click()
         page.get_by_label('Type', exact=True).select_option(account_type)
         expect(page.get_by_label('Classification', exact=True)).to_have_value(classification)
         expect(page.get_by_label('Classification', exact=True).locator('option')).to_have_count(1)

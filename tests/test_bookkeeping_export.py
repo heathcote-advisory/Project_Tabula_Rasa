@@ -204,6 +204,7 @@ def test_nested_accounts_and_zero_journal_retain_versioned_export_rules():
     current = replace(snapshot, domains=dict(snapshot.domains, accounts=accounts, entries=(entry,), postings=postings))
     artifact = build_artifact(current)
     assert parse_artifact(canonical_json(artifact), entity_id="alpha") == artifact
+    assert build_artifact(replace(current, database_schema_version="0034_zero_journals"))
     old = replace(current, database_schema_version="0033_annual_depreciation")
     with pytest.raises(ExportError, match="accounting"):
         build_artifact(old)
