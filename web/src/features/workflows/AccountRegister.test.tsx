@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { RouterProvider } from 'react-router-dom';
 import { beforeEach, expect, it, vi } from 'vitest';
@@ -65,6 +65,21 @@ it('opens all journal lines including repeated targets and zero amounts and load
   expect(await screen.findByRole('button', { name: /Open Journal/ })).toBeVisible();
 });
 
+it('preserves the open source during refresh and hides stale balances on failure', async () => {
+  let fail!: (error: Error) => void;
+  vi.spyOn(api, 'accountRegister').mockResolvedValueOnce({ ...data, items: [item(1)] })
+    .mockImplementationOnce(() => new Promise((_, reject) => { fail = reject; }));
+  render(<RouterProvider router={createTestRouter(['/accounts/bank/register'])} />);
+  await userEvent.click(await screen.findByRole('button', { name: /Open Income/ }));
+  await userEvent.click(screen.getByRole('button', { name: 'Refresh register' }));
+  expect(await screen.findByText(/Showing previous balances/)).toBeVisible();
+  expect(screen.getByRole('button', { name: /Close Income/ })).toBeVisible();
+  expect(screen.getByText('Closing balance')).toBeVisible();
+  fail(new ApiError('not_found'));
+  expect(await screen.findByRole('alert')).toBeVisible();
+  expect(screen.queryByText('Closing balance')).toBeNull();
+});
+
 it('reloads the register after returning from the original transaction editor', async () => {
   const first = item(1);
   const read = vi.spyOn(api, 'accountRegister')
@@ -84,6 +99,6 @@ it('reloads the register after returning from the original transaction editor', 
   expect(await screen.findByDisplayValue('Original memo')).toBeVisible();
   expect(detail).toHaveBeenCalledWith(session, '1', expect.anything());
   await userEvent.click(screen.getByRole('button', { name: 'Back to records' }));
-  expect((await screen.findByText('Closing balance')).nextSibling).toHaveTextContent('72.00');
+  await waitFor(() => expect(screen.getByText('Closing balance').nextSibling).toHaveTextContent('72.00'));
   expect(read).toHaveBeenCalledTimes(2);
 });

@@ -123,7 +123,8 @@ function RegisterView({ accountId }: { accountId: string }) {
     </FilterPanel>
     {invalid ? <p role="alert">From must be on or before To.</p>
       : query.isError ? <ErrorNotice error={query.error} operation="read" onReview={() => void query.refetch()} />
-      : !data || query.isFetching ? <LoadingState label="Loading account register…" /> : <>
+      : !data ? <LoadingState label="Loading account register…" /> : <>
+        {query.isFetching && <p role="status">Refreshing register… Showing previous balances.</p>}
         <dl className="metrics reportMetrics">
           <div><dt>Opening balance</dt><dd className="amount">{data.opening}</dd></div>
           <div><dt>Period change</dt><dd className="amount">{signed(data.change)}</dd></div>

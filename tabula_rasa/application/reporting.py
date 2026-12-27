@@ -139,10 +139,9 @@ class ReportingService:
             # Keep earlier entries for carry-forward. The ledger is newest first.
             query = self._select_entries(snapshot, LedgerFilter(end=end, account_ids=tuple(scope)),
                                          transactions, journals)
-            lines = {}
-            for line in accounting_postings(transactions, journals):
-                key = (line["entry_type"], line["parent_entry_id"])
-                lines.setdefault(key, []).append(line)
+            # Expand only selected sources, keeping one entry's postings in memory at a time.
+            transactions_by_id = {row["id"]: row for row in transactions}
+            journals_by_id = {row["id"]: row for row in journals}
 
             balance = presented_balance(classification, sum(
                 (by_id[key]["opening_balance"] for key in scope), Decimal(0)
@@ -150,10 +149,13 @@ class ReportingService:
             opening = balance
             rows = []
             for entry in reversed(query.entries):
-                key = ("transaction", entry.transaction.id) if entry.transaction else ("journal", entry.journal.id)
+                if entry.transaction:
+                    postings = accounting_postings((transactions_by_id[entry.transaction.id],))
+                else:
+                    postings = accounting_postings((), (journals_by_id[entry.journal.id],))
                 totals = {"Debit": Decimal(0), "Credit": Decimal(0)}
                 counterparts = []
-                for line in lines[key]:
+                for line in postings:
                     target, identity = line["target_type"], line["target_id"]
                     if target == "account" and identity in scope:
                         totals[line["side"]] += line["amount"]

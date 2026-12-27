@@ -231,7 +231,7 @@ test('reports distinguish loading, zero, unavailable values and failed reads', a
   await expect(page.locator('dd')).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Reload' })).toBeVisible();
   await captureEvidence(page, test.info(), 'reports-error.png');
-  await page.route('**/ledger*', route => route.fulfill({ status: 503, json: { error: { code: 'unavailable' } } }));
+  await page.route(url => url.pathname === `/api/v1/entities/${session.entity.id}/ledger`, route => route.fulfill({ status: 503, json: { error: { code: 'unavailable' } } }));
   await page.goto('/transactions');
   await expect(page.getByRole('alert')).toContainText('data could not be loaded');
   await expect(page.getByRole('alert')).not.toContainText('draft');
