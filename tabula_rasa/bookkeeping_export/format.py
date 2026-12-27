@@ -105,7 +105,7 @@ def validate_domains(domains, entity_id, *, inventory=None, revision=None):
                 if row[field] is not None and row[field] not in indexes[target]:
                     raise ExportError("relationship")
     from .validation import validate_bookkeeping
-    return validate_bookkeeping(domains, indexes, current_rules=revision == "0034_zero_journals")
+    return validate_bookkeeping(domains, indexes, current_rules=revision in {"0034_zero_journals", "0035_sibling_names"})
 
 
 def build_artifact(snapshot):

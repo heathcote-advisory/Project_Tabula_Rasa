@@ -140,3 +140,16 @@ def test_csv_money_retains_exact_cents_beyond_float_precision(amount):
     assert rows[0]["Amount"] == amount
     assert rows[1]["Amount"] == rows[2]["Debit"] == rows[3]["Credit"] == amount.lstrip('-')
     assert rows[2]["Amount"] == rows[3]["Amount"] == ""
+
+
+def test_category_kind_disambiguates_transaction_exports_but_not_journal_postings():
+    snapshot = financial_snapshot()
+    categories = (
+        ReportingCategory("cost", "Costs", "Expense"),
+        ReportingCategory("expense", "Materials", "Expense", "cost"),
+        ReportingCategory("sales", "Sales", "Income"),
+        ReportingCategory("income", "Materials", "Income", "sales"),
+    )
+    exports = financial_csv_exports(replace(snapshot, categories=categories))
+    assert csv_rows(exports["transactions"])[1][0]["Category"] == "Materials"
+    assert csv_rows(exports["journals"])[1][0]["Account"] == "Costs › Materials"

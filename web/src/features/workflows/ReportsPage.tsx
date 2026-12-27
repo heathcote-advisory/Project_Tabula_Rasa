@@ -14,22 +14,38 @@ import { Statement } from './Statement';
 import { reportDates, type ReportOptions } from './reportDates';
 
 // Decimal strings stay intact. Styling never computes or rounds accounting values.
+const isZero = (value: string) => /^-?0(?:\.0+)?$/.test(value);
+
 function Metric({ label, value, signed = false }: { label: string; value?: string | null; signed?: boolean }) {
-  const tone = value == null ? 'metric-unavailable' : !signed || /^-?0(?:\.0+)?$/.test(value) ? ''
+  const tone = value == null ? 'metric-unavailable' : !signed || isZero(value) ? ''
     : value.startsWith('-') ? 'metric-negative' : 'metric-positive';
   return <div><dt>{label}</dt><dd className={'amount ' + tone}>{value ?? '—'}</dd>{value == null && <span className="metric-context">Unavailable</span>}</div>;
 }
 
-function StatementTable({ title, rows }: { title: string; rows: Schemas['BalanceSheet']['assets'] }) {
+type BalanceRows = Schemas['BalanceSheet']['assets'];
+
+function nonzeroBranches(rows: BalanceRows) {
+  const byId = new Map(rows.map(row => [row.id, row]));
+  const visible = new Set<string>();
+  for (const row of rows) {
+    if (isZero(row.direct_balance) && isZero(row.rollup_balance)) continue;
+    for (let id = row.id; id && !visible.has(id); id = byId.get(id)?.parent_id ?? '') visible.add(id);
+  }
+  return rows.filter(row => visible.has(row.id));
+}
+
+function StatementTable({ title, rows, showZero }: { title: string; rows: BalanceRows; showZero: boolean }) {
+  const visible = showZero ? rows : nonzeroBranches(rows);
   return <TableRegion label={title}><table><caption>{title}</caption><thead><tr>
     <th scope="col">Account</th><th scope="col" className="amount">Direct balance</th><th scope="col" className="amount">Including children</th>
-  </tr></thead><tbody>{rows.length ? hierarchy(rows).map(({ row, depth, parent }) => <tr key={row.id}><th scope="row" className="tableText"><HierarchyName name={row.name} depth={depth} parent={parent} /></th>
+  </tr></thead><tbody>{visible.length ? hierarchy(visible).map(({ row, depth, parent }) => <tr key={row.id}><th scope="row" className="tableText"><HierarchyName name={row.name} depth={depth} parent={parent} /></th>
     <td className="amount">{row.direct_balance ?? '—'}</td><td className="amount">{row.rollup_balance ?? '—'}</td></tr>)
-    : <tr><td colSpan={3} className="tableEmpty">No accounts in {title}.</td></tr>}</tbody></table></TableRegion>;
+    : <tr><td colSpan={3} className="tableEmpty">{rows.length ? 'No nonzero balances' : 'No accounts'} in {title}.</td></tr>}</tbody></table></TableRegion>;
 }
 
 export function ReportsPage({ dashboard = false }: { dashboard?: boolean }) {
   const session = useEntity();
+  const [showZero, setShowZero] = useState(false);
   const [options, setOptions] = useState<ReportOptions>({ period: 'Custom', mode: 'None', anchor: '', amount: true, percent: true });
   const dates = reportDates(options);
   const filters = { ...dates?.filters, details: !dashboard || undefined };
@@ -40,7 +56,7 @@ export function ReportsPage({ dashboard = false }: { dashboard?: boolean }) {
   const statements = report?.statements;
   const priorDifference = statements?.balance_sheet.at(-1)?.comparison;
   const difference = report?.balance_sheet.difference;
-  const balanced = difference != null && /^-?0(?:\.0+)?$/.test(difference);
+  const balanced = difference != null && isZero(difference);
   return <><PageHeader title={dashboard ? 'Dashboard' : 'Reports'} description={<>Bookkeeping summary for {session.entity.name}.</>}
     actions={dashboard && <><Link to="/transactions" className="button">View ledger</Link><Link to="/accounts" className="button action-secondary">Set up accounts</Link></>} />
     {dashboard && !session.trusted_development && <section aria-label="Ledger next actions"><h2>Your ledger is ready</h2>
@@ -74,8 +90,15 @@ export function ReportsPage({ dashboard = false }: { dashboard?: boolean }) {
             : <Notice severity="warning" title="Balance sheet needs review"><p>The balance sheet has a difference of {difference}. Review opening balances and ledger entries.</p></Notice>}
         {priorDifference != null && <p className="notice">{dates?.balance[1]} · {/^-?0(\.0+)?$/.test(priorDifference)
           ? 'Assets = Liabilities + Equity.' : 'Review the comparison balance sheet. Difference ' + priorDifference}</p>}
+        {dashboard && !statements && <label>
+          <input type="checkbox" checked={showZero} onChange={event => setShowZero(event.target.checked)} /> Show zero balances
+        </label>}
         {statements ? <Statement title="Balance sheet" lines={statements.balance_sheet} dates={dates.balance} options={options} currency={currency} />
-          : <><StatementTable title="Assets" rows={report.balance_sheet.assets} /><StatementTable title="Liabilities" rows={report.balance_sheet.liabilities} /><StatementTable title="Equity" rows={report.balance_sheet.equity} /></>}
+          : <>
+            <StatementTable showZero={!dashboard || showZero} title="Assets" rows={report.balance_sheet.assets} />
+            <StatementTable showZero={!dashboard || showZero} title="Liabilities" rows={report.balance_sheet.liabilities} />
+            <StatementTable showZero={!dashboard || showZero} title="Equity" rows={report.balance_sheet.equity} />
+          </>}
       </section>
       <section aria-label="All-date balances" className="reportSection"><SectionHeader title="Current account balances"
         description="All dates, including opening balances and inactive accounts. These balances are independent of the selected report period." />

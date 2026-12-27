@@ -101,3 +101,27 @@ def test_import_commands_propagate_uncertain_or_validation_failure_without_retri
     assert repository.import_quickbooks.call_count == 1
     assert repository.import_csv.call_count == 1
     repository.quickbooks_context.assert_not_called()
+
+
+def test_preview_paths_and_ambiguous_names_are_scoped_to_the_selected_book():
+    from tabula_rasa.application.imports import csv_transaction_inputs
+
+    accounts = [dict(id="a", name="Checking", active=True), dict(id="p", name="Vehicles", active=True),
+                dict(id="b", name="Checking", active=True, parent_id="p")]
+    context = TransactionImportContext(accounts, [dict(id="office", name="Office", kind="Expense")], [], [])
+    repo = Mock()
+    repo.csv_context.return_value = repo.quickbooks_context.return_value = context
+    service = TransactionImportService(repo)
+    row = dict(Type="Expense", Category="Office", Account="Checking")
+    paths, errors = service.preview_csv([row, dict(row, Account="Vehicles:Checking")])
+    assert "ambiguous" in errors[0] and paths == {3: ("Vehicles › Checking", "Office")}
+    with pytest.raises(StorageValidationError, match="ambiguous"):
+        csv_transaction_inputs([row], context)
+    assert csv_transaction_inputs([dict(row, Account="> Checking")], context)[0]["account_id"] == "a"
+    preview = service.preview_quickbooks([QUICKBOOKS_ROW], auto_create=True)
+    assert "Ambiguous" in preview["errors"][0] and not preview["new_accounts"] and not preview["rows"]
+    transfer = {**QUICKBOOKS_ROW, "Account": "Vehicles:Checking", "Split": "> Checking",
+                "Transaction Type": "Transfer", "Amount": "12.00"}
+    assert service.preview_quickbooks([transfer])["paths"][2] == ("Vehicles › Checking", "Checking")
+    repo.csv_context.return_value = TransactionImportContext(accounts[:1], context.categories, [], [])
+    assert service.preview_csv([row]) == ({2: ("Checking", "Office")}, [])

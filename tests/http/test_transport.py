@@ -395,6 +395,39 @@ def test_comparison_validates_ranges_and_reads_one_authorized_snapshot(client, r
     assert difference["percent"] is None
 
 
+def test_import_previews_show_paths_beside_source_values_and_block_ambiguity(client, runtime):
+    from tabula_rasa.application.imports import TransactionImportContext, TransactionImportService
+    from tests.test_transaction_import_files import csv_bytes
+    from tests.test_category_import_services import QUICKBOOKS_ROW
+
+    def csv(**changes):
+        return dict(Type="Expense", Category="Office", Amount="1", Date="2026-01-01", **changes)
+
+    def qb(**changes):
+        return {**QUICKBOOKS_ROW, **changes}
+
+    repo = Mock()
+    repo.csv_context.return_value = repo.quickbooks_context.return_value = TransactionImportContext(
+        [dict(id="a", name="Vehicles", active=True), dict(id="b", name="Equipment", active=True),
+         dict(id="c", name="Cash", parent_id="a", active=True), dict(id="d", name="Cash", parent_id="b", active=True)],
+        [dict(id="office", name="Office", kind="Expense")], [], [])
+    runtime.services.return_value.imports = TransactionImportService(repo)
+    runtime.resolve_context = lambda _: RequestContext(
+        "actor", "organization", "alpha", frozenset({"bookkeeping:read", "bookkeeping:write", "bookkeeping:import"}),
+        "session-1", "test-csrf",
+    )
+    headers = {"Content-Type": "application/octet-stream", "Origin": "http://testserver", "X-CSRF-Token": "test-csrf"}
+    for path, make_row in [("csv/prepare", csv), ("quickbooks/preview?filename=test.csv", qb)]:
+        response = client.post("/api/v1/entities/alpha/imports/" + path, headers=headers,
+                               content=csv_bytes([make_row(Account="Vehicles:Cash"), make_row(Account="Cash")]))
+        assert response.status_code == 200
+        preview = response.json()
+        assert "ambiguous" in preview["errors"][0].lower()
+        assert preview["source_rows"][0]["Account"] == "Vehicles:Cash"
+        assert preview["source_rows"][0]["Account path"] == "Vehicles › Cash"
+        assert preview["source_rows"][1]["Account path"] == ""
+
+
 def test_management_scopes_rules_and_compares_one_snapshot(client, runtime):
     from datetime import date
     from decimal import Decimal

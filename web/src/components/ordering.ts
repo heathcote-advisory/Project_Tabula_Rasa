@@ -11,6 +11,24 @@ export function compareRank(a: string, b: string, order: string[]) {
   return rank(a) - rank(b) || compareText(a, b);
 }
 export type TreeRecord = { id: string; name: string; parent_id?: string | null };
+export function referencePath(items: Map<string, TreeRecord>, id: string, onMissing?: () => void) {
+  const names: string[] = [];
+  const seen = new Set<string>();
+  for (let key = id; key;) {
+    const item = items.get(key);
+    if (!item || seen.has(key)) { onMissing?.(); break; }
+    seen.add(key);
+    names.unshift(item.name);
+    key = item.parent_id ?? '';
+  }
+  return names.join(' › ');
+}
+
+export function pathChoices<R extends TreeRecord>(rows: R[]) {
+  const items = new Map(rows.map(row => [row.id, row]));
+  return rows.map(row => ({ ...row, name: referencePath(items, row.id) }));
+}
+
 export function hierarchy<R extends TreeRecord>(rows: R[], compare: (a: R, b: R) => number = (a, b) => compareText(a.name, b.name)) {
   const ordered = [...rows].sort((a, b) => compare(a, b) || compareText(a.name, b.name) || compareText(a.id, b.id));
   const ids = new Set(rows.map(row => row.id)), visited = new Set<string>();

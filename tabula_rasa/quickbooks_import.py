@@ -284,6 +284,8 @@ def normalize_rows(
     rows: Iterable[Mapping[str, Any]],
     accounts: Iterable[Mapping[str, Any]],
     categories: Iterable[Mapping[str, Any]],
+    *,
+    resolved: dict[int, tuple[str, str | None, str]] | None = None,
 ) -> tuple[list[dict[str, str]], list[str]]:
     """Map QuickBooks rows to ledger fields, collecting every actionable error."""
     account_map = import_index(accounts, _name_key)
@@ -291,7 +293,7 @@ def normalize_rows(
 
     def lookup(index, key):
         if key in index and index[key] is None:
-            raise ValueError("Ambiguous reference. Rename or reparent the matching records first.")
+            raise ValueError("Ambiguous reference. Supply a unique full path.")
         return index.get(key)
 
     normalized: list[dict[str, str]] = []
@@ -348,6 +350,8 @@ def normalize_rows(
                 account_id = account["id"]
                 category_id = category["id"]
                 to_account_id = ""
+            if resolved is not None:
+                resolved[number] = (account["id"], split_account["id"] if split_account else None, category_id)
             normalized.append({
                 "_source_row": str(number),
                 "txn_date": _date(source.get("Date")),

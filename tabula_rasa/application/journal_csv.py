@@ -49,7 +49,7 @@ def _resolve(index, kind, name, missing):
         raise ValueError(f"Missing {kind}. Use an exact stored name in this business.")
     record = index[name]
     if record is None:
-        raise ValueError(f"Ambiguous {kind} name.")
+        raise ValueError(f"Ambiguous {kind} name. Supply a unique full path.")
     if kind != "category" and not as_bool(record["active"], "Active"):
         raise ValueError(f"Inactive {kind}.")
     return record["id"]
@@ -82,7 +82,7 @@ def _plan(rows, scope, refs, existing, closed_months):
     paths = {"account": hierarchy_paths(refs.accounts.values()), "category": hierarchy_paths(refs.categories.values())}
     journals = []
     targets = {"account": import_index(refs.accounts.values(), str), "category": import_index(refs.categories.values(), str)}
-    payees = import_index(refs.payees.values(), str)
+    payees = import_index(refs.payees.values(), str, root_paths=False)
     errors, duplicates, pending = [], [], []
     missing, conflicts = {}, []
     groups = defaultdict(list)

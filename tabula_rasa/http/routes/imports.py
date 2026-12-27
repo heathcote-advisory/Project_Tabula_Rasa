@@ -18,6 +18,19 @@ from .import_upload import BINARY_UPLOAD, read_import_upload
 router = APIRouter(prefix="/api/v1/entities/{entity_id}/imports", tags=["Imports"], responses=ERROR_RESPONSES)
 
 
+def _preview_rows(prepared, paths, *, split, limit):
+    """Keep uploaded cells verbatim, including any custom columns."""
+    columns = list(prepared.columns)
+    for field in ("Account", split):
+        label = field + " path"
+        while label in columns:
+            label += " (resolved)"
+        columns.append(label)
+    rows = [{**row, **dict(zip(columns[-2:], paths.get(number, ("", "")), strict=True))}
+            for number, row in enumerate(prepared.rows[:limit], 2)]
+    return dict(columns=columns, source_rows=rows, total_rows=len(prepared.rows))
+
+
 @router.post("/csv/prepare", response_model=TransactionCsvPreview,
              operation_id="prepare_transaction_csv", openapi_extra=BINARY_UPLOAD)
 async def prepare_transaction_csv(entity_id: str, request: Request, context: Context):
@@ -30,8 +43,8 @@ async def prepare_transaction_csv(entity_id: str, request: Request, context: Con
             # Preparation errors contain only fixed guidance and required headers.
             return TransactionCsvPreview(columns=[], source_rows=[], total_rows=0, errors=[str(error)])
         with service_operation(request, context, "imports") as service:
-            service.validate_source(prepared.rows)
-        return TransactionCsvPreview(columns=prepared.columns, source_rows=prepared.rows[:20], total_rows=len(prepared.rows))
+            paths, errors = service.preview_csv(prepared.rows)
+        return TransactionCsvPreview(**_preview_rows(prepared, paths, split="Category", limit=20), errors=errors)
     return await run_in_threadpool(prepare)
 
 
@@ -52,7 +65,7 @@ async def preview_quickbooks_transactions(entity_id: str, request: Request, cont
         with service_operation(request, context, "imports") as service:
             result = service.preview_quickbooks(prepared.rows, auto_create=auto_create)
         return QuickBooksImportPreview(
-            columns=prepared.columns, source_rows=prepared.rows[:50], total_rows=len(prepared.rows),
+            **_preview_rows(prepared, result["paths"], split="Split", limit=50),
             summary=ImportSummary(**result["summary"], validation_errors=len(result["errors"]),
                                   conversion_errors=len(prepared.conversion_errors)),
             errors=result["errors"], conversion_errors=prepared.conversion_errors,

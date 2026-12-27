@@ -385,6 +385,10 @@ vertically resizable (112px minimum). Disabled controls retain legible neutral
 text. Keyboard focus combines a contrasting primary outline with the focus halo.
 Create forms share primary submit/secondary back actions and section headers;
 confirmation dialogs share action tones, with permanent deletion explicitly red.
+Accounts hides inactive rows by default. **Show inactive accounts** reveals
+them for review or reactivation. Keep active descendants visible with full
+parent paths even when their ancestors are hidden.
+
 Accounts demonstrates the shared page header, primary Add link, neutral Edit
 action and keyboard-scrollable table region. Long account/parent names wrap;
 Edit's accessible name identifies the full account. Table body cells, including
@@ -991,7 +995,10 @@ Accounts default to Asset → Liability → Equity, then name; Categories defaul
 Income → Expense, then name. Sorting is user initiated and always keeps descendants
 contiguous with parents. Indentation/child markers include an assistive level/parent
 label; unrecognized kinds/classifications remain present in deterministic order.
-Dashboard balances mirror account ordering. Balance-sheet families use equivalent
+Dashboard balances mirror account ordering. The Dashboard balance sheet hides
+zero-balance branches by default. **Show zero balances** restores them without
+changing totals, Reports or the all-date balances table. Keep ancestors of
+nonzero rows visible even when their children offset one another. Balance-sheet families use equivalent
 hierarchy within existing sections, preserving accounting section order and totals.
 Dashboard tables have no sorting/filter controls.
 
@@ -1056,6 +1063,11 @@ Use explicit labels such as From, To, Date, Trip date, or As of. Preserve the
 scope. Reports uses To as the default as-of date. From never limits a balance sheet.
 
 ### Hierarchy selectors
+
+Show full paths in parent and posting selectors and resolved import previews.
+Keep stable IDs behind labels. Allow repeated names across branches. For a
+duplicate sibling or root name, explain the conflict and retain the draft.
+Flag ambiguous import names for review.
 
 Display full hierarchy paths where used, preserve stable IDs behind labels,
 sort category options by parent and category name, restrict category options by kind,

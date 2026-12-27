@@ -1,3 +1,4 @@
+import { pathChoices } from '../../components/ordering';
 import { useQuery } from '@tanstack/react-query';
 import { api, type Session } from '../../api/client';
 import { accountQuery, resourceKey } from '../../api/query';
@@ -8,7 +9,7 @@ export function useReferenceChoices(session: Session) {
   const payees = useQuery({ refetchOnWindowFocus: false, queryKey: resourceKey(session, 'payees'), queryFn: ({ signal }) => api.payees(session, signal) });
   const tags = useQuery({ refetchOnWindowFocus: false, queryKey: resourceKey(session, 'tags'), queryFn: ({ signal }) => api.tags(session, signal) });
   const queries = [accounts, categories, payees, tags];
-  return { accounts: accounts.data?.items ?? [], categories: categories.data?.items ?? [],
+  return { accounts: pathChoices(accounts.data?.items ?? []), categories: pathChoices(categories.data?.items ?? []),
     payees: payees.data?.items ?? [], tags: tags.data?.items ?? [],
     pending: queries.some(query => query.isPending),
     refresh: () => Promise.all(queries.map(query => query.refetch())),

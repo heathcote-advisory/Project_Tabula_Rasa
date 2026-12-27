@@ -170,8 +170,9 @@ FX, redenomination and consolidated cross-currency accounting remain excluded.
 The table inventory below records the frozen baseline; this forward amendment
 owns the expanded currency constraint.
 
-For accounts, `name_key = clean_text(name).casefold()`; uniqueness covers the
-whole entity. Categories use the same key unique within `(entity_id, kind)`.
+For accounts, `name_key = clean_text(name).casefold()`; uniqueness covers siblings
+within each entity. Categories also scope siblings by kind. NULL parents compare
+equal for uniqueness, so roots share the same scope.
 Payees and Tags use the existing NFKC, collapsed-whitespace, casefold rules in
 `reference_data.py`. Store `name_key text NOT NULL` with deterministic bytewise
 comparison (`COLLATE "C"`); recompute it in adapter writes/migration. Do not
@@ -193,8 +194,8 @@ automatically.
 | Table | Additional columns | Keys, constraints, and indexes |
 | --- | --- | --- |
 | `business_entities` | `id text` PK; `name text`; `currency_code text DEFAULT 'USD'`; `created_at`, `updated_at`, `incarnation_id`, `version` as above. No `entity_id` on the root itself. | Nonblank identity/name/incarnation; currency CHECK `USD`; positive version. No user/member/OAuth/password columns. |
-| `accounts` | `name text`, `name_key text`, `type text`, `classification text`, `opening_balance money DEFAULT 0`, `active boolean DEFAULT true`, `parent_id text?` FK accounts. | Unique `(entity_id,name_key)` including inactive records. Type CHECK `Bank/Cash/Credit card/Short-term debt/Equity/Other`; classification CHECK `Asset/Liability/Equity`. Fixed type/classification CHECK as in `reference_data.py`; Other may use any classification. `parent_id != id`; deferred acyclic/same-classification hierarchy enforcement. Index `(entity_id,parent_id)`. |
-| `categories` | `name text`, `name_key text`, `kind text`, `parent_id text?` FK categories. | Kind CHECK `Income/Expense`; unique `(entity_id,kind,name_key)`; `parent_id != id`; deferred acyclic/same-kind hierarchy enforcement. Index `(entity_id,parent_id)`. No active flag in the current category contract. |
+| `accounts` | `name text`, `name_key text`, `type text`, `classification text`, `opening_balance money DEFAULT 0`, `active boolean DEFAULT true`, `parent_id text?` FK accounts. | Unique `(entity_id,parent_id,name_key)` including inactive records. Type CHECK `Bank/Cash/Credit card/Short-term debt/Equity/Other`; classification CHECK `Asset/Liability/Equity`. Fixed type/classification CHECK as in `reference_data.py`; Other may use any classification. `parent_id != id`; deferred acyclic/same-classification hierarchy enforcement. Index `(entity_id,parent_id)`. |
+| `categories` | `name text`, `name_key text`, `kind text`, `parent_id text?` FK categories. | Kind CHECK `Income/Expense`; unique `(entity_id,kind,parent_id,name_key)`; `parent_id != id`; deferred acyclic/same-kind hierarchy enforcement. Index `(entity_id,parent_id)`. No active flag in the current category contract. |
 | `payees` | `name text`, `name_key text`, `active boolean DEFAULT true`. | Unique `(entity_id,name_key)` including inactive rows; create reuses/reactivates the existing identity as current services require. |
 | `tags` | `name text`, `name_key text`, `active boolean DEFAULT true`. | Unique `(entity_id,name_key)` including inactive rows. A Tag is reusable across entries, mixed sources, schedules, assets, and mileage. |
 
