@@ -130,6 +130,28 @@ class PostgresAccountRepository(EntityRepository):
             )
             return reference_record(replace(connection, 'accounts', self.entity_id, account_id, values), 'accounts')
 
+    def delete(self, account_id, *, expected):
+        with self.operation() as connection:
+            # Account aggregate locking takes the business guard before the row lock.
+            current = self.get_row(connection, 'accounts', account_id, lock=True)
+            self.check_expected(current, 'accounts', expected, reference_record(current, 'accounts'),
+                                required_fields=ACCOUNT_FIELDS)
+            # Without postings or children, the opening balance is the entire balance.
+            if current['opening_balance'] != 0:
+                raise StorageConflictError('The opening balance must be zero.', code='account_balance')
+            for table, column, reason in (
+                ('accounts', 'parent_id', 'children'),
+                ('recurring_schedules', 'account_id', 'schedule'),
+                ('mixed_use_sources', 'account_id', 'mixed_use'),
+                ('fixed_assets', 'accumulated_depreciation_account_id', 'asset'),
+                ('postings', 'account_id', 'history'),
+            ):
+                if connection.scalar(text(
+                    f'SELECT 1 FROM {table} WHERE entity_id=:scope AND {column}=:id LIMIT 1'
+                ), {'scope': self.entity_id, 'id': account_id}):
+                    raise StorageConflictError('Account is still referenced.', code=f'account_{reason}')
+            self.delete_row(connection, 'accounts', account_id)
+
 
 class PostgresCategoryRepository(EntityRepository):
     def list(self, kind=None):

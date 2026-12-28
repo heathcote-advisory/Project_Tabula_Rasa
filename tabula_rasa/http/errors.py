@@ -13,7 +13,17 @@ from tabula_rasa.application.documents import DocumentError, DocumentNotFoundErr
 from tabula_rasa.application.identity import IdentityStorageUnavailable
 
 
+ACCOUNT_DELETE_CONFLICTS = {
+    'account_balance': (409, 'Cannot delete this account. The opening balance is not zero.'),
+    'account_children': (409, 'Cannot delete this account. There are still child accounts, which may be inactive.'),
+    'account_schedule': (409, 'Cannot delete this account. A recurring schedule uses this account.'),
+    'account_mixed_use': (409, 'Cannot delete this account. A mixed-use expense uses this account.'),
+    'account_asset': (409, 'Cannot delete this account. A fixed asset uses this account.'),
+    'account_history': (409, 'Cannot delete this account. Transaction or journal history exists, even if the balance is zero.'),
+}
+
 ERRORS = {
+    **ACCOUNT_DELETE_CONFLICTS,
     'recurring_in_use': (409, 'This schedule no longer has only its original occurrence. Reload to inspect it, or End the schedule to stop future generation while retaining history.'),
     'beta_pending': (403, 'Invitation-only beta approval is required for this business and named user. Ask your operator to review enrollment.'),
     'beta_paused': (409, 'New beta admissions are paused. Existing authorized access and export remain available. Retry after your operator resumes admissions.'),
@@ -73,6 +83,8 @@ def failure_code(error):
     if isinstance(error, StorageNotFoundError):
         return "not_found"
     if isinstance(error, StorageConflictError):
+        if error.code in ACCOUNT_DELETE_CONFLICTS:
+            return error.code
         return error.code if error.code in {"duplicate", "stale", "concurrent_write", 'period_closed', 'recurring_in_use'} else "conflict"
     if isinstance(error, StorageValidationError):
         return error.code if error.code in {

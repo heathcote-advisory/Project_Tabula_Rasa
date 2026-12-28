@@ -17,6 +17,12 @@ class ErrorCode(StrEnum):
     VALIDATION = "validation"
     NOT_FOUND = "not_found"
     CONFLICT = "conflict"
+    ACCOUNT_BALANCE = 'account_balance'
+    ACCOUNT_CHILDREN = 'account_children'
+    ACCOUNT_SCHEDULE = 'account_schedule'
+    ACCOUNT_MIXED_USE = 'account_mixed_use'
+    ACCOUNT_ASSET = 'account_asset'
+    ACCOUNT_HISTORY = 'account_history'
     RECURRING_IN_USE = "recurring_in_use"
     PERIOD_CLOSED = 'period_closed'
     DUPLICATE = "duplicate"

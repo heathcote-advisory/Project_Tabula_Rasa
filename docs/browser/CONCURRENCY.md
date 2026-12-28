@@ -9,7 +9,7 @@ feedback. Services retain mutation validation and transaction ownership.
 
 Existing accounts, categories, payees, tags, simple transactions, advanced journals
 and mileage trips can be edited through the compiled browser, API, application
-services and PostgreSQL. Accounts deactivate rather than delete; active accounts use the confirmed Deactivate action. Inactive accounts may be reactivated through Active and Save changes. Compatible parents may themselves have parents. The current record and its descendants are excluded. Bookkeeping selectors offer active references and only the inactive associations retained by that loaded field/posting. Categories,
+services and PostgreSQL. Unused zero-balance accounts without children or references support permanent deletion. Active accounts also support the confirmed Deactivate action. Inactive accounts may be reactivated through Active and Save changes. Compatible parents may themselves have parents. The current record and its descendants are excluded. Bookkeeping selectors offer active references and only the inactive associations retained by that loaded field/posting. Categories,
 payees and tags retain fresh reference checks before removal. Payee/tag merges
 require the target and every selected source baseline. Derived mixed-use and
 depreciation transactions retain their source owner and have no generic editor.
@@ -52,7 +52,7 @@ Unknown fields, including any internal bypass, are rejected. Successful updates
 return the saved record and its new baseline. Optional changes omitted from the
 request retain the existing service behavior; DTO defaults never clear saved
 parents or associations. `DELETE` at the same path accepts
-`{"baseline":"<original-loaded-token>"}`. Accounts instead use
+`{"baseline":"<original-loaded-token>"}`. Account deletion locks the business and account and checks the original baseline, zero opening balance, children, postings, schedules, mixed-use sources and fixed assets in the same transaction. Deactivation uses
 `POST .../accounts/{record_id}/deactivate` with that body. Confirmed responses are
 authoritative; clients do not perform a success-verification read or retry saves.
 

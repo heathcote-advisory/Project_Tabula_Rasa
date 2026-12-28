@@ -120,6 +120,8 @@ export function createApi(fetcher: typeof fetch = (...args) => fetch(...args)) {
     ))),
     updateAccount: (s: Session, id: string, body: Schemas['AccountUpdate']) => safe(async () => unwrap(await client.PATCH(
       '/api/v1/entities/{entity_id}/accounts/{record_id}', { ...mutationParams(s, id), body }))),
+    deleteAccount: (s: Session, id: string, baseline: string) => safe(async () => unwrap(await client.DELETE(
+      '/api/v1/entities/{entity_id}/accounts/{record_id}', { ...mutationParams(s, id), body: { baseline } }))),
     deactivateAccount: (s: Session, id: string, baseline: string) => safe(async () => unwrap(await client.POST(
       '/api/v1/entities/{entity_id}/accounts/{record_id}/deactivate', { ...mutationParams(s, id), body: { baseline } }))),
     categories: (s: Session, signal?: AbortSignal) => safe(async () => unwrap(await client.GET(

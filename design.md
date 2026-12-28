@@ -323,7 +323,7 @@ Read-only, Editor, Accountant and Admin do not see connection management.
   sections, current earnings, the accounting-equation check and clearly labeled
   all-date account balances. Their From/To inputs govern the period/as-of date.
   Accounts, Categories and Payees/Tags offer shared create fields and tables,
-  plus protected edits/removals/merges. Accounts deactivate; categories retain
+  plus protected edits/removals/merges. Accounts allow deactivation and guarded deletion. Categories retain
   guarded removal without an invented inactive flag. Parent names are visible.
 - The server-configured local business selector requires an explicit keep or
   discard-and-switch choice, is disabled during mutations and remounts queries
@@ -386,7 +386,11 @@ text. Keyboard focus combines a contrasting primary outline with the focus halo.
 Create forms share primary submit/secondary back actions and section headers;
 confirmation dialogs share action tones, with permanent deletion explicitly red.
 Accounts hides inactive rows by default. **Show inactive accounts** reveals
-them for review or reactivation. Keep active descendants visible with full
+them for review, reactivation or deletion. The account editor offers a separate
+red **Delete** action for saved active and inactive accounts. Name the account
+by path in the permanent deletion confirmation. **Keep record** cancels.
+Explain any nonzero opening balance, child (including inactive), posting,
+schedule, mixed-use or asset reference that prevents deletion. Keep active descendants visible with full
 parent paths even when their ancestors are hidden.
 
 Each Accounts row offers **View register** with the full path in its accessible

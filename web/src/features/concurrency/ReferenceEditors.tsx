@@ -1,4 +1,4 @@
-import { compareRank, compareText, pathChoices, type TreeRecord } from '../../components/ordering';
+import { compareRank, compareText, pathChoices, referencePath, type TreeRecord } from '../../components/ordering';
 import { FormSection, PageHeader } from '../../components/VisualPrimitives';
 import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
@@ -71,9 +71,20 @@ export function AccountFields({ form, excludeId, creating = false }: { form: Use
 
 export function AccountEditor({ row, onClose }: { row: Account; onClose: () => void }) {
   const session = useEntity();
+  const accounts = useQuery(accountQuery(session));
+  const byId = new Map(accounts.data?.items.map(item => [item.id, item]));
   return <ProtectedEditor session={session} loaded={accountLoaded(row)} title="Edit account" duplicateMessage={siblingConflict} onClose={onClose}
     save={async (id, baseline, changes) => accountLoaded(await api.updateAccount(session, id, { baseline, changes }))}
     remove={(id, baseline) => api.deactivateAccount(session, id, baseline)} removeLabel="Deactivate"
+    commands={saved => {
+      const path = [referencePath(byId, saved.parent_id ?? ''), saved.name].filter(Boolean).join(' › ');
+      return [{ label: 'Delete', destructive: true,
+        description: `Permanently delete “${path}”? This cannot be undone. Only unused accounts with a zero balance and no child accounts can be deleted.`,
+        run: async (id, baseline) => {
+          await api.deleteAccount(session, id, baseline);
+          return 'Account deleted.';
+        } }];
+    }}
     loadLatest={async id => accountLoaded(await latest(api.accounts, session, id))}
     fields={form => <AccountFields form={form} excludeId={row.id} />} />;
 }
