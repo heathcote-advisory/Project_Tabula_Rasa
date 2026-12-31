@@ -202,13 +202,46 @@ and transfer checksum, and pin the exact installed ID in DSM's wrapper:
 docker build --platform linux/arm64 --build-arg RELEASE_ID=<reviewed-commit> -f deploy/nas/Dockerfile.receipts -t tabula-receipt-backup:<reviewed-commit> .
 ```
 
-Before provider access, exercise `tests/tooling/nas_receipt_smoke.py` in this
-image as UID 10001, with network disabled, a read-only root, all capabilities
-dropped and a private 128 MiB `/work` tmpfs. Bind only that synthetic harness
-at `/app/validation.py` and override the entrypoint with `python`. It imports
-the capture dependencies, proves real tmpfs acceptance/disk rejection, encrypts
-and decrypts synthetic bytes and checks safe missing-health behavior. This is
-package validation, not actual production capture or scheduled-run evidence.
+#### Prepare an offline receipt image upgrade
+
+Use a clean checkout of the reviewed candidate with development dependencies
+installed. Build the image above first. Use its full Git commit for the label
+and a new local tag. Obtain the current database revision from the approved
+release record or database preflight. The old receipt image may lag behind it.
+
+Run this from the checkout root with a local Docker engine supporting Linux
+ARM64 and platform-specific image export. Choose a new output path on a
+filesystem supporting hard links. Keep the archive outside version control.
+
+```sh
+python -m scripts.qualify_nas_receipts \
+  --image "tabula-receipt-backup:$reviewed_commit" \
+  --current-schema "$current_revision" --output "$new_archive"
+```
+
+The tool checks the supplied revision and the checkout's Alembic head against
+the local image with pulls and container networking disabled. It runs both
+synthetic receipt probes as UID 10001 with read-only roots, private tmpfs and
+no capabilities. These exercise encryption, recovery and incremental reuse.
+No provider credentials, NAS shares or live data are needed. An unsupported
+revision, failed probe, changed image tag or invalid archive stops publication.
+A successful run reports the source label, schemas, transfer SHA-256 and
+image configuration digest. Compare the label to the reviewed commit and
+verify the transferred file checksum before importing it into Container Manager.
+
+Retain the old image and wrapper. Inspect the imported tag on the NAS. On
+classic Docker its image ID matches `config_id`. A workstation's multi-platform
+index ID may differ. Stop on an unexplained mismatch. Qualify the installed ID
+below before updating the wrapper's tag and ID together. Preserve the existing
+source, recipients, resource limits and script checksum checks. Review any
+changed script hashes against the approved source before updating them.
+
+When recovering from `unsupported_database_schema`, preserve previous recovery
+points and run one controlled `run` after upgrading. A failed scheduled slot
+may already be consumed. Follow the incremental batch procedure for `progress`.
+Require a complete capture and healthy status before declaring recovery.
+Revert the pin if installation failed, keeping in mind that an older image may
+still reject the live schema.
 
 #### Qualify the installed receipt runtime
 
